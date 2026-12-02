@@ -181,8 +181,8 @@ async function importar(files, render) {
 }
 
 export async function recalcularTudo() {
-  const { data } = await sb.from('apuracao_dia').select('data');
-  await reapurar((data || []).map((x) => x.data), false);
+  const { data } = await sb.from('apuracao_dia').select('data, conf');
+  await reapurar((data || []).filter((x) => !x.conf?.planilha).map((x) => x.data), false);   // dias vindos da planilha antiga não têm CSV
 }
 
 /* ---------------- telas ---------------- */
@@ -237,6 +237,7 @@ export async function paginaProdutividade(ctx) {
       ${g.cl ? '' : `<tfoot><tr><td>Equipe</td><td class="n">${hm(tot.t)}</td><td class="n">${nf(tot.c)}</td><td class="n">${nf(tot.a)}</td><td class="n">${nf(tot.d)}</td><td class="n">${tot.c ? n1(tot.d / tot.c) : '—'}</td><td class="sm mut">média ${hm(tot.n ? tot.t / tot.n : null)}</td></tr></tfoot>`}</table></div></div>`;
     }).join('');
     if (!R.conf[d]) body = `<div class="card"><div class="empty">${ic('imp', 28)}<br>Nenhum CSV importado para ${WD[dow(d)]} ${fdy(d)}.${admin ? ' <a href="#importacoes">Importar</a>' : ''}</div></div>`;
+    else if (admin && R.conf[d].planilha) body += '<p class="sm mut">Dia lançado a partir da planilha antiga de produtividade (sem CSV): os totais por agente são os da planilha.</p>';
     else if (admin) {
       const c = R.conf[d];
       body += `<div class="card"><div class="row"><h2 style="margin:0">Conferência da apuração de ${fdy(d)}</h2><span class="sp"></span>${c.an ? '<a href="#alertas" class="btn s">Ver ramais em análise</a>' : ''}</div>
@@ -368,7 +369,7 @@ export async function acoesProdutividade(e, ctx, render) {
     if (!admin) return;
     if (b.id === 'recalc') {
       b.disabled = true; b.textContent = 'Recalculando…';
-      try { const { data } = await sb.from('apuracao_dia').select('data'); await reapurar((data || []).map((x) => x.data), false); }
+      try { await recalcularTudo(); }
       catch (er) { toast(er.message); return render(); }
       toast('Apuração refeita com os cadastros atuais.'); return render();
     }
