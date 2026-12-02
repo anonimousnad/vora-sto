@@ -41,7 +41,7 @@ async function carregarCadastros(admin) {
     alias: (a.agente_nomes || []).map((x) => x.nome) }));
   C.cfg = Object.fromEntries(cf.data.map((x) => [x.chave, x.valor]));
   const dl = await sb.from('marcacoes_dia').select('data, agente_id').eq('status', 'Desligamento');
-  C.deslig = {}; for (const x of dl.data || []) if (!C.deslig[x.agente_id] || x.data < C.deslig[x.agente_id]) C.deslig[x.agente_id] = x.data;
+  C.deslig = {}; for (const x of dl.data || []) if (!C.deslig[x.agente_id] || x.data > C.deslig[x.agente_id]) C.deslig[x.agente_id] = x.data;
   for (const a of C.agentes) if (!a.ativo && !C.deslig[a.id]) { const fim = a.ramais.map((r) => r.ate).filter(Boolean).sort().pop(); if (fim) C.deslig[a.id] = fim; }
   if (admin) {
     const [js, vj] = await Promise.all([sb.from('ramais_justificados').select('*'), sb.from('vinculos_justificados').select('*')]);
@@ -341,7 +341,7 @@ export async function paginaPendencias() {
   for (const [d, lista] of Object.entries(porData).sort()) {
     const ids = lista.map((a) => a.id).join(',');
     if (!comDado[d]) it.push({ tp: 'Data sem registros', h: `<b>${WD[dow(d)]} ${fdy(d)}</b>: nenhum agente tem registro nesse dia. Foi folga, feriado ou outro motivo para todos?`, ac: `<select data-mkall="${d}" data-ids="${ids}" aria-label="Motivo para todos">${opts}</select>` });
-    else it.push({ tp: 'Sem registros', h: `<b>${WD[dow(d)]} ${fdy(d)}</b>: ${lista.length} agente${lista.length > 1 ? 's' : ''} sem dados.<div class="chips" style="margin-top:8px">${lista.map((a) => `<span class="chip">${esc(a.nome)} <select data-mk="${d}|${a.id}" aria-label="Motivo de ${esc(a.nome)}" style="min-height:26px;font-size:12px;margin-left:4px">${opts}</select></span>`).join('')}</div>`, ac: lista.length > 1 ? `<select data-mkall="${d}" data-ids="${ids}" aria-label="Mesmo motivo para todos"><option value="">Mesmo motivo para todos</option>${MOTIVOS.map((x) => `<option>${x}</option>`).join('')}</select>` : '' });
+    else it.push({ tp: 'Sem registros', h: `<b>${WD[dow(d)]} ${fdy(d)}</b>: ${lista.length} agente${lista.length > 1 ? 's' : ''} sem dados.<div class="chips" style="margin-top:8px">${lista.map((a) => `<span class="chip">${esc(a.nome)} <select data-mk="${d}|${a.id}" aria-label="Motivo de ${esc(a.nome)}" style="min-height:26px;font-size:12px;margin-left:4px">${opts}</select></span>`).join('')}</div>`, ac: lista.length > 1 ? `<select data-mkall="${d}" data-ids="${ids}" aria-label="Mesmo motivo para todos"><option value="">Mesmo motivo para todos</option>${MOTIVOS.filter((x) => x !== 'Desligamento').map((x) => `<option>${x}</option>`).join('')}</select>` : '' });
   }
   return `<div class="top"><div><h1>Pendências</h1><div class="sub">O que precisa da sua confirmação para a produtividade fechar certo.</div></div></div>
   ${it.length ? `<div class="list">${it.map((x) => `<div class="card"><div class="row" style="align-items:flex-start;gap:14px;flex-wrap:wrap"><span class="tag co">${x.tp}</span><div style="flex:1;min-width:16em">${x.h}</div><div class="row" style="gap:8px">${x.ac}</div></div></div>`).join('')}</div>` : '<div class="card"><div class="empty">Nenhuma pendência. Tudo consolidado.</div></div>'}`;
