@@ -180,6 +180,11 @@ async function importar(files, render) {
   toast(msgs.join(' '));
 }
 
+export async function recalcularTudo() {
+  const { data } = await sb.from('apuracao_dia').select('data');
+  await reapurar((data || []).map((x) => x.data), false);
+}
+
 /* ---------------- telas ---------------- */
 function dayStatus(date, a) {
   const m = R.M[date]?.[a.id]; if (m) return { m };

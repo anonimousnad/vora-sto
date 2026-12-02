@@ -32,7 +32,7 @@ export async function paginaAcessos(ctx) {
   if (ctx.perfil.perfil !== 'admin') return '<div class="card">Sem acesso.</div>';
   try { await carregar(); } catch (e) { return `<div class="card">Não foi possível carregar os acessos: ${esc(e.message)}</div>`; }
   const optEq = D.equipes.map((e) => `<option value="${esc(e.id)}">${esc(e.nome)}</option>`).join('');
-  return `<div class="top"><div><h1>Configurações</h1></div></div>
+  return `
   <div class="card mb"><div class="row mb"><h2 style="margin:0">Contas</h2><span class="sp"></span><button class="btn p s" id="novolink">Gerar link de acesso</button></div>
    <div class="scroll"><table class="t stack"><thead><tr><th>Nome</th><th>Perfil</th><th>Vínculo</th><th>Criada em</th><th>Situação</th><th></th></tr></thead><tbody>
    ${D.perfis.map((p) => `<tr><td><b>${esc(p.nome)}</b></td><td>${PERFIS[p.perfil].nome}</td><td>${vinculo(p)}</td><td>${fdt(p.criado_em)}</td>

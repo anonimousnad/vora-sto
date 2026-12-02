@@ -3,6 +3,7 @@ import './styles.css';
 import { sb, configurado, loginDe, emailDe, REGRAS, PERFIS } from './sb.js';
 import { $, esc, ic, LOGO, fixLogos, ini, toast, modal, closeM } from './ui.js';
 import { paginaAcessos, acoesAcessos } from './paginas/acessos.js';
+import { paginaCadastro, acoesCadastro } from './paginas/cadastro.js';
 import { paginaResultados, acoesResultados, desenharPotencial } from './paginas/resultados.js';
 import { paginaProdutividade, paginaImportacoes, paginaPendencias, acoesProdutividade, ligarArrastar } from './paginas/produtividade.js';
 
@@ -73,7 +74,11 @@ const emConstrucao = (nome) => `<div class="top"><div><h1>${esc(nome)}</h1></div
 <div class="card"><p>Este módulo está sendo migrado da prévia para o sistema com dados reais e entra nas próximas etapas.</p></div>`;
 
 async function pagina(r) {
-  if (r === 'configuracoes') return paginaAcessos(ctx);
+  if (r === 'configuracoes') {
+    const tab = ctx.tabCfg || 'cad';
+    const tabs = `<div class="tabs" id="tcfg">${[['cad', 'Agentes, ramais e nomes'], ['ac', 'Acessos e planilha']].map(([k, n]) => `<button data-v="${k}" class="${tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+    return `<div class="top"><div><h1>Configurações</h1></div></div>${tabs}${tab === 'cad' ? await paginaCadastro() : await paginaAcessos(ctx)}`;
+  }
   if (r === 'resultados') return paginaResultados(ctx);
   if (r === 'produtividade') return paginaProdutividade(ctx);
   if (r === 'importacoes') return paginaImportacoes(ctx);
@@ -166,6 +171,10 @@ document.addEventListener('click', async (e) => {
   if (t.id === 'sair') { await sb.auth.signOut(); ctx.perfil = null; location.hash = 'login'; render(); return; }
   if (t.id === 'colbtn') { ctx.col = !ctx.col; localStorage.setItem('sto.col', ctx.col ? '1' : '0'); document.querySelector('.shell')?.classList.toggle('col', ctx.col); return; }
   if (t.id === 'mopen') { $('#side')?.classList.toggle('open'); return; }
+  if (ctx.rota === 'configuracoes' && ctx.perfil?.perfil === 'admin') {
+    if (t.closest('#tcfg') && t.dataset.v) { ctx.tabCfg = t.dataset.v; render(); return; }
+    if ((ctx.tabCfg || 'cad') === 'cad') { acoesCadastro(e, render); return; }
+  }
   acoesAcessos(e, ctx, render);
   acoesProdutividade(e, ctx, render);
   acoesResultados(e, ctx, render);
