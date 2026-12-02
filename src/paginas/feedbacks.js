@@ -1,0 +1,221 @@
+/* Feedbacks: cards por equipe e por agente, atribuição (STO, liderança ou closer), prazo e confirmação */
+import { sb } from '../sb.js';
+import { $, esc, fdy, ini, today, addD, ic, toast, modal, closeM } from '../ui.js';
+
+const UI = { team: null, open: {}, solOpen: false };
+let D = null;
+const TIPOS = ['Desenvolvimento', 'Corretivo', 'Reconhecimento', 'Acompanhamento'];
+const ORIG = { sto: 'STO aplicou', sto_sol: 'STO preparou para outra pessoa aplicar', lider: 'Liderança aplicou' };
+const fdt = (iso) => iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+
+async function carregar() {
+  const [eq, ag, ld, hb, fb, so, cf] = await Promise.all([
+    sb.from('equipes').select('*').eq('ativo', true).order('ordem'),
+    sb.from('agentes').select('id, nome, papel, equipe_id, escopo_equipe_id, rotulo, ativo, ordem').order('ordem'),
+    sb.from('liderancas').select('*').order('nome'),
+    sb.from('habilidades').select('id, nome').order('ordem'),
+    sb.from('feedbacks').select('*').order('criado_em', { ascending: false }),
+    sb.from('solicitacoes').select('*').order('criado_em', { ascending: false }),
+    sb.from('configuracoes').select('*'),
+  ]);
+  for (const r of [eq, ag, ld, hb, fb, so, cf]) if (r.error) throw r.error;
+  D = { equipes: eq.data, agentes: ag.data, liderancas: ld.data, habilidades: hb.data, feedbacks: fb.data, solic: so.data,
+    cfg: Object.fromEntries(cf.data.map((x) => [x.chave, x.valor])) };
+}
+const AG = (id) => D.agentes.find((a) => a.id === id);
+const EQ = (id) => D.equipes.find((e) => e.id === id);
+const eqDe = (a) => a?.equipe_id || a?.escopo_equipe_id || null;
+const quem = (x) => !x || x === 'sto' ? 'STO' : x.startsWith('lid:') ? (D.liderancas.find((l) => 'lid:' + l.id === x)?.nome || 'Liderança') : x.startsWith('clo:') ? (AG(x.slice(4))?.nome || 'Closer') : x;
+const status = (f) => f.status === 'cancelado' ? 'Cancelado' : f.status === 'aplicado' ? 'Aplicado' : f.prazo && new Date(f.prazo) < new Date() ? 'Vencido' : 'Pendente';
+const stag = (s) => `<span class="tag ${s === 'Vencido' ? 'co' : s === 'Pendente' ? 'ln' : s === 'Aplicado' ? 'ok' : ''}">${s}</span>`;
+const minha = (ctx) => ctx.perfil.perfil === 'lider' ? 'lid:' + ctx.perfil.lideranca_id : ctx.perfil.perfil === 'closer' ? 'clo:' + ctx.perfil.agente_id : null;
+const podeConfirmar = (ctx, f) => ctx.perfil.perfil === 'admin' || (minha(ctx) && f.atribuido_a === minha(ctx));
+const meuTime = (ctx) => ctx.perfil.perfil === 'lider' ? D.liderancas.find((l) => l.id === ctx.perfil.lideranca_id)?.equipe_id : ctx.perfil.perfil === 'closer' ? ctx.escopo : null;
+
+function cardResumo(f) {
+  const s = status(f), c = f.conteudo || {}, a = AG(f.agente_id);
+  return `<button class="fbc mdl ${s === 'Vencido' ? 'venc' : s === 'Pendente' ? 'pend' : ''}" data-fbopen="${f.id}"><div class="fbh"><span class="av">${esc(ini(a?.nome || '?'))}</span><div><b>${esc(a?.nome || '')}</b><small>${esc(c.tipo || f.titulo)} · ${fdy(f.criado_em.slice(0, 10))} · por ${esc(c.reg || 'STO')}</small></div>${stag(s)}</div>
+  <div class="fs"><div class="lbl">Ideia central</div><p class="c4">${esc(c.ideia || '')}</p></div>
+  ${c.pos ? `<div class="fs"><div class="lbl">Pontos positivos</div><p class="c3">${esc(c.pos)}</p></div>` : ''}
+  ${(c.mel || []).length ? `<div class="fs"><div class="lbl">Pontos de melhoria</div>${c.mel.map((m) => `<p class="c2"><b>${esc(m.t)}:</b> ${esc(m.x)}</p>`).join('')}</div>` : ''}
+  ${(c.rec || []).length ? `<div class="fs"><div class="lbl">Recomendações</div><ul>${c.rec.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>` : ''}
+  <div class="fbf"><span>${f.status === 'aplicado' ? 'Aplicado por ' + esc(quem(f.atribuido_a)) : 'Aplicar: ' + esc(quem(f.atribuido_a))}</span><span>${f.aplicado_em ? fdt(f.aplicado_em) : f.prazo ? 'prazo ' + fdt(f.prazo) : ''}</span></div></button>`;
+}
+
+export async function paginaFeedbacks(ctx) {
+  try { await carregar(); } catch (e) { return `<div class="card">Não foi possível carregar os feedbacks: ${esc(e.message)}</div>`; }
+  const novo = ['admin', 'lider'].includes(ctx.perfil.perfil);
+  const fixo = meuTime(ctx);
+  if (fixo) UI.team = fixo;
+  const ativos = D.feedbacks.filter((f) => f.status !== 'cancelado');
+  if (!UI.team) {
+    const cards = D.equipes.map((e) => {
+      const fs = ativos.filter((f) => eqDe(AG(f.agente_id)) === e.id);
+      const pend = fs.filter((f) => status(f) === 'Pendente').length, venc = fs.filter((f) => status(f) === 'Vencido').length, apl = fs.filter((f) => f.status === 'aplicado').length;
+      const l = D.liderancas.find((x) => x.equipe_id === e.id); const ult = fs.filter((f) => f.aplicado_em).map((f) => f.aplicado_em).sort().pop();
+      const sol = D.solic.filter((x) => x.status === 'aberta' && eqDe(AG(x.agente_id)) === e.id).length;
+      return `<button class="tp ${venc || pend ? 'al' : ''}" data-fbteam="${e.id}"><div class="tph"><b>${esc(e.nome)}</b><span>${l ? esc(l.nome) : ''}</span></div>
+      <div class="tpn"><div class="${venc ? 'r' : ''}"><b>${venc}</b><span>vencidos</span></div><div class="${pend ? 'y' : ''}"><b>${pend}</b><span>pendentes</span></div><div><b>${apl}</b><span>aplicados</span></div></div>
+      <div class="tpf">${ult ? 'Último aplicado em ' + fdt(ult) : 'Nenhum feedback aplicado ainda'}${sol ? ` · ${sol} solicitaç${sol > 1 ? 'ões' : 'ão'}` : ''}<span>Abrir painel</span></div></button>`;
+    }).join('');
+    return `<div class="top"><div><h1>Feedbacks</h1><div class="sub">Escolha a equipe para ver os cards.</div></div><div class="ctrls">${novo ? '<button class="btn p" id="novofb">Novo card</button>' : ''}</div></div><div class="grid g2">${cards}</div>`;
+  }
+  const e = EQ(UI.team);
+  const fs = ativos.filter((f) => eqDe(AG(f.agente_id)) === UI.team);
+  const pri = (f) => (status(f) === 'Vencido' ? 0 : 1);
+  const grupos = {}; for (const f of fs) (grupos[f.agente_id] ??= []).push(f);
+  const blocos = Object.entries(grupos).map(([id, l]) => {
+    const v = l.filter((f) => status(f) === 'Vencido').length, p = l.filter((f) => status(f) === 'Pendente').length, ap = l.filter((f) => f.status === 'aplicado').length;
+    const ult = l.map((f) => f.criado_em).sort().pop();
+    const lst = [...l.filter((f) => f.status !== 'aplicado').sort((a, b) => pri(a) - pri(b) || (a.prazo || '9').localeCompare(b.prazo || '9')), ...l.filter((f) => f.status === 'aplicado').sort((a, b) => (b.aplicado_em || '').localeCompare(a.aplicado_em || ''))];
+    return { id, v, p, ap, ult, html: `<details class="agb ${v ? 'venc' : p ? 'pend' : ''}" data-agb="${id}" ${UI.open[id] ? 'open' : ''}><summary><span class="av">${esc(ini(AG(id)?.nome || '?'))}</span><b>${esc(AG(id)?.nome || '')}</b><span class="agc">${v ? `<span class="tag co">${v} vencido${v > 1 ? 's' : ''}</span>` : ''}${p ? `<span class="tag ln">${p} pendente${p > 1 ? 's' : ''}</span>` : ''}${ap ? `<span class="tag ok">${ap} aplicado${ap > 1 ? 's' : ''}</span>` : ''}</span><span class="sp"></span><span class="sm mut">último card em ${fdy(ult.slice(0, 10))}</span></summary><div class="fbg">${lst.map(cardResumo).join('')}</div></details>` };
+  }).sort((x, y) => y.v - x.v || y.p - x.p || y.ult.localeCompare(x.ult));
+  const sol = D.solic.filter((x) => x.status === 'aberta' && eqDe(AG(x.agente_id)) === UI.team);
+  const admin = ctx.perfil.perfil === 'admin';
+  const solH = sol.map((x) => {
+    const card = x.tipo === 'card';
+    const venc = x.prazo && x.prazo < today();
+    return `<div class="li"><span class="av">${esc(ini(AG(x.agente_id)?.nome || '?'))}</span><div class="tx"><div class="row"><b>${esc(AG(x.agente_id)?.nome || '')}</b><span class="tag ln">${card ? 'Card pedido pela liderança' : 'Acompanhamento pedido'}</span></div><div class="sm">${esc(x.texto)}</div><div class="sm mut">${card ? 'para o STO' : 'para ' + esc(quem(x.para))}${x.prazo ? ` · prazo ${fdy(x.prazo)}${venc ? ' <span class="tag co">vencido</span>' : ''}` : ''}</div></div>
+    <div class="ac">${card ? (admin ? `<button class="btn s p" data-prep="${x.id}">Preparar card</button><button class="btn s" data-scancel="${x.id}">Recusar</button>` : '<span class="tag ln">Aguardando o STO</span>') : `${minha(ctx) === x.para || admin ? `<button class="btn s p" data-acomp="${x.id}">Registrar acompanhamento</button>` : ''}${admin ? `<button class="btn s" data-scancel="${x.id}">Cancelar</button>` : ''}`}</div></div>`;
+  }).join('');
+  const pend = fs.filter((f) => f.status !== 'aplicado').length, apl = fs.filter((f) => f.status === 'aplicado').length;
+  return `${fixo ? '' : `<div style="margin-bottom:14px"><button class="btn s" data-fbteam="">${ic('chev', 16)} Todas as equipes</button></div>`}
+  <div class="top"><div><h1>Feedbacks · ${esc(e?.nome || '')}</h1><div class="sub">${pend} em aberto · ${apl} aplicados</div></div><div class="ctrls">${novo ? '<button class="btn p" id="novofb">Novo card</button>' : ''}</div></div>
+  ${blocos.length ? blocos.map((b) => b.html).join('') : '<div class="card mb"><div class="empty">Nenhum card criado para esta equipe.</div></div>'}
+  <details class="card sold" ${UI.solOpen ? 'open' : ''}><summary><b>Solicitações</b> <span class="sm mut">${sol.length ? sol.length + ' em aberto' : 'nenhuma em aberto'}</span><span class="sp"></span>${ctx.perfil.perfil === 'lider' ? '<button class="btn s" id="pedircard">Pedir card</button>' : ''}${admin || ctx.perfil.perfil === 'diretoria' ? '<button class="btn s" id="pediracomp">Pedir acompanhamento</button>' : ''}</summary>${sol.length ? `<div class="list">${solH}</div>` : '<div class="empty">Nenhuma solicitação em aberto.</div>'}</details>`;
+}
+
+async function cardCompleto(ctx, f) {
+  const s = status(f), c = f.conteudo || {}, a = AG(f.agente_id);
+  let audio = '<p class="sm mut">Nenhum áudio anexado.</p>';
+  if (f.audio_path && ctx.perfil.perfil !== 'closer') {
+    const { data } = await sb.storage.from('audios').createSignedUrl(f.audio_path, 3600);
+    audio = data?.signedUrl ? `<audio controls src="${data.signedUrl}" style="width:100%"></audio><div class="sm mut">${esc(f.audio_path.split('/').pop().replace(/^[^-]+-/, ''))}${/\.mp2$/i.test(f.audio_path) ? ' · MP2 pode não tocar em todos os navegadores.' : ''}</div>` : '<p class="sm mut">Áudio indisponível.</p>';
+  }
+  const hab = (c.skills || []).map((id) => D.habilidades.find((h) => h.id === +id)?.nome).filter(Boolean);
+  const admin = ctx.perfil.perfil === 'admin';
+  return `<div class="card fb"><div class="row" style="margin-bottom:12px"><span class="av" style="width:44px;height:44px">${esc(ini(a?.nome || '?'))}</span><div><h2 style="margin:0">${esc(a?.nome || '')}</h2><div class="sm mut">${esc(EQ(eqDe(a))?.nome || '')}</div></div><span class="sp"></span>${stag(s)}</div>
+  <dl class="meta"><dt>Tipo</dt><dd>${esc(c.tipo || f.titulo)}</dd><dt>Origem</dt><dd>${esc(ORIG[c.origem] || '')}</dd><dt>Registrado por</dt><dd>${esc(c.reg || 'STO')} em ${fdt(f.criado_em)}</dd><dt>${f.status === 'aplicado' ? 'Aplicado por' : 'Atribuído a'}</dt><dd>${esc(quem(f.atribuido_a))}${f.aplicado_em ? ` em ${fdt(f.aplicado_em)}` : ''}</dd>${f.prazo ? `<dt>Prazo</dt><dd>${fdt(f.prazo)}${f.aplicado_em ? (f.aplicado_em <= f.prazo ? ' · dentro do prazo' : ' · fora do prazo') : ''}</dd>` : ''}<dt>Habilidades</dt><dd><div class="chips">${hab.map((h) => `<span class="chip nb">${esc(h)}</span>`).join('') || '—'}</div></dd></dl>
+  <div style="margin-top:16px"><div class="sec"><div class="lbl">Ideia central</div><p>${esc(c.ideia || '')}</p></div>
+  ${c.pos ? `<div class="sec"><div class="lbl">Pontos positivos</div><p>${esc(c.pos)}</p></div>` : ''}
+  ${(c.mel || []).length ? `<div class="sec"><div class="lbl">Pontos de melhoria</div>${c.mel.map((m) => `<p><b>${esc(m.t)}:</b> ${esc(m.x)}</p>${m.q ? `<div class="quote">“${esc(m.q)}”</div>` : ''}`).join('')}</div>` : ''}
+  ${(c.rec || []).length ? `<div class="sec"><div class="lbl">Recomendações</div><ul style="margin:0;padding-left:20px">${c.rec.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>` : ''}
+  ${ctx.perfil.perfil !== 'closer' ? `<div class="sec"><div class="lbl">Áudio da ligação</div>${audio}</div>` : ''}
+  ${c.coment ? `<div class="sec"><div class="lbl">Comentários</div><p>${esc(c.coment)}</p></div>` : ''}
+  ${f.observacao_aplicacao ? `<div class="sec"><div class="lbl">Observação da aplicação</div><p>${esc(f.observacao_aplicacao)}</p></div>` : ''}</div>
+  ${f.status === 'pendente' && podeConfirmar(ctx, f) ? `<div class="foot">${admin ? `<button class="btn" data-fbc="${f.id}">Cancelar card</button>` : ''}<button class="btn p" data-fba="${f.id}">Confirmar aplicação</button></div>` : ''}</div>`;
+}
+
+function formNovo(ctx, render, pre = {}) {
+  const lid = ctx.perfil.perfil === 'lider';
+  const meuEq = meuTime(ctx);
+  const origs = lid ? { lider: ORIG.lider } : ORIG;
+  const ags = D.agentes.filter((a) => a.papel === 'agente' && a.ativo && (!meuEq || a.equipe_id === meuEq) && (!UI.team || a.equipe_id === UI.team || pre.ag === a.id));
+  const atr = [['sto', 'STO'], ...D.liderancas.filter((l) => l.ativo).map((l) => ['lid:' + l.id, l.nome + ' (liderança)']), ...D.agentes.filter((a) => a.papel === 'closer' && a.ativo).map((a) => ['clo:' + a.id, a.nome + ' (closer)'])];
+  const prazoH = +(D.cfg.prazo_feedback_h ?? 48);
+  modal(`<h2>Novo feedback</h2><form class="form" id="ffb">
+  <div class="fr"><label class="f">Agente<select id="fag" required><option value="">Escolher</option>${ags.map((a) => `<option value="${a.id}" ${pre.ag === a.id ? 'selected' : ''}>${esc(a.nome)} · ${esc(EQ(a.equipe_id)?.nome || '')}</option>`).join('')}</select></label>
+  <label class="f">Tipo<select id="ftipo">${TIPOS.map((t) => `<option>${t}</option>`).join('')}</select></label></div>
+  <div class="fr"><label class="f">Origem<select id="forig">${Object.entries(origs).map(([k, v]) => `<option value="${k}" ${pre.orig === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+  <label class="f">Atribuir a<select id="fatr">${atr.filter(([k]) => !lid || k === 'lid:' + ctx.perfil.lideranca_id).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></label></div>
+  <div class="note" id="fsts"></div>
+  <label class="f">Ideia central<textarea id="fideia" required placeholder="${esc(pre.txt || '')}"></textarea></label>
+  <label class="f">Pontos positivos<textarea id="fpos"></textarea></label>
+  <div id="fmel" class="form"></div><button type="button" class="btn s" id="addmel" style="justify-self:start">Adicionar ponto de melhoria</button>
+  <label class="f">Recomendações (uma por linha)<textarea id="frec"></textarea></label>
+  <div><div class="sm mut" style="margin-bottom:6px;font-weight:500">Habilidades relacionadas</div><div class="chips">${D.habilidades.map((s) => `<label class="chip nb"><input type="checkbox" value="${s.id}" class="fsk"> ${esc(s.nome)}</label>`).join('')}</div></div>
+  <div class="fr">${lid ? '' : '<label class="f">Áudio (WAV, MP2, MP3)<input type="file" id="faud" accept=".wav,.mp3,.mp2,audio/*"></label>'}<label class="f">Comentários<input type="text" id="fcom"></label></div>
+  <div class="err" id="ferr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar feedback</button></div></form>`, true);
+  const addMel = () => { const d = document.createElement('div'); d.className = 'fr mel'; d.innerHTML = '<label class="f">Ponto de melhoria<input type="text" class="mt"></label><label class="f">Descrição<textarea class="mx2" rows="2"></textarea></label><label class="f">Trecho da ligação<textarea class="mq" rows="2"></textarea></label>'; $('#fmel').appendChild(d); };
+  addMel(); $('#addmel').onclick = addMel;
+  const sts = () => {
+    const o = $('#forig').value, sel = $('#fatr');
+    if (o === 'sto') { sel.value = 'sto'; $('#fsts').innerHTML = 'Você aplicou: o card entra como <b>aplicado</b> agora.'; }
+    else if (o === 'lider') { if (!sel.value.startsWith('lid:')) sel.value = [...sel.options].find((x) => x.value.startsWith('lid:'))?.value || sel.value; $('#fsts').innerHTML = 'A liderança aplicou: entra como <b>aplicado</b>.'; }
+    else { if (sel.value === 'sto') sel.value = [...sel.options].find((x) => x.value !== 'sto')?.value || 'sto'; $('#fsts').innerHTML = `Entra como <b>pendente</b> para ${esc(sel.selectedOptions[0]?.textContent || '')}, com prazo de ${prazoH}h.`; }
+    sel.disabled = o === 'sto' || lid;
+  };
+  $('#forig').onchange = sts; $('#fatr').onchange = sts; sts();
+  if (pre.atrib) { $('#fatr').value = pre.atrib; sts(); }
+  $('#ffb').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const btn = ev.target.querySelector('button.p'); btn.disabled = true;
+    const o = $('#forig').value, aplicado = o === 'sto' || o === 'lider', agora = new Date();
+    const conteudo = {
+      tipo: $('#ftipo').value, origem: o, reg: ctx.perfil.nome, ideia: $('#fideia').value.trim(), pos: $('#fpos').value.trim(),
+      mel: [...document.querySelectorAll('.mel')].map((d) => ({ t: d.querySelector('.mt').value.trim(), x: d.querySelector('.mx2').value.trim(), q: d.querySelector('.mq').value.trim() })).filter((m) => m.t || m.x),
+      rec: $('#frec').value.split('\n').map((x) => x.trim()).filter(Boolean), skills: [...document.querySelectorAll('.fsk:checked')].map((x) => +x.value), coment: $('#fcom').value.trim(),
+    };
+    const reg = {
+      agente_id: $('#fag').value, titulo: conteudo.tipo, conteudo, atribuido_a: $('#fatr').value,
+      responsavel_tipo: $('#fatr').value === 'sto' ? 'sto' : $('#fatr').value.startsWith('lid:') ? 'lider' : 'closer',
+      status: aplicado ? 'aplicado' : 'pendente', prazo: aplicado ? null : new Date(agora.getTime() + prazoH * 3600e3).toISOString(),
+      aplicado_em: aplicado ? agora.toISOString() : null, aplicado_por: aplicado ? ctx.perfil.id : null, criado_por: ctx.perfil.id,
+    };
+    const { data, error } = await sb.from('feedbacks').insert(reg).select('id').single();
+    if (error) { btn.disabled = false; return ($('#ferr').textContent = error.message); }
+    const fa = $('#faud')?.files?.[0];
+    if (fa) {
+      const path = `${reg.agente_id}/${data.id}-${fa.name.replace(/[^\w.\-]+/g, '_')}`;
+      const up = await sb.storage.from('audios').upload(path, fa, { upsert: true });
+      if (up.error) toast('Card salvo, mas o áudio não subiu: ' + up.error.message);
+      else await sb.from('feedbacks').update({ audio_path: path }).eq('id', data.id);
+    }
+    if (pre.solic) await sb.from('solicitacoes').update({ status: 'respondida', resposta: 'Card preparado para ' + quem(reg.atribuido_a) }).eq('id', pre.solic);
+    closeM(); UI.open[reg.agente_id] = true; await render(); toast(pre.solic ? 'Card preparado e enviado.' : 'Card salvo.');
+  });
+}
+
+function formSolic(ctx, render, tipo) {
+  const lid = ctx.perfil.perfil === 'lider';
+  const ags = D.agentes.filter((a) => a.papel === 'agente' && a.ativo && (!UI.team || a.equipe_id === UI.team));
+  modal(`<h2>${tipo === 'card' ? 'Pedir card de um agente' : 'Pedir acompanhamento à liderança'}</h2><form class="form" id="fsol">
+  <div class="fr"><label class="f">Agente<select id="sag" required><option value="">Escolher</option>${ags.map((a) => `<option value="${a.id}">${esc(a.nome)}</option>`).join('')}</select></label>
+  ${tipo === 'acomp' ? `<label class="f">Liderança<select id="spara">${D.liderancas.filter((l) => l.ativo).map((l) => `<option value="lid:${l.id}" ${l.equipe_id === UI.team ? 'selected' : ''}>${esc(l.nome)}</option>`).join('')}</select></label>` : ''}
+  <label class="f">Prazo<input type="date" id="spz" value="${addD(today(), 2)}"></label></div>
+  <label class="f">${tipo === 'card' ? 'O que precisa ser avaliado (ligação, data, situação)' : 'O que acompanhar'}<textarea id="smot" required rows="3"></textarea></label>
+  <div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Enviar pedido</button></div></form>`);
+  $('#fsol').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const { error } = await sb.from('solicitacoes').insert({ tipo, de: ctx.perfil.id, para: tipo === 'card' ? 'sto' : $('#spara').value, agente_id: $('#sag').value, texto: $('#smot').value.trim(), prazo: $('#spz').value });
+    if (error) return toast(error.message);
+    closeM(); UI.solOpen = true; render(); toast('Pedido enviado.');
+  });
+  if (lid) return;
+}
+
+export async function acoesFeedbacks(e, ctx, render) {
+  if (ctx.rota !== 'feedbacks' || !D) return;
+  const t = e.target;
+  if (e.type === 'toggle') return;
+  const b = t.closest('button,[data-fbteam],summary'); if (!b) return;
+  if (b.tagName === 'SUMMARY') { const d = b.closest('details'); setTimeout(() => { if (d.dataset.agb) UI.open[d.dataset.agb] = d.open; else if (d.classList.contains('sold')) UI.solOpen = d.open; }, 0); if (!t.closest('button')) return; }
+  const bt = t.closest('button') || b;
+  if (bt.dataset.fbteam !== undefined && bt.matches('[data-fbteam]')) { UI.team = bt.dataset.fbteam || null; return render(); }
+  if (bt.id === 'novofb') return formNovo(ctx, render);
+  if (bt.id === 'pedircard') { e.preventDefault(); return formSolic(ctx, render, 'card'); }
+  if (bt.id === 'pediracomp') { e.preventDefault(); return formSolic(ctx, render, 'acomp'); }
+  if (bt.dataset.fbopen) { const f = D.feedbacks.find((x) => x.id === bt.dataset.fbopen); return modal(await cardCompleto(ctx, f), true); }
+  if (bt.dataset.fba) {
+    const f = D.feedbacks.find((x) => x.id === bt.dataset.fba);
+    modal(`<h2>Confirmar aplicação</h2><p class="sm">Card de ${esc(AG(f.agente_id)?.nome || '')}.</p><form class="form" id="fap"><label class="f">Observação (opcional)<textarea id="apo" rows="3"></textarea></label><div class="foot"><button type="button" class="btn" data-close>Voltar</button><button class="btn p">Confirmar</button></div></form>`);
+    $('#fap').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const { error } = await sb.from('feedbacks').update({ status: 'aplicado', aplicado_em: new Date().toISOString(), aplicado_por: ctx.perfil.id, observacao_aplicacao: $('#apo').value.trim() || null }).eq('id', f.id);
+      closeM(); if (error) return toast(error.message); render(); toast('Aplicação confirmada.');
+    });
+    return;
+  }
+  if (bt.dataset.fbc) {
+    modal('<h2>Cancelar card?</h2><p>O registro continua no histórico como cancelado.</p><div class="foot"><button class="btn" data-close>Voltar</button><button class="btn p" id="okc">Cancelar card</button></div>');
+    $('#okc').onclick = async () => { const { error } = await sb.from('feedbacks').update({ status: 'cancelado' }).eq('id', bt.dataset.fbc); closeM(); if (error) return toast(error.message); render(); };
+    return;
+  }
+  if (bt.dataset.prep) { const x = D.solic.find((y) => y.id === bt.dataset.prep); const de = x.de; const lidDe = D.liderancas.find((l) => l.equipe_id === eqDe(AG(x.agente_id))); closeM(); return formNovo(ctx, render, { ag: x.agente_id, orig: 'sto_sol', atrib: lidDe ? 'lid:' + lidDe.id : 'sto', solic: x.id, txt: x.texto, de }); }
+  if (bt.dataset.scancel) { const { error } = await sb.from('solicitacoes').update({ status: 'encerrada' }).eq('id', bt.dataset.scancel); if (error) return toast(error.message); render(); toast('Pedido encerrado.'); return; }
+  if (bt.dataset.acomp) {
+    const x = D.solic.find((y) => y.id === bt.dataset.acomp);
+    modal(`<h2>Acompanhamento · ${esc(AG(x.agente_id)?.nome || '')}</h2><p class="sm">${esc(x.texto)}</p><form class="form" id="fac"><label class="f">O que você observou<textarea id="acr" required rows="4"></textarea></label><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Registrar</button></div></form>`);
+    $('#fac').addEventListener('submit', async (ev) => { ev.preventDefault(); const { error } = await sb.from('solicitacoes').update({ status: 'respondida', resposta: $('#acr').value.trim() }).eq('id', x.id); closeM(); if (error) return toast(error.message); render(); toast('Acompanhamento registrado.'); });
+  }
+}

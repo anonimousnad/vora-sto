@@ -5,6 +5,8 @@ import { $, esc, ic, LOGO, fixLogos, ini, toast, modal, closeM } from './ui.js';
 import { paginaAcessos, acoesAcessos } from './paginas/acessos.js';
 import { paginaCadastro, acoesCadastro } from './paginas/cadastro.js';
 import { paginaResultados, acoesResultados, desenharPotencial } from './paginas/resultados.js';
+import { paginaResumo, acoesResumo, desenharHoras } from './paginas/resumo.js';
+import { paginaFeedbacks, acoesFeedbacks } from './paginas/feedbacks.js';
 import { paginaProdutividade, paginaImportacoes, paginaPendencias, acoesProdutividade, ligarArrastar } from './paginas/produtividade.js';
 
 const ROTAS = [
@@ -80,6 +82,8 @@ async function pagina(r) {
     return `<div class="top"><div><h1>Configurações</h1></div></div>${tabs}${tab === 'cad' ? await paginaCadastro() : await paginaAcessos(ctx)}`;
   }
   if (r === 'resultados') return paginaResultados(ctx);
+  if (r === 'painel') return paginaResumo(ctx);
+  if (r === 'feedbacks') return paginaFeedbacks(ctx);
   if (r === 'produtividade') return paginaProdutividade(ctx);
   if (r === 'importacoes') return paginaImportacoes(ctx);
   if (r === 'alertas') return paginaPendencias(ctx);
@@ -118,6 +122,7 @@ export async function render() {
   const corpo = await pagina(ctx.rota);
   app.innerHTML = shell(corpo);
   if (ctx.rota === 'resultados') desenharPotencial();
+  if (ctx.rota === 'painel') desenharHoras();
   fixLogos();
 }
 
@@ -165,7 +170,7 @@ document.addEventListener('input', (e) => {
 });
 
 document.addEventListener('click', async (e) => {
-  const t = e.target.closest('button,a,[data-close],[data-pag]');
+  const t = e.target.closest('button,a,[data-close],[data-pag],summary');
   if (!t) return;
   if (t.matches('[data-close]') || e.target.id === 'ov') { closeM(); return; }
   if (t.id === 'sair') { await sb.auth.signOut(); ctx.perfil = null; location.hash = 'login'; render(); return; }
@@ -178,8 +183,10 @@ document.addEventListener('click', async (e) => {
   acoesAcessos(e, ctx, render);
   acoesProdutividade(e, ctx, render);
   acoesResultados(e, ctx, render);
+  acoesResumo(e, ctx, render);
+  acoesFeedbacks(e, ctx, render);
 });
-document.addEventListener('change', (e) => { acoesProdutividade(e, ctx, render); acoesResultados(e, ctx, render); });
+document.addEventListener('change', (e) => { acoesProdutividade(e, ctx, render); acoesResultados(e, ctx, render); acoesResumo(e, ctx, render); });
 $('#ov').addEventListener('click', (e) => { if (e.target.id === 'ov') closeM(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeM(); });
 window.addEventListener('hashchange', render);

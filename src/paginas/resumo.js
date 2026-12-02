@@ -1,0 +1,120 @@
+/* Resumo do dia: produtividade por equipe, faixas, discagens por hora, closers e pontos de atenção (alertas) */
+import { sb } from '../sb.js';
+import { $, esc, hm, fd, fdy, WDL, dow, addD, nf, today, pl, ic } from '../ui.js';
+
+const UI = { dia: null };
+let HORAS = Array(14).fill(0);
+const N = (v) => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim();
+const fdt = (iso) => iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
+async function todas(q) { const out = []; let de = 0; for (;;) { const { data, error } = await q().range(de, de + 999); if (error) throw error; out.push(...data); if (data.length < 1000) return out; de += 1000; } }
+
+export async function paginaResumo(ctx) {
+  const perfil = ctx.perfil.perfil, admin = perfil === 'admin';
+  let eq, ag, ld, cf, ap, fb, so;
+  try {
+    [eq, ag, ld, cf, ap] = await Promise.all([
+      sb.from('equipes').select('*').eq('ativo', true).order('ordem'),
+      sb.from('agentes').select('id, nome, papel, equipe_id, escopo_equipe_id, ativo, ordem').order('ordem'),
+      sb.from('liderancas').select('*'),
+      sb.from('configuracoes').select('*'),
+      sb.from('apuracao_dia').select('data').order('data'),
+    ]);
+    for (const r of [eq, ag, ld, cf, ap]) if (r.error) throw r.error;
+    [fb, so] = await Promise.all([sb.from('feedbacks').select('id, agente_id, status, prazo, aplicado_em, atribuido_a, conteudo, criado_em'), sb.from('solicitacoes').select('*').eq('status', 'aberta')]);
+  } catch (e) { return `<div class="card">Não foi possível carregar o resumo: ${esc(e.message)}</div>`; }
+  const cfg = Object.fromEntries(cf.data.map((x) => [x.chave, x.valor]));
+  const datas = ap.data.map((x) => x.data);
+  if (!UI.dia) UI.dia = datas[datas.length - 1] || today();
+  const d = UI.dia, i = datas.indexOf(d), prev = i > 0 ? datas[i - 1] : null;
+  const pd = await todas(() => sb.from('produtividade_dia').select('*').in('data', [d, prev].filter(Boolean)));
+  const M = {}; for (const x of pd) (M[x.data] ??= {})[x.agente_id] = x;
+  const escopo = ctx.escopo;
+  const vis = (a) => !escopo || (a.equipe_id || a.escopo_equipe_id) === escopo;
+  const ags = ag.data.filter((a) => a.papel === 'agente' && a.ativo && vis(a));
+  const cls = ag.data.filter((a) => a.papel === 'closer' && a.ativo && vis(a));
+  const baixa = +(cfg.faixa_baixa_min ?? 90) * 60, alta = +(cfg.faixa_alta_min ?? 180) * 60;
+  const faixa = (t) => (t < baixa ? 'Baixa' : t >= alta ? 'Alta' : 'Intermediária');
+  const fx = (lst) => { const f = { Baixa: 0, 'Intermediária': 0, Alta: 0, sem: 0 }; lst.forEach((a) => { const m = M[d]?.[a.id]; if (m) f[faixa(m.tempo)]++; else f.sem++; }); return f; };
+  const stack = (f) => `<div class="stackbar">${[['Baixa', 'var(--co)'], ['Intermediária', '#8B88A0'], ['Alta', 'var(--gr)']].map(([k, c]) => f[k] ? `<div style="flex:${f[k]};background:${c}">${f[k]}</div>` : '').join('')}</div>`;
+  const soma = (lst, dia) => { const t = { t: 0, c: 0, a: 0, d: 0, n: 0 }; lst.forEach((a) => { const m = M[dia]?.[a.id]; if (m) { t.t += m.tempo; t.c += m.contatos; t.a += m.atendidas; t.d += m.discagens; t.n++; } }); return t; };
+  HORAS = Array(14).fill(0); ags.forEach((a) => (M[d]?.[a.id]?.horas || []).forEach((v, k) => (HORAS[k] += v)));
+  const AG = (id) => ag.data.find((a) => a.id === id);
+  const eqDe = (a) => a?.equipe_id || a?.escopo_equipe_id;
+  const stF = (f) => f.status === 'aplicado' ? 'Aplicado' : f.status === 'cancelado' ? 'Cancelado' : f.prazo && new Date(f.prazo) < new Date() ? 'Vencido' : 'Pendente';
+  const fbs = fb.error ? [] : fb.data.filter((f) => f.status !== 'cancelado');
+  const ini7 = Date.now() - 7 * 864e5;
+
+  const team = (e) => {
+    const ea = ags.filter((a) => a.equipe_id === e.id), t = soma(ea, d), f = fx(ea), l = ld.data.find((x) => x.equipe_id === e.id);
+    const fs = fbs.filter((x) => eqDe(AG(x.agente_id)) === e.id);
+    const lv = l ? fs.filter((x) => x.atribuido_a === 'lid:' + l.id) : [];
+    const lvV = lv.filter((x) => stF(x) === 'Vencido').length, lvP = lv.filter((x) => stF(x) === 'Pendente').length;
+    return `<div class="card"><div class="row"><h2 style="margin:0">${esc(e.nome)}</h2><span class="sp"></span><span class="sm mut">${t.n} de ${ea.length} com atividade</span></div>
+    ${!datas.includes(d) ? `<div class="note" style="margin:14px 0">Nenhum dado de produtividade para ${fdy(d)}.</div>` : `<div class="mini"><div><b>${hm(t.t)}</b><span>tempo falado</span></div><div><b>${hm(t.n ? t.t / t.n : null)}</b><span>média por agente</span></div><div><b>${nf(t.d)}</b><span>discagens</span></div><div><b>${nf(t.c)}</b><span>contatos reais</span></div></div>
+    <div class="sm mut" style="margin-bottom:6px">Faixa de produtividade</div>${stack(f)}
+    <div class="legend" style="margin-top:6px"><span>Baixa ${f.Baixa}</span><span>Intermediária ${f['Intermediária']}</span><span>Alta ${f.Alta}</span><span>Sem registros ${f.sem}</span></div>`}
+    <dl class="lines"><div><dt>Feedbacks</dt><dd>${pl(fs.filter((x) => x.aplicado_em && new Date(x.aplicado_em) > ini7).length, 'aplicado', 'aplicados')} em 7 dias · ${pl(fs.filter((x) => stF(x) === 'Pendente').length, 'pendente', 'pendentes')} · ${pl(fs.filter((x) => stF(x) === 'Vencido').length, 'vencido', 'vencidos')}</dd></div>
+    <div><dt>Liderança</dt><dd>${l ? esc(l.nome) + ' · ' + (lvV ? `<span class="tag co">${lvV} vencido${lvV > 1 ? 's' : ''}</span>` : lvP ? `${lvP} pendente${lvP > 1 ? 's' : ''}` : '<span class="tag ok">em dia</span>') : '—'}</dd></div></dl></div>`;
+  };
+
+  // ---- pontos de atenção (alertas) ----
+  const alertas = [];
+  const alertaCad = +(cfg.alerta_cadencia_dias ?? 7);
+  const mesAtual = today().slice(0, 7);
+  const { data: rc } = await sb.from('resultados_contas').select('agente_id, cadencia, equipe_id').eq('mes', mesAtual + '-01');
+  const porAg = {}; for (const r of rc || []) if (r.agente_id && r.cadencia != null) { const x = (porAg[r.agente_id] ??= { s: 0, n: 0, acima: 0 }); x.s += r.cadencia; x.n++; if (r.cadencia > alertaCad) x.acima++; }
+  Object.entries(porAg).map(([id, x]) => ({ a: AG(id), m: x.s / x.n, ...x })).filter((x) => x.a && vis(x.a) && x.m > alertaCad).sort((p, q) => q.m - p.m)
+    .forEach((x) => alertas.push({ tp: 'Cadência', cor: '', tx: `${x.a.nome}: cadência média de ${x.m.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} dias no mês (${x.acima} de ${x.n} contas acima de ${alertaCad} dias)`, sub: 'follow-up longo · resultados do mês' }));
+  fbs.filter((f) => stF(f) === 'Vencido' && vis(AG(f.agente_id) || {})).forEach((f) => alertas.push({ tp: 'Feedback', cor: '', tx: `Card de ${AG(f.agente_id)?.nome || ''} vencido`, sub: 'prazo ' + fdt(f.prazo) }));
+  const semDias = +(cfg.sem_acompanhamento_dias ?? 15);
+  if (fbs.length) ags.forEach((a) => {
+    const ult = fbs.filter((f) => f.agente_id === a.id && f.aplicado_em).map((f) => f.aplicado_em).sort().pop();
+    if (!ult || Date.now() - new Date(ult) > semDias * 864e5) alertas.push({ tp: 'Acompanhamento', cor: 'g', tx: `${a.nome} sem feedback aplicado ${ult ? 'desde ' + fdy(ult.slice(0, 10)) : 'registrado'}`, sub: `mais de ${semDias} dias` });
+  });
+  if (datas.includes(d)) ags.filter((a) => M[d]?.[a.id] && faixa(M[d][a.id].tempo) === 'Baixa').forEach((a) => alertas.push({ tp: 'Produtividade', cor: 'g', tx: `${a.nome} na faixa baixa em ${fdy(d)} (${hm(M[d][a.id].tempo)})`, sub: 'tempo falado no dia' }));
+  if (admin) { const { count } = await sb.from('apuracao_pendencias').select('*', { count: 'exact', head: true }); if (count) alertas.unshift({ tp: 'Pendências', cor: '', tx: `${count} ramal(is)/vínculo(s) em análise na leitura dos CSVs`, sub: '<a href="#alertas">resolver em Pendências</a>' }); }
+
+  // ---- minhas pendências (liderança e closer) ----
+  let minhas = '';
+  const minhaAtr = perfil === 'lider' ? 'lid:' + ctx.perfil.lideranca_id : perfil === 'closer' ? 'clo:' + ctx.perfil.agente_id : null;
+  if (minhaAtr) {
+    const fp = fbs.filter((f) => f.atribuido_a === minhaAtr && f.status === 'pendente').sort((a, b) => (a.prazo || '').localeCompare(b.prazo || ''));
+    const ac = (so.data || []).filter((x) => x.para === minhaAtr && x.tipo === 'acomp');
+    const it = [...fp.map((f) => `<div class="li"><span class="dot ${stF(f) === 'Vencido' ? '' : 'g'}"></span><div class="tx"><b class="sm">Aplicar card · ${esc(AG(f.agente_id)?.nome || '')}</b> <span class="tag ${stF(f) === 'Vencido' ? 'co' : 'ln'}">${stF(f)}</span><div class="sm mut">${esc(f.conteudo?.ideia || '')}${f.prazo ? ' · prazo ' + fdt(f.prazo) : ''}</div></div><div class="ac"><a class="btn s" href="#feedbacks">Abrir feedbacks</a></div></div>`),
+      ...ac.map((x) => `<div class="li"><span class="dot g"></span><div class="tx"><b class="sm">Acompanhar · ${esc(AG(x.agente_id)?.nome || '')}</b><div class="sm mut">${esc(x.texto)}${x.prazo ? ' · prazo ' + fdy(x.prazo) : ''}</div></div><div class="ac"><a class="btn s" href="#feedbacks">Abrir feedbacks</a></div></div>`)];
+    minhas = `<div class="card mb mp"><div class="row"><h2 style="margin:0">Minhas pendências</h2>${it.length ? `<span class="tag co">${it.length}</span>` : ''}</div>${it.length ? `<div class="list">${it.join('')}</div>` : '<div class="empty">Nada pendente.</div>'}</div>`;
+  }
+
+  const nomesFx = (k) => ags.filter((a) => M[d]?.[a.id] && faixa(M[d][a.id].tempo) === k).map((a) => esc(a.nome)).join(', ') || '—';
+  const f0 = fx(ags);
+  const equipes = eq.data.filter((e) => !escopo || e.id === escopo);
+  const perCtl = `<div class="pc"><button class="btn s" data-rd="-1" aria-label="Dia anterior">${ic('chev', 16)}</button><input type="date" id="rdia" value="${d}" aria-label="Data"><button class="btn s" data-rd="1" aria-label="Próximo dia"><span style="display:inline-flex;transform:rotate(180deg)">${ic('chev', 16)}</span></button></div>`;
+  return `<div class="top"><div><h1>Resumo</h1><div class="sub">${WDL[dow(d)][0].toUpperCase() + WDL[dow(d)].slice(1)}, ${fdy(d)}</div></div><div class="ctrls">${perCtl}</div></div>
+  ${minhas}
+  <div class="card mb"><div class="row"><h2 style="margin:0">Pontos de atenção</h2><span class="sp"></span>${alertas.length ? `<span class="tag co">${alertas.length}</span>` : ''}</div>${alertas.length ? `<div class="list">${alertas.map((a) => `<div class="li"><span class="dot ${a.cor}"></span><div class="tx"><b class="sm">${esc(a.tx)}</b><div class="sm mut">${esc(a.tp)} · ${a.sub}</div></div></div>`).join('')}</div>` : '<div class="empty">Nenhum ponto de atenção.</div>'}</div>
+  <div class="grid g2 mb">${equipes.map(team).join('')}</div>
+  <div class="grid g2 mb"><div class="card"><h2>Faixa de produtividade</h2>${stack(f0)}
+  <dl class="lines"><div><dt><span class="tag co">Baixa</span></dt><dd>${nomesFx('Baixa')}</dd></div><div><dt><span class="tag">Intermediária</span></dt><dd>${nomesFx('Intermediária')}</dd></div><div><dt><span class="tag dk">Alta</span></dt><dd>${nomesFx('Alta')}</dd></div><div><dt>Sem registros</dt><dd>${ags.filter((a) => !M[d]?.[a.id]).map((a) => esc(a.nome)).join(', ') || '—'}</dd></div></dl>
+  <p class="sm mut" style="margin:10px 0 0">Baixa abaixo de ${hm(baixa)}, alta a partir de ${hm(alta)} de tempo falado no dia.</p></div>
+  <div class="card" style="display:flex;flex-direction:column"><h2>Discagens por hora</h2><div class="fig" id="fhora" style="flex:1;min-height:220px"></div></div></div>
+  <div class="card"><div class="row"><h2 style="margin:0">Closers</h2><span class="sp"></span><span class="sm mut">fora da produtividade das equipes</span></div>
+  <div class="scroll"><table class="t" style="margin-top:8px"><thead><tr><th>Closer</th><th class="n">Tempo falado</th><th class="n">Atendidas</th><th class="n">Discagens</th></tr></thead><tbody>${cls.map((a) => { const m = M[d]?.[a.id]; return m ? `<tr><td>${esc(a.nome)}</td><td class="n">${hm(m.tempo)}</td><td class="n">${m.atendidas}</td><td class="n">${m.discagens}</td></tr>` : `<tr><td>${esc(a.nome)}</td><td colspan="3" class="sr">Sem registros</td></tr>`; }).join('')}</tbody></table></div></div>`;
+}
+
+export function desenharHoras() {
+  const s = $('#fhora'); if (!s) return; const h = HORAS;
+  if (!h.some((v) => v)) { s.innerHTML = '<div class="empty">Sem discagens por hora para este dia (dias da planilha antiga não têm esse detalhe).</div>'; return; }
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.innerHTML = ''; s.appendChild(svg);
+  const draw = () => { const W = s.clientWidth, H = s.clientHeight; if (W < 80 || H < 80) return; const ml = 34, mb = 24, mt = 14, mr = 6, mx = Math.max(...h, 1), top = Math.ceil(mx / 50) * 50, bw = (W - ml - mr) / h.length;
+    let g = ''; for (let t = 0; t <= top; t += top / 2) g += `<line x1="${ml}" x2="${W - mr}" y1="${mt + (H - mt - mb) * (1 - t / top)}" y2="${mt + (H - mt - mb) * (1 - t / top)}" stroke="var(--ln)"/><text x="${ml - 6}" y="${mt + (H - mt - mb) * (1 - t / top) + 4}" text-anchor="end" font-size="11.5" fill="var(--mut)">${t}</text>`;
+    h.forEach((v, i) => { const bh = (H - mt - mb) * v / top, x = ml + i * bw; g += `<rect x="${x + bw * 0.18}" y="${H - mb - bh}" width="${bw * 0.64}" height="${bh}" rx="2" fill="${v === mx ? '#FF5A3C' : 'var(--mut)'}" opacity="${v === mx ? 1 : 0.55}"/>`; if (W > 520 || i % 2 === 0) g += `<text x="${x + bw / 2}" y="${H - 6}" text-anchor="middle" font-size="11.5" fill="var(--mut)">${i + 8}h</text>`; });
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = g; };
+  draw(); new ResizeObserver(draw).observe(s);
+}
+
+export function acoesResumo(e, ctx, render) {
+  if (ctx.rota !== 'painel') return;
+  const t = e.target;
+  if (e.type === 'change' && t.id === 'rdia' && t.value) { UI.dia = t.value; return render(); }
+  const b = t.closest('button'); if (b?.dataset.rd) { UI.dia = addD(UI.dia, +b.dataset.rd); render(); }
+}
