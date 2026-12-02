@@ -57,22 +57,36 @@ export async function paginaResumo(ctx) {
     <div><dt>Liderança</dt><dd>${l ? esc(l.nome) + ' · ' + (lvV ? `<span class="tag co">${lvV} vencido${lvV > 1 ? 's' : ''}</span>` : lvP ? `${lvP} pendente${lvP > 1 ? 's' : ''}` : '<span class="tag ok">em dia</span>') : '—'}</dd></div></dl></div>`;
   };
 
-  // ---- pontos de atenção (alertas) ----
+  // ---- pontos de atenção (alertas), resumidos por equipe ----
   const alertas = [];
   const alertaCad = +(cfg.alerta_cadencia_dias ?? 7);
   const mesAtual = today().slice(0, 7);
-  const { data: rc } = await sb.from('resultados_contas').select('agente_id, cadencia, equipe_id').eq('mes', mesAtual + '-01');
-  const porAg = {}; for (const r of rc || []) if (r.agente_id && r.cadencia != null) { const x = (porAg[r.agente_id] ??= { s: 0, n: 0, acima: 0 }); x.s += r.cadencia; x.n++; if (r.cadencia > alertaCad) x.acima++; }
-  Object.entries(porAg).map(([id, x]) => ({ a: AG(id), m: x.s / x.n, ...x })).filter((x) => x.a && vis(x.a) && x.m > alertaCad).sort((p, q) => q.m - p.m)
-    .forEach((x) => alertas.push({ tp: 'Cadência', cor: '', tx: `${x.a.nome}: cadência média de ${x.m.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} dias no mês (${x.acima} de ${x.n} contas acima de ${alertaCad} dias)`, sub: 'follow-up longo · resultados do mês' }));
-  fbs.filter((f) => stF(f) === 'Vencido' && vis(AG(f.agente_id) || {})).forEach((f) => alertas.push({ tp: 'Feedback', cor: '', tx: `Card de ${AG(f.agente_id)?.nome || ''} vencido`, sub: 'prazo ' + fdt(f.prazo) }));
+  const EQN = (id) => eq.data.find((e) => e.id === id)?.nome || 'sem equipe';
+  const lista = (nomes) => nomes.length <= 1 ? nomes.join('') : nomes.slice(0, -1).join(', ') + ' e ' + nomes[nomes.length - 1];
+  const porEquipe = (itens) => { const g = {}; itens.forEach((x) => (g[eqDe(x.a)] ??= []).push(x)); return Object.entries(g); };
+  const n1 = (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+  // produtividade: faixa baixa no dia
+  if (datas.includes(d)) {
+    const baixos = ags.filter((a) => M[d]?.[a.id] && faixa(M[d][a.id].tempo) === 'Baixa').map((a) => ({ a, t: M[d][a.id].tempo }));
+    porEquipe(baixos).forEach(([e, l]) => { const med = l.reduce((s, x) => s + x.t, 0) / l.length;
+      alertas.push({ tp: 'Produtividade', cor: 'g', tx: `${lista(l.map((x) => x.a.nome))} (${EQN(e)}) ${l.length > 1 ? 'estão' : 'está'} com média de ${hm(med)} de tempo falado em ${fdy(d)}. Para sair da faixa baixa e chegar a ${hm(baixa)}, ${l.length > 1 ? 'precisam' : 'precisa'} de mais ${hm(baixa - med)} por dia.`, sub: 'faixa de produtividade' }); });
+  }
+  // cadência do mês
+  const { data: rc } = await sb.from('resultados_contas').select('agente_id, cadencia').eq('mes', mesAtual + '-01');
+  const porAg = {}; for (const r of rc || []) if (r.agente_id && r.cadencia != null) { const x = (porAg[r.agente_id] ??= { s: 0, n: 0 }); x.s += r.cadencia; x.n++; }
+  const cadAlta = Object.entries(porAg).map(([id, x]) => ({ a: AG(id), m: x.s / x.n })).filter((x) => x.a && vis(x.a) && x.m > alertaCad);
+  porEquipe(cadAlta).forEach(([e, l]) => { const med = l.reduce((s, x) => s + x.m, 0) / l.length;
+    alertas.push({ tp: 'Cadência', cor: '', tx: `${lista(l.map((x) => x.a.nome))} (${EQN(e)}) ${l.length > 1 ? 'estão' : 'está'} com cadência média de ${n1(med)} dias no mês. Para voltar ao limite de ${alertaCad} dias, o follow-up precisa encurtar ${n1(med - alertaCad)} dia${med - alertaCad >= 2 ? 's' : ''}.`, sub: 'resultados do mês' }); });
+  // feedbacks vencidos
+  const venc = fbs.filter((f) => stF(f) === 'Vencido').map((f) => ({ a: AG(f.agente_id), f })).filter((x) => x.a && vis(x.a));
+  porEquipe(venc).forEach(([e, l]) => alertas.push({ tp: 'Feedback', cor: '', tx: `${l.length} card${l.length > 1 ? 's' : ''} vencido${l.length > 1 ? 's' : ''} na ${EQN(e)}: ${lista([...new Set(l.map((x) => x.a.nome))])}.`, sub: 'aplicar e confirmar' }));
+  // sem acompanhamento
   const semDias = +(cfg.sem_acompanhamento_dias ?? 15);
-  if (fbs.length) ags.forEach((a) => {
-    const ult = fbs.filter((f) => f.agente_id === a.id && f.aplicado_em).map((f) => f.aplicado_em).sort().pop();
-    if (!ult || Date.now() - new Date(ult) > semDias * 864e5) alertas.push({ tp: 'Acompanhamento', cor: 'g', tx: `${a.nome} sem feedback aplicado ${ult ? 'desde ' + fdy(ult.slice(0, 10)) : 'registrado'}`, sub: `mais de ${semDias} dias` });
-  });
-  if (datas.includes(d)) ags.filter((a) => M[d]?.[a.id] && faixa(M[d][a.id].tempo) === 'Baixa').forEach((a) => alertas.push({ tp: 'Produtividade', cor: 'g', tx: `${a.nome} na faixa baixa em ${fdy(d)} (${hm(M[d][a.id].tempo)})`, sub: 'tempo falado no dia' }));
-  if (admin) { const { count } = await sb.from('apuracao_pendencias').select('*', { count: 'exact', head: true }); if (count) alertas.unshift({ tp: 'Pendências', cor: '', tx: `${count} ramal(is)/vínculo(s) em análise na leitura dos CSVs`, sub: '<a href="#alertas">resolver em Pendências</a>' }); }
+  if (fbs.length) {
+    const sem = ags.filter((a) => { const ult = fbs.filter((f) => f.agente_id === a.id && f.aplicado_em).map((f) => f.aplicado_em).sort().pop(); return !ult || Date.now() - new Date(ult) > semDias * 864e5; }).map((a) => ({ a }));
+    porEquipe(sem).forEach(([e, l]) => alertas.push({ tp: 'Acompanhamento', cor: 'g', tx: `${lista(l.map((x) => x.a.nome))} (${EQN(e)}) sem feedback aplicado há mais de ${semDias} dias.`, sub: 'feedbacks' }));
+  }
+  if (admin) { const { count } = await sb.from('apuracao_pendencias').select('*', { count: 'exact', head: true }); if (count) alertas.unshift({ tp: 'Pendências', cor: '', tx: `${count} ramal(is)/vínculo(s) em análise na leitura dos CSVs.`, sub: '<a href="#alertas">resolver em Pendências</a>' }); }
 
   // ---- minhas pendências (liderança e closer) ----
   let minhas = '';
