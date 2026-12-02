@@ -26,7 +26,7 @@ export async function paginaResumo(ctx) {
   const datas = ap.data.map((x) => x.data);
   if (!UI.dia) UI.dia = datas[datas.length - 1] || today();
   const d = UI.dia, i = datas.indexOf(d), prev = i > 0 ? datas[i - 1] : null;
-  const pd = await todas(() => sb.from('produtividade_dia').select('*').in('data', [d, prev].filter(Boolean)));
+  const pd = await todas(() => sb.from('produtividade_dia').select('*').in('data', [d, prev].filter(Boolean)).order('data').order('agente_id'));
   const M = {}; for (const x of pd) (M[x.data] ??= {})[x.agente_id] = x;
   const escopo = ctx.escopo;
   const vis = (a) => !escopo || (a.equipe_id || a.escopo_equipe_id) === escopo;

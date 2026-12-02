@@ -23,7 +23,7 @@ async function carregar(mes) {
     sb.from('equipes').select('*').eq('ativo', true).order('ordem'),
     sb.from('agentes').select('id, nome, papel, equipe_id, escopo_equipe_id, rotulo, ativo, ordem, agente_nomes(nome)').order('ordem'),
     sb.from('configuracoes').select('*'),
-    todas(() => sb.from('resultados_contas').select('*').gte('mes', ini).lt('mes', fim)),
+    todas(() => sb.from('resultados_contas').select('*').gte('mes', ini).lt('mes', fim).order('id')),
     sb.from('resultados_resumo').select('*').eq('mes', mes + '-01'),
     sb.from('closers_produtividade').select('*').gte('data', mes + '-01').lt('data', fim),
   ]);

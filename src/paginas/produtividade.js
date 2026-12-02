@@ -52,7 +52,7 @@ async function carregarCadastros(admin) {
 
 async function carregarPeriodo(a, b) {
   const [pd, ap, mk] = await Promise.all([
-    todas(() => sb.from('produtividade_dia').select('*').gte('data', a).lte('data', b)),
+    todas(() => sb.from('produtividade_dia').select('*').gte('data', a).lte('data', b).order('data').order('agente_id')),
     sb.from('apuracao_dia').select('data, conf').gte('data', a).lte('data', b),
     sb.from('marcacoes_dia').select('*').gte('data', a).lte('data', b),
   ]);
@@ -108,7 +108,7 @@ function apurarLinhas(linhas) {
       ext = de; if (isInt(de)) { K.int++; continue; }
       a = agR(o, date); if (!a) { naoCad(o); continue; }
     }
-    if (!a.ativo) { K.js++; continue; }
+    if (!a.ativo && !a.ramais.some((x) => x.ate)) { K.js++; continue; }   // desligado sem data: fora; com data, o ramal já limita o período
     if (a.papel === 'closer') K.cl++; else K.atr++;
     const m = ((M[date] ??= {})[a.id] ??= { t: 0, c: new Set(), a: 0, d: 0, h: Array(14).fill(0) });
     m.d++; const hh = +String(hr).slice(0, 2); if (hh >= 8 && hh <= 21) m.h[hh - 8]++;
@@ -324,7 +324,7 @@ export async function paginaPendencias() {
   const desde = addD(today(), -45);
   const [ap, pd, mk] = await Promise.all([
     sb.from('apuracao_dia').select('data').gte('data', desde),
-    todas(() => sb.from('produtividade_dia').select('data, agente_id').gte('data', desde)),
+    todas(() => sb.from('produtividade_dia').select('data, agente_id').gte('data', desde).order('data').order('agente_id')),
     sb.from('marcacoes_dia').select('data, agente_id').gte('data', desde),
   ]);
   const tem = new Set([...pd, ...(mk.data || [])].map((x) => x.data + '|' + x.agente_id));

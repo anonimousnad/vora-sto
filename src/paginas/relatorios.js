@@ -35,9 +35,9 @@ export async function paginaRelatorios(ctx) {
       sb.from('feedbacks').select('agente_id, status, prazo, conteudo, atribuido_a, aplicado_em, criado_em'),
     ]);
     const mIni = P.aIni.slice(0, 8) + '01';
-    rc = await todas(() => sb.from('resultados_contas').select('*').gte('data', P.aIni).lte('data', P.fim));
+    rc = await todas(() => sb.from('resultados_contas').select('*').gte('data', P.aIni).lte('data', P.fim).order('id'));
     rr = await sb.from('resultados_resumo').select('*').gte('mes', mIni).lte('mes', P.fim);
-    pd = await todas(() => sb.from('produtividade_dia').select('data, agente_id, tempo, contatos, atendidas, discagens').gte('data', P.aIni).lte('data', P.fim));
+    pd = await todas(() => sb.from('produtividade_dia').select('data, agente_id, tempo, contatos, atendidas, discagens').gte('data', P.aIni).lte('data', P.fim).order('data').order('agente_id'));
     oc = perfil === 'closer' ? { data: [] } : await sb.from('ocorrencias').select('agente_id, erro_id, data_auditoria, providencia').gte('data_auditoria', P.ini).lte('data_auditoria', P.fim);
   } catch (e) { return `<div class="card">Não foi possível montar o relatório: ${esc(e.message)}</div>`; }
   const cfg = Object.fromEntries((cf.data || []).map((x) => [x.chave, x.valor]));
