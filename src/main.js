@@ -3,6 +3,7 @@ import './styles.css';
 import { sb, configurado, loginDe, emailDe, REGRAS, PERFIS } from './sb.js';
 import { $, esc, ic, LOGO, fixLogos, ini, toast, modal, closeM } from './ui.js';
 import { paginaAcessos, acoesAcessos } from './paginas/acessos.js';
+import { paginaProdutividade, paginaImportacoes, paginaPendencias, acoesProdutividade, ligarArrastar } from './paginas/produtividade.js';
 
 const ROTAS = [
   ['resultados', 'Resultados', 'star'], ['painel', 'Resumo', 'painel'], ['produtividade', 'Produtividade', 'prod'],
@@ -16,7 +17,7 @@ const GRUPOS = [
   ['Gestão', ['alertas', 'relatorios', 'importacoes', 'configuracoes']],
 ];
 
-export const ctx = { sessao: null, perfil: null, rota: 'login', col: localStorage.getItem('sto.col') === '1' };
+export const ctx = { sessao: null, perfil: null, escopo: null, rota: 'login', col: localStorage.getItem('sto.col') === '1' };
 const pode = (r) => !!ctx.perfil && PERFIS[ctx.perfil.perfil]?.rotas.includes(r);
 
 /* ---------------- telas de acesso ---------------- */
@@ -72,6 +73,9 @@ const emConstrucao = (nome) => `<div class="top"><div><h1>${esc(nome)}</h1></div
 
 async function pagina(r) {
   if (r === 'configuracoes') return paginaAcessos(ctx);
+  if (r === 'produtividade') return paginaProdutividade(ctx);
+  if (r === 'importacoes') return paginaImportacoes(ctx);
+  if (r === 'alertas') return paginaPendencias(ctx);
   return emConstrucao(ROTAS.find(([h]) => h === r)?.[1] || 'STO');
 }
 
@@ -89,6 +93,11 @@ async function carregarPerfil() {
   if (!session) return;
   const { data } = await sb.from('perfis').select('*').eq('id', session.user.id).maybeSingle();
   if (data && data.ativo) ctx.perfil = data;
+  ctx.escopo = null;
+  if (ctx.perfil?.perfil === 'closer' && ctx.perfil.agente_id) {
+    const { data: ag } = await sb.from('agentes').select('escopo_equipe_id').eq('id', ctx.perfil.agente_id).maybeSingle();
+    ctx.escopo = ag?.escopo_equipe_id || null;
+  }
 }
 
 export async function render() {
@@ -148,14 +157,16 @@ document.addEventListener('input', (e) => {
 });
 
 document.addEventListener('click', async (e) => {
-  const t = e.target.closest('button,a,[data-close]');
+  const t = e.target.closest('button,a,[data-close],[data-pag]');
   if (!t) return;
   if (t.matches('[data-close]') || e.target.id === 'ov') { closeM(); return; }
   if (t.id === 'sair') { await sb.auth.signOut(); ctx.perfil = null; location.hash = 'login'; render(); return; }
   if (t.id === 'colbtn') { ctx.col = !ctx.col; localStorage.setItem('sto.col', ctx.col ? '1' : '0'); document.querySelector('.shell')?.classList.toggle('col', ctx.col); return; }
   if (t.id === 'mopen') { $('#side')?.classList.toggle('open'); return; }
   acoesAcessos(e, ctx, render);
+  acoesProdutividade(e, ctx, render);
 });
+document.addEventListener('change', (e) => acoesProdutividade(e, ctx, render));
 $('#ov').addEventListener('click', (e) => { if (e.target.id === 'ov') closeM(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeM(); });
 window.addEventListener('hashchange', render);
@@ -164,6 +175,7 @@ window.addEventListener('hashchange', render);
 (async () => {
   if (configurado) {
     await carregarPerfil();
+    ligarArrastar(ctx, render);
     sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') { ctx.perfil = null; render(); } });
   }
   render();
