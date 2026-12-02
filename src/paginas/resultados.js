@@ -5,7 +5,7 @@ import { $, esc, fd, fdy, MES, dow, addD, nf, n1, today, ic } from '../ui.js';
 const UI = { tab: 'des', mes: null, eq: '', ag: '' };
 let D = null;   // dados carregados
 
-const N = (v) => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+const N = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 const n2 = (n) => (n ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const brl = (v) => 'R$ ' + Math.round(v || 0).toLocaleString('pt-BR');
 const pctv = (a, b) => (b ? ((a - b) / b) * 100 : null);

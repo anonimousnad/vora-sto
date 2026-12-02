@@ -9,7 +9,7 @@ const UI = { tp: 'mes', ref: null, esc: 'geral' };
 const pct = (a, b) => (b ? ((a - b) / b) * 100 : null);
 const dtag = (v) => v == null ? '<span class="mut">—</span>' : `<span class="dl2 ${v >= 0 ? 'up' : 'dn'}">${v >= 0 ? '▲' : '▼'} ${n1(Math.abs(v))}%</span>`;
 const brl = (v) => 'R$ ' + Math.round(v || 0).toLocaleString('pt-BR');
-const N = (v) => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim();
+const N = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
 async function todas(q) { const out = []; let de = 0; for (;;) { const { data, error } = await q().range(de, de + 999); if (error) throw error; out.push(...data); if (data.length < 1000) return out; de += 1000; } }
 
 function periodos(tp, ref) {

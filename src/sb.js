@@ -11,7 +11,7 @@ export const sb = configurado
 
 /* Login derivado do nome (mesma regra da função aceitar-convite) */
 export const loginDe = (nome) =>
-  String(nome || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
+  String(nome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
     .replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '');
 export const emailDe = (login) => `${login}@usuarios.vora-sto.app`;
 

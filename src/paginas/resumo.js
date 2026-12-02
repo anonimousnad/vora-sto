@@ -4,7 +4,7 @@ import { $, esc, hm, fd, fdy, WDL, dow, addD, nf, today, pl, ic } from '../ui.js
 
 const UI = { dia: null };
 let HORAS = Array(14).fill(0);
-const N = (v) => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim();
+const N = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
 const fdt = (iso) => iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
 async function todas(q) { const out = []; let de = 0; for (;;) { const { data, error } = await q().range(de, de + 999); if (error) throw error; out.push(...data); if (data.length < 1000) return out; de += 1000; } }
 
@@ -44,6 +44,24 @@ export async function paginaResumo(ctx) {
   const fbs = fb.error ? [] : fb.data.filter((f) => f.status !== 'cancelado');
   const ini7 = Date.now() - 7 * 864e5;
 
+  // ---- dados do mês: resultados, metas, qualidade e habilidades ----
+  const mesAtual = today().slice(0, 7);
+  const [rcR, rrR, ocR, hbR, avR] = await Promise.all([
+    sb.from('resultados_contas').select('agente_id, equipe_id, cadencia, faturamento, data').eq('mes', mesAtual + '-01'),
+    sb.from('resultados_resumo').select('chave, valor').eq('mes', mesAtual + '-01'),
+    perfil === 'closer' ? Promise.resolve({ data: [] }) : sb.from('ocorrencias').select('agente_id, providencia, aplicada_em, data_auditoria').gte('data_auditoria', mesAtual + '-01'),
+    sb.from('habilidades').select('id, nome').order('ordem'),
+    sb.from('avaliacoes_habilidade').select('agente_id, habilidade_id, nota, origem, data, criado_em').order('data').order('criado_em'),
+  ]);
+  const RC = rcR.data || [], RES = Object.fromEntries((rrR.data || []).map((x) => [x.chave, x.valor])), OC = ocR.data || [];
+  const metaEq = (e) => { const k = Object.keys(RES).find((k) => k.startsWith('meta_equipe:') && N(k.slice(12)).split(' ')[0] === N(e.nome).split(' ')[0]); return k ? +RES[k] : null; };
+  // dias úteis do mês (seg–sex) e quantos já passaram, para o ritmo esperado
+  const [yy, mm] = mesAtual.split('-').map(Number); const ultDia = new Date(yy, mm, 0).getDate(); let duTot = 0, duPass = 0;
+  for (let k = 1; k <= ultDia; k++) { const iso = `${mesAtual}-${String(k).padStart(2, '0')}`; const w = dow(iso); if (w >= 1 && w <= 5) { duTot++; if (iso <= today()) duPass++; } }
+  const notaAt = (agId, hId) => { const l = (avR.data || []).filter((x) => x.agente_id === agId && x.habilidade_id === hId); const aj = l.filter((x) => x.origem === 'ajuste').pop(); const rb = l.filter((x) => x.origem === 'rubrica').pop(); return aj ? +aj.nota : rb ? +rb.nota : null; };
+  const gapDe = (lst) => { const r = (hbR.data || []).map((h) => { const v = lst.map((a) => notaAt(a.id, h.id)).filter((x) => x != null); return { h, m: v.length ? v.reduce((p, q) => p + q, 0) / v.length : null, n: v.length }; }).filter((x) => x.m != null).sort((p, q) => p.m - q.m); return r[0] || null; };
+  const ocSt = (o) => !o.providencia ? 'dec' : o.providencia === 'Sem providência' || o.aplicada_em ? 'ok' : 'apl';
+
   const team = (e) => {
     const ea = ags.filter((a) => a.equipe_id === e.id), t = soma(ea, d), f = fx(ea), l = ld.data.find((x) => x.equipe_id === e.id);
     const fs = fbs.filter((x) => eqDe(AG(x.agente_id)) === e.id);
@@ -53,14 +71,18 @@ export async function paginaResumo(ctx) {
     ${!datas.includes(d) ? `<div class="note" style="margin:14px 0">Nenhum dado de produtividade para ${fdy(d)}.</div>` : `<div class="mini"><div><b>${hm(t.t)}</b><span>tempo falado</span></div><div><b>${hm(t.n ? t.t / t.n : null)}</b><span>média por agente</span></div><div><b>${nf(t.d)}</b><span>discagens</span></div><div><b>${nf(t.c)}</b><span>contatos reais</span></div></div>
     <div class="sm mut" style="margin-bottom:6px">Faixa de produtividade</div>${stack(f)}
     <div class="legend" style="margin-top:6px"><span>Baixa ${f.Baixa}</span><span>Intermediária ${f['Intermediária']}</span><span>Alta ${f.Alta}</span><span>Sem registros ${f.sem}</span></div>`}
-    <dl class="lines"><div><dt>Feedbacks</dt><dd>${pl(fs.filter((x) => x.aplicado_em && new Date(x.aplicado_em) > ini7).length, 'aplicado', 'aplicados')} em 7 dias · ${pl(fs.filter((x) => stF(x) === 'Pendente').length, 'pendente', 'pendentes')} · ${pl(fs.filter((x) => stF(x) === 'Vencido').length, 'vencido', 'vencidos')}</dd></div>
+    <dl class="lines"><div><dt>Resultado do mês</dt><dd>${(() => { const n = RC.filter((r) => r.equipe_id === e.id).length, m = metaEq(e); const esp = m ? Math.round(m * duPass / Math.max(duTot, 1)) : null; return `${n} conta${n !== 1 ? 's' : ''}${m ? ` · ${Math.round(n / m * 100)}% da meta (${m})` : ''}${esp != null ? (n >= esp ? ' · <span class="tag ok">no ritmo</span>' : ` · <span class="tag co">${esp - n} abaixo do ritmo</span>`) : ''}`; })()}</dd></div>
+    <div><dt>Cadência</dt><dd>${(() => { const c = RC.filter((r) => r.equipe_id === e.id && r.cadencia != null); if (!c.length) return '—'; const m = c.reduce((s, r) => s + r.cadencia, 0) / c.length; return `${m.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} dias em média${m > +(cfg.alerta_cadencia_dias ?? 7) ? ' <span class="tag co">follow-up longo</span>' : ''}`; })()}</dd></div>
+    <div><dt>Feedbacks</dt><dd>${pl(fs.filter((x) => x.aplicado_em && new Date(x.aplicado_em) > ini7).length, 'aplicado', 'aplicados')} em 7 dias · ${pl(fs.filter((x) => stF(x) === 'Pendente').length, 'pendente', 'pendentes')} · ${pl(fs.filter((x) => stF(x) === 'Vencido').length, 'vencido', 'vencidos')}</dd></div>
+    ${perfil === 'closer' ? '' : `<div><dt>Qualidade</dt><dd>${(() => { const o = OC.filter((x) => AG(x.agente_id)?.equipe_id === e.id); const dec = o.filter((x) => ocSt(x) === 'dec').length, ap = o.filter((x) => ocSt(x) === 'apl').length; return `${pl(o.length, 'ocorrência', 'ocorrências')} no mês${dec ? ` · ${dec} a decidir` : ''}${ap ? ` · ${ap} a aplicar` : ''}`; })()}</dd></div>`}
+    <div><dt>Habilidades</dt><dd>${(() => { const g = gapDe(ea); return g ? `gap: ${esc(g.h.nome.toLowerCase())} (média ${g.m.toLocaleString('pt-BR', { maximumFractionDigits: 1 })})` : 'sem avaliações ainda'; })()}</dd></div>
     <div><dt>Liderança</dt><dd>${l ? esc(l.nome) + ' · ' + (lvV ? `<span class="tag co">${lvV} vencido${lvV > 1 ? 's' : ''}</span>` : lvP ? `${lvP} pendente${lvP > 1 ? 's' : ''}` : '<span class="tag ok">em dia</span>') : '—'}</dd></div></dl></div>`;
   };
 
+  const equipes = eq.data.filter((e) => !escopo || e.id === escopo);
   // ---- pontos de atenção (alertas), resumidos por equipe ----
   const alertas = [];
   const alertaCad = +(cfg.alerta_cadencia_dias ?? 7);
-  const mesAtual = today().slice(0, 7);
   const EQN = (id) => eq.data.find((e) => e.id === id)?.nome || 'sem equipe';
   const lista = (nomes) => nomes.length <= 1 ? nomes.join('') : nomes.slice(0, -1).join(', ') + ' e ' + nomes[nomes.length - 1];
   const porEquipe = (itens) => { const g = {}; itens.forEach((x) => (g[eqDe(x.a)] ??= []).push(x)); return Object.entries(g); };
@@ -72,8 +94,7 @@ export async function paginaResumo(ctx) {
       alertas.push({ tp: 'Produtividade', cor: 'g', tx: `${lista(l.map((x) => x.a.nome))} (${EQN(e)}) ${l.length > 1 ? 'estão' : 'está'} com média de ${hm(med)} de tempo falado em ${fdy(d)}. Para sair da faixa baixa e chegar a ${hm(baixa)}, ${l.length > 1 ? 'precisam' : 'precisa'} de mais ${hm(baixa - med)} por dia.`, sub: 'faixa de produtividade' }); });
   }
   // cadência do mês
-  const { data: rc } = await sb.from('resultados_contas').select('agente_id, cadencia').eq('mes', mesAtual + '-01');
-  const porAg = {}; for (const r of rc || []) if (r.agente_id && r.cadencia != null) { const x = (porAg[r.agente_id] ??= { s: 0, n: 0 }); x.s += r.cadencia; x.n++; }
+  const porAg = {}; for (const r of RC) if (r.agente_id && r.cadencia != null) { const x = (porAg[r.agente_id] ??= { s: 0, n: 0 }); x.s += r.cadencia; x.n++; }
   const cadAlta = Object.entries(porAg).map(([id, x]) => ({ a: AG(id), m: x.s / x.n })).filter((x) => x.a && vis(x.a) && x.m > alertaCad);
   porEquipe(cadAlta).forEach(([e, l]) => { const med = l.reduce((s, x) => s + x.m, 0) / l.length;
     alertas.push({ tp: 'Cadência', cor: '', tx: `${lista(l.map((x) => x.a.nome))} (${EQN(e)}) ${l.length > 1 ? 'estão' : 'está'} com cadência média de ${n1(med)} dias no mês. Para voltar ao limite de ${alertaCad} dias, o follow-up precisa encurtar ${n1(med - alertaCad)} dia${med - alertaCad >= 2 ? 's' : ''}.`, sub: 'resultados do mês' }); });
@@ -86,6 +107,20 @@ export async function paginaResumo(ctx) {
     const sem = ags.filter((a) => { const ult = fbs.filter((f) => f.agente_id === a.id && f.aplicado_em).map((f) => f.aplicado_em).sort().pop(); return !ult || Date.now() - new Date(ult) > semDias * 864e5; }).map((a) => ({ a }));
     porEquipe(sem).forEach(([e, l]) => alertas.push({ tp: 'Acompanhamento', cor: 'g', tx: `${lista(l.map((x) => x.a.nome))} (${EQN(e)}) sem feedback aplicado há mais de ${semDias} dias.`, sub: 'feedbacks' }));
   }
+  // resultado: equipes abaixo do ritmo da meta e o que falta por dia útil
+  equipes.forEach((e) => { const n = RC.filter((r) => r.equipe_id === e.id).length, m = metaEq(e); if (!m) return; const esp = Math.round(m * duPass / Math.max(duTot, 1)); const rest = Math.max(duTot - duPass, 0);
+    if (n < esp) alertas.unshift({ tp: 'Resultado', cor: '', tx: `${e.nome} está com ${n} contas (${Math.round(n / m * 100)}% da meta de ${m}); pelo ritmo deveria ter ${esp}. ${rest ? `Para fechar a meta, precisa de ${((m - n) / rest).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} contas por dia útil nos ${rest} dias restantes.` : `Faltaram ${m - n} contas.`}`, sub: 'resultados do mês' }); });
+  // resultado individual: agentes abaixo do ritmo da referência
+  const refI = +(cfg.meta_individual ?? 7), espI = refI * duPass / Math.max(duTot, 1);
+  if (RC.length) porEquipe(ags.map((a) => ({ a, n: RC.filter((r) => r.agente_id === a.id).length })).filter((x) => x.n < Math.floor(espI))).forEach(([e, l]) => {
+    const med = l.reduce((s, x) => s + x.n, 0) / l.length;
+    alertas.push({ tp: 'Resultado', cor: 'g', tx: `${lista(l.map((x) => x.a.nome))} (${EQN(e)}) ${l.length > 1 ? 'estão' : 'está'} com média de ${n1(med)} conta${med === 1 ? '' : 's'} no mês; pelo ritmo da referência de ${refI} deveria${l.length > 1 ? 'm' : ''} ter ${Math.floor(espI)}. ${l.length > 1 ? 'Precisam' : 'Precisa'} de mais ${n1(refI - med)} conta${refI - med >= 2 ? 's' : ''} até o fim do mês.`, sub: 'referência individual' }); });
+  // qualidade
+  porEquipe(OC.filter((o) => ocSt(o) !== 'ok').map((o) => ({ a: AG(o.agente_id), o })).filter((x) => x.a && vis(x.a))).forEach(([e, l]) => {
+    const dec = l.filter((x) => ocSt(x.o) === 'dec').length, ap = l.length - dec;
+    alertas.push({ tp: 'Qualidade', cor: '', tx: `${EQN(e)}: ${dec ? `${dec} ocorrência${dec > 1 ? 's' : ''} aguardando decisão` : ''}${dec && ap ? ' e ' : ''}${ap ? `${ap} aguardando aplicação` : ''} (${lista([...new Set(l.map((x) => x.a.nome))])}).`, sub: 'qualidade e auditorias' }); });
+  // habilidades: gap da equipe abaixo do nível de desenvolvimento
+  equipes.forEach((e) => { const g = gapDe(ags.filter((a) => a.equipe_id === e.id)); if (g && g.m < 2.5) alertas.push({ tp: 'Habilidades', cor: 'g', tx: `${e.nome}: ${g.h.nome.toLowerCase()} está com média ${n1(g.m)} (${g.n} avaliado${g.n > 1 ? 's' : ''}); para sair de "em desenvolvimento" precisa chegar a 2,5.`, sub: 'gap da equipe' }); });
   if (admin) { const { count } = await sb.from('apuracao_pendencias').select('*', { count: 'exact', head: true }); if (count) alertas.unshift({ tp: 'Pendências', cor: '', tx: `${count} ramal(is)/vínculo(s) em análise na leitura dos CSVs.`, sub: '<a href="#alertas">resolver em Pendências</a>' }); }
 
   // ---- minhas pendências (liderança e closer) ----
@@ -101,7 +136,6 @@ export async function paginaResumo(ctx) {
 
   const nomesFx = (k) => ags.filter((a) => M[d]?.[a.id] && faixa(M[d][a.id].tempo) === k).map((a) => esc(a.nome)).join(', ') || '—';
   const f0 = fx(ags);
-  const equipes = eq.data.filter((e) => !escopo || e.id === escopo);
   const perCtl = `<div class="pc"><button class="btn s" data-rd="-1" aria-label="Dia anterior">${ic('chev', 16)}</button><input type="date" id="rdia" value="${d}" aria-label="Data"><button class="btn s" data-rd="1" aria-label="Próximo dia"><span style="display:inline-flex;transform:rotate(180deg)">${ic('chev', 16)}</span></button></div>`;
   return `<div class="top"><div><h1>Resumo</h1><div class="sub">${WDL[dow(d)][0].toUpperCase() + WDL[dow(d)].slice(1)}, ${fdy(d)}</div></div><div class="ctrls">${perCtl}</div></div>
   ${minhas}
