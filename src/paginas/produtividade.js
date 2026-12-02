@@ -283,7 +283,7 @@ export async function paginaImportacoes() {
   const conf = Object.fromEntries((ap.data || []).map((x) => [x.data, x.conf]));
   const pendN = {}; for (const x of pe.data || []) pendN[x.data] = (pendN[x.data] || 0) + 1;
   const fdt = (iso) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-  return `<div class="top"><div><h1>Importações</h1><div class="sub">Alimentam a produtividade. Aqui você confere se cada leitura foi consolidada e distribuída.</div></div></div>
+  return `<div class="top"><div><h1>Importações</h1><div class="sub">Alimentam a produtividade. Aqui você confere se cada leitura foi consolidada e distribuída.</div></div><div class="ctrls"><button class="btn s" id="recalc">Recalcular todas as datas</button></div></div>
   <label class="drop mb" id="drop"><input type="file" id="fcsv" accept=".csv,text/csv" multiple>${ic('imp', 28)}<div class="sora" style="font-size:17px;font-weight:600;margin-top:6px">Enviar CSV da telefonia</div><div class="sm mut">Arraste os arquivos aqui ou clique para escolher.</div></label>
   <div class="list">${im.data.map((x) => {
     const cs = x.datas.map((d) => conf[d]).filter(Boolean); const tot = cs.reduce((a, c) => a + c.orig, 0), dist = cs.reduce((a, c) => a + c.atr + c.cl, 0), pend = x.datas.reduce((a, d) => a + (pendN[d] || 0), 0); const ok = !pend;
@@ -361,6 +361,12 @@ export async function acoesProdutividade(e, ctx, render) {
     if (b.dataset.pda) { UI.pdAg = b.dataset.pda; return render(); }
     if (b.dataset.pag) { UI.pdAg = b.dataset.pag; if (UI.vis === 'dia') UI.vis = 'mes'; UI.modo = 'dia'; return render(); }
     if (!admin) return;
+    if (b.id === 'recalc') {
+      b.disabled = true; b.textContent = 'Recalculando…';
+      try { const { data } = await sb.from('apuracao_dia').select('data'); await reapurar((data || []).map((x) => x.data), false); }
+      catch (er) { toast(er.message); return render(); }
+      toast('Apuração refeita com os cadastros atuais.'); return render();
+    }
     if (b.dataset.apr) {
       const p = JSON.parse(b.dataset.apr);
       const r = p.cand
