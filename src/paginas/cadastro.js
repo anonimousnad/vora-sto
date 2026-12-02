@@ -90,6 +90,7 @@ export async function acoesCadastro(e, render) {
       ev.preventDefault();
       const r1 = await sb.from('agentes').update({ ativo: false }).eq('id', a.id);
       const r2 = await sb.from('agente_ramais').update({ ate: $('#ta').value }).eq('agente_id', a.id).is('ate', null);
+      await sb.from('marcacoes_dia').upsert({ data: $('#ta').value, agente_id: a.id, status: 'Desligamento' });
       closeM(); if (r1.error || r2.error) return toast((r1.error || r2.error).message); marcar(render, `${a.nome} inativado.`);
     });
     else $('#okt').onclick = async () => { const { error } = await sb.from('agentes').update({ ativo: true }).eq('id', a.id); closeM(); if (error) return toast(error.message); marcar(render, `${a.nome} reativado.`); };

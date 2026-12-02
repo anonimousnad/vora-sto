@@ -5,7 +5,7 @@ import { $, esc, hm, fdy, WD, MES, dow, addD, nf, n1, ini, today, ic, toast, mod
 
 /* ---------------- estado da página ---------------- */
 const UI = { dia: null, vis: 'dia', modo: 'total', eq: '', ini: null, fim: null, pdAg: null };
-const C = { equipes: [], agentes: [], cfg: {}, just: {}, vinc: {} };   // cadastros
+const C = { equipes: [], agentes: [], cfg: {}, just: {}, vinc: {}, deslig: {} };   // cadastros (deslig: data do desligamento)
 let R = { M: {}, conf: {}, datas: [] };                                // apuração lida do banco
 let MK = {};                                                           // marcações (folga, falta…)
 let OBS = {};                                                          // observações do dia por equipe
@@ -40,6 +40,9 @@ async function carregarCadastros(admin) {
     ramais: (a.agente_ramais || []).map((x) => ({ r: x.ramal, desde: x.desde, ate: x.ate })),
     alias: (a.agente_nomes || []).map((x) => x.nome) }));
   C.cfg = Object.fromEntries(cf.data.map((x) => [x.chave, x.valor]));
+  const dl = await sb.from('marcacoes_dia').select('data, agente_id').eq('status', 'Desligamento');
+  C.deslig = {}; for (const x of dl.data || []) if (!C.deslig[x.agente_id] || x.data < C.deslig[x.agente_id]) C.deslig[x.agente_id] = x.data;
+  for (const a of C.agentes) if (!a.ativo && !C.deslig[a.id]) { const fim = a.ramais.map((r) => r.ate).filter(Boolean).sort().pop(); if (fim) C.deslig[a.id] = fim; }
   if (admin) {
     const [js, vj] = await Promise.all([sb.from('ramais_justificados').select('*'), sb.from('vinculos_justificados').select('*')]);
     C.just = Object.fromEntries((js.data || []).map((x) => [x.ramal, x.motivo]));
@@ -224,9 +227,11 @@ export async function paginaProdutividade(ctx) {
   const d = UI.dia, vis = UI.vis; const { per: fullP, title } = periodo(vis, d);
   const per = fullP.filter((x) => dow(x) !== 0 || R.conf[x]); const imp = per.filter((x) => R.conf[x]);
   const visivel = (a) => !ctx.escopo || (a.equipe || a.eqRef) === ctx.escopo || a.id === ctx.perfil.agente_id;
+  // desligado: aparece só nos períodos que começam até a data do desligamento
+  const noPeriodo = (a) => a.ativo || (C.deslig[a.id] && fullP[0] <= C.deslig[a.id]);
   const grupos = [
-    ...C.equipes.filter((e) => !UI.eq || e.id === UI.eq).map((e) => ({ id: e.id, nome: e.nome, ags: agentes().filter((a) => a.equipe === e.id && a.ativo && visivel(a)), cl: false })),
-    ...(!UI.eq || UI.eq === 'clo' ? [{ nome: 'Closers', ags: closers().filter((a) => a.ativo && visivel(a)), cl: true }] : []),
+    ...C.equipes.filter((e) => !UI.eq || e.id === UI.eq).map((e) => ({ id: e.id, nome: e.nome, ags: agentes().filter((a) => a.equipe === e.id && noPeriodo(a) && visivel(a)), cl: false })),
+    ...(!UI.eq || UI.eq === 'clo' ? [{ nome: 'Closers', ags: closers().filter((a) => noPeriodo(a) && visivel(a)), cl: true }] : []),
   ].filter((g) => g.ags.length);
   let body = '';
   if (vis === 'dia') {
@@ -342,6 +347,12 @@ export async function paginaPendencias() {
   ${it.length ? `<div class="list">${it.map((x) => `<div class="card"><div class="row" style="align-items:flex-start;gap:14px;flex-wrap:wrap"><span class="tag co">${x.tp}</span><div style="flex:1;min-width:16em">${x.h}</div><div class="row" style="gap:8px">${x.ac}</div></div></div>`).join('')}</div>` : '<div class="card"><div class="empty">Nenhuma pendência. Tudo consolidado.</div></div>'}`;
 }
 
+/* desligamento: inativa o agente e encerra os ramais na data */
+async function desligar(id, d) {
+  await sb.from('agentes').update({ ativo: false }).eq('id', id);
+  await sb.from('agente_ramais').update({ ate: d }).eq('agente_id', id).is('ate', null);
+}
+
 /* ---------------- eventos ---------------- */
 export async function acoesProdutividade(e, ctx, render) {
   const rota = ctx.rota;
@@ -369,12 +380,14 @@ export async function acoesProdutividade(e, ctx, render) {
       const d = t.dataset.mkall, ids = t.dataset.ids.split(',');
       const { error } = await sb.from('marcacoes_dia').upsert(ids.map((id) => ({ data: d, agente_id: id, status: t.value })));
       if (error) return toast(error.message);
+      if (t.value === 'Desligamento') for (const id of ids) await desligar(id, d);
       toast(`${fdy(d)}: "${t.value}" registrado para ${ids.length} agente${ids.length > 1 ? 's' : ''}.`); return render();
     }
     if (t.dataset.mk && t.value) {
       const [d, id] = t.dataset.mk.split('|');
       const { error } = await sb.from('marcacoes_dia').upsert({ data: d, agente_id: id, status: t.value });
       if (error) return toast(error.message);
+      if (t.value === 'Desligamento') { await desligar(id, d); toast(`${AG(id)?.nome}: desligado em ${fdy(d)}. Sai da produtividade a partir daí.`); return render(); }
       toast(`${AG(id)?.nome}: ${fdy(d)} registrado como "${t.value}".`); return render();
     }
     if (t.dataset.atr && t.value) {
