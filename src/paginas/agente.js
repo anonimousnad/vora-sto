@@ -47,7 +47,7 @@ export async function paginaAgente(ctx) {
   const hab = (hb.data || []).map((h) => ({ ...h, ind: h.criterios || [] }));
   const ER = (id) => (er.data || []).find((e) => e.id === id);
   const meses = [...Array(6)].map((_, i) => { const d = new Date(+today().slice(0, 4), +today().slice(5, 7) - 1 - i, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; });
-  return `<div class="top"><div><h1>Ficha do agente</h1><div class="sub">${MES[m - 1]} de ${y}</div></div><div class="ctrls"><select id="fasel" aria-label="Agente">${lista.map((x) => `<option value="${x.id}" ${x.id === a.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select><select id="fames" aria-label="Mês">${meses.map((x) => `<option value="${x}" ${x === mes ? 'selected' : ''}>${MES[+x.slice(5) - 1]} de ${x.slice(0, 4)}</option>`).join('')}</select></div></div>
+  return `<div style="margin-bottom:14px"><button class="btn s" id="fvoltar">‹ Voltar</button></div><div class="top"><div><h1>Ficha do agente</h1><div class="sub">${MES[m - 1]} de ${y}</div></div><div class="ctrls"><select id="fasel" aria-label="Agente">${lista.map((x) => `<option value="${x.id}" ${x.id === a.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select><select id="fames" aria-label="Mês">${meses.map((x) => `<option value="${x}" ${x === mes ? 'selected' : ''}>${MES[+x.slice(5) - 1]} de ${x.slice(0, 4)}</option>`).join('')}</select></div></div>
   <div class="card mb"><div class="row"><span class="av" style="width:48px;height:48px">${esc(ini(a.nome))}</span><div><h2 style="margin:0">${esc(a.nome)}${a.ativo ? '' : ' <span class="tag co">Inativo</span>'}</h2><div class="sm mut">${esc(eqN)}${lid ? ' · liderança ' + esc(lid.nome) : ''} · ramais ${esc((a.agente_ramais || []).filter((r) => !r.ate).map((r) => r.ramal).join(', ') || '—')}</div></div></div></div>
   <div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">
    <div class="kpi"><div class="l">Contas no mês</div><div class="v">${contas}</div><div class="n">referência ${metaI} · mês anterior ${(rcAnt.data || []).length}</div></div>
@@ -65,5 +65,6 @@ export function acoesAgente(e, ctx, render) {
   const t = e.target;
   const fa = t.closest('[data-fa]'); if (e.type === 'click' && fa) { FA.id = fa.dataset.fa; FA.mes = null; return; }
   if (ctx.rota !== 'agente') return;
+  if (e.type === 'click' && t.closest('#fvoltar')) { if (history.length > 1) history.back(); else location.hash = 'equipes'; return; }
   if (e.type === 'change') { if (t.id === 'fasel') { FA.id = t.value; render(); } if (t.id === 'fames') { FA.mes = t.value; render(); } }
 }

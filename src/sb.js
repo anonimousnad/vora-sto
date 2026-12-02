@@ -23,8 +23,8 @@ export const REGRAS = [
 ];
 
 export const PERFIS = {
-  admin: { nome: 'Administradora', rotas: ['resultados', 'painel', 'produtividade', 'importacoes', 'feedbacks', 'habilidades', 'qualidade', 'liderancas', 'alertas', 'relatorios', 'configuracoes', 'agente'] },
-  lider: { nome: 'Liderança', rotas: ['resultados', 'painel', 'produtividade', 'feedbacks', 'habilidades', 'qualidade', 'relatorios', 'agente'] },
-  diretoria: { nome: 'Diretoria', rotas: ['resultados', 'painel', 'produtividade', 'feedbacks', 'habilidades', 'qualidade', 'liderancas', 'relatorios', 'agente'] },
-  closer: { nome: 'Closer', rotas: ['resultados', 'painel', 'produtividade', 'feedbacks', 'habilidades', 'agente'] },
+  admin: { nome: 'Administradora', rotas: ['resultados', 'painel', 'produtividade', 'importacoes', 'feedbacks', 'habilidades', 'qualidade', 'liderancas', 'alertas', 'relatorios', 'configuracoes', 'agente', 'equipes'] },
+  lider: { nome: 'Liderança', rotas: ['resultados', 'painel', 'produtividade', 'feedbacks', 'habilidades', 'qualidade', 'relatorios', 'agente', 'equipes'] },
+  diretoria: { nome: 'Diretoria', rotas: ['resultados', 'painel', 'produtividade', 'feedbacks', 'habilidades', 'qualidade', 'liderancas', 'relatorios', 'agente', 'equipes'] },
+  closer: { nome: 'Closer', rotas: ['resultados', 'painel', 'produtividade', 'feedbacks', 'habilidades', 'agente', 'equipes'] },
 };
