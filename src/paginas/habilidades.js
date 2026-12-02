@@ -131,3 +131,10 @@ export function acoesHabilidades(e, ctx, render) {
   if (b.dataset.hm) { const [ag] = b.dataset.hm.split('|'); UI.ag = ag; UI.tab = 'est'; return render(); }
   if (b.dataset.sk) return skForm(ctx, render, b.dataset.sk);
 }
+
+/* usado pela ficha do agente: abre a avaliação/ajuste de uma habilidade */
+export async function abrirAvaliacao(ctx, render, agId, skId) {
+  await carregar();
+  UI.ag = agId;
+  skForm(ctx, render, skId);
+}

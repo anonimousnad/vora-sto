@@ -1,7 +1,7 @@
 /* Ficha do agente: produtividade, resultados, feedbacks, ocorrências e habilidades em uma tela */
 import { sb } from '../sb.js';
 import { esc, hm, fdy, nf, n1, ini, today, MES } from '../ui.js';
-import { interp, ESTAGIOS } from './habilidades.js';
+import { interp, ESTAGIOS, abrirAvaliacao } from './habilidades.js';
 
 export const FA = { id: null, mes: null };
 
@@ -56,7 +56,7 @@ export async function paginaAgente(ctx) {
    <div class="kpi"><div class="l">Tempo falado médio</div><div class="v">${P.length ? hm(t.t / P.length) : '—'}</div><div class="n">${P.length} dia${P.length !== 1 ? 's' : ''} com atividade</div></div>
    <div class="kpi"><div class="l">Contatos reais</div><div class="v">${nf(t.c)}</div><div class="n">${nf(t.d)} discagens</div></div></div>
   <div class="grid g2 mb"><div class="card"><h2>Produtividade do mês</h2><div class="scroll" style="max-height:340px"><table class="t"><thead><tr><th>Dia</th><th class="n">Tempo</th><th class="n">Contatos</th><th class="n">Atendidas</th><th class="n">Discagens</th></tr></thead><tbody>${P.map((x) => `<tr><td>${fdy(x.data)}</td><td class="n">${hm(x.tempo)}</td><td class="n">${x.contatos}</td><td class="n">${x.atendidas}</td><td class="n">${x.discagens}</td></tr>`).join('') || '<tr><td colspan="5" class="sr">Sem registros no mês.</td></tr>'}${(mk.data || []).map((x) => `<tr><td>${fdy(x.data)}</td><td colspan="4" class="sr">${esc(x.status)}</td></tr>`).join('')}</tbody></table></div></div>
-  <div class="card"><h2>Habilidades</h2><div class="list">${hab.map((k) => { const r = interp(av.data || [], a.id, k); const est = r.aj ? r.aj.estagio : r.est; return `<div class="li"><div class="tx"><b class="sm">${esc(k.nome)}</b><div class="sm mut">${est ? ESTAGIOS[est] + ' · nota ' + n1(r.aj ? +r.aj.nota : r.m) : 'Não avaliada'}</div></div></div>`; }).join('')}</div><a class="btn s" href="#habilidades" data-hab="${a.id}" style="margin-top:10px">Abrir esteira</a></div></div>
+  <div class="card"><h2>Habilidades</h2><div class="list">${hab.map((k) => { const r = interp(av.data || [], a.id, k); const est = r.aj ? r.aj.estagio : r.est; return `<div class="li"><div class="tx"><b class="sm">${esc(k.nome)}</b><div class="sm mut">${est ? ESTAGIOS[est] + ' · nota ' + n1(r.aj ? +r.aj.nota : r.m) : 'Não avaliada'}</div></div><div class="ac"><button class="btn s" data-skf="${k.id}">${perfil === 'admin' ? 'Avaliar ou ajustar' : 'Ver avaliações'}</button></div></div>`; }).join('')}</div><a class="btn s" href="#habilidades" data-hab="${a.id}" style="margin-top:10px">Abrir esteira</a></div></div>
   <div class="grid g2"><div class="card"><h2>Feedbacks</h2>${(fb.data || []).length ? `<div class="list">${fb.data.map((f) => `<div class="li"><div class="tx"><div class="row"><b class="sm">${esc(f.conteudo?.tipo || f.titulo)}</b><span class="tag ${stF(f) === 'Vencido' ? 'co' : stF(f) === 'Pendente' ? 'ln' : stF(f) === 'Aplicado' ? 'ok' : ''}">${stF(f)}</span></div><div class="sm">${esc(f.conteudo?.ideia || '')}</div><div class="sm mut">${fdy(f.criado_em.slice(0, 10))}</div></div></div>`).join('')}</div>` : '<p class="sm mut">Nenhum feedback registrado.</p>'}</div>
   ${perfil === 'closer' ? '' : `<div class="card"><h2>Ocorrências</h2>${(oc.data || []).length ? `<div class="list">${oc.data.map((o) => `<div class="li"><div class="tx"><div class="row"><b class="sm">${esc(ER(o.erro_id)?.curto || 'Erro')}</b><span class="tag">${esc(ER(o.erro_id)?.gravidade || '')}</span></div><div class="sm mut">${fdy(o.data_auditoria)} · ${esc(o.providencia || 'a decidir')}${o.aplicada_em ? ' · aplicada' : ''}</div></div></div>`).join('')}</div>` : '<p class="sm mut">Nenhuma ocorrência.</p>'}</div>`}</div>`;
 }
@@ -65,6 +65,7 @@ export function acoesAgente(e, ctx, render) {
   const t = e.target;
   const fa = t.closest('[data-fa]'); if (e.type === 'click' && fa) { FA.id = fa.dataset.fa; FA.mes = null; return; }
   if (ctx.rota !== 'agente') return;
+  const skf = e.type === 'click' && t.closest('[data-skf]'); if (skf) { abrirAvaliacao(ctx, render, FA.id, skf.dataset.skf); return; }
   if (e.type === 'click' && t.closest('#fvoltar')) { if (history.length > 1) history.back(); else location.hash = 'equipes'; return; }
   if (e.type === 'change') { if (t.id === 'fasel') { FA.id = t.value; render(); } if (t.id === 'fames') { FA.mes = t.value; render(); } }
 }
