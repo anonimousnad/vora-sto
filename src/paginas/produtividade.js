@@ -347,6 +347,13 @@ export async function paginaPendencias() {
   ${it.length ? `<div class="list">${it.map((x) => `<div class="card"><div class="row" style="align-items:flex-start;gap:14px;flex-wrap:wrap"><span class="tag co">${x.tp}</span><div style="flex:1;min-width:16em">${x.h}</div><div class="row" style="gap:8px">${x.ac}</div></div></div>`).join('')}</div>` : '<div class="card"><div class="empty">Nenhuma pendência. Tudo consolidado.</div></div>'}`;
 }
 
+/* vincula ramal sem duplicar: se o agente já tem esse ramal em aberto, só antecipa a data de início */
+async function vincularRamal(agId, ramal, desde) {
+  const { data: ex } = await sb.from('agente_ramais').select('id, desde').eq('agente_id', agId).eq('ramal', ramal).is('ate', null);
+  if (ex?.length) return ex[0].desde <= desde ? { error: null } : sb.from('agente_ramais').update({ desde }).eq('id', ex[0].id);
+  return sb.from('agente_ramais').insert({ agente_id: agId, ramal, desde });
+}
+
 /* desligamento: inativa o agente e encerra os ramais na data */
 async function desligar(id, d) {
   await sb.from('agentes').update({ ativo: false }).eq('id', id);
@@ -392,7 +399,7 @@ export async function acoesProdutividade(e, ctx, render) {
     }
     if (t.dataset.atr && t.value) {
       const r = t.dataset.atr, a = AG(t.value);
-      const { error } = await sb.from('agente_ramais').insert({ agente_id: a.id, ramal: r, desde: t.dataset.desde });
+      const { error } = await vincularRamal(a.id, r, t.dataset.desde);
       if (error) return toast(error.message);
       toast(`Ramal ${r} atribuído a ${a.nome}. Recalculando…`);
       try { await reapurar(t.dataset.datas.split(','), false); } catch (er) { return toast(er.message); }
@@ -419,7 +426,7 @@ export async function acoesProdutividade(e, ctx, render) {
     if (b.dataset.apr) {
       const p = JSON.parse(b.dataset.apr);
       const r = p.cand
-        ? await sb.from('agente_ramais').insert({ agente_id: p.cand, ramal: p.ramal, desde: p.date })
+        ? await vincularRamal(p.cand, p.ramal, p.date)
         : await sb.from('agente_nomes').insert({ agente_id: p.titular, nome: p.usr });
       if (r.error) return toast(r.error.message);
       try { await reapurar([p.date], false); } catch (er) { return toast(er.message); }

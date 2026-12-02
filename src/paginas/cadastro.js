@@ -50,6 +50,7 @@ export async function acoesCadastro(e, render) {
       ev.preventDefault(); const ramal = $('#rn').value.replace(/\D/g, ''); if (!ramal) return;
       const dono = D.agentes.find((x) => x.id !== a.id && (x.agente_ramais || []).some((r) => r.ramal === ramal && !r.ate));
       if (dono) return ($('#rerr').textContent = `O ramal ${ramal} está ativo com ${dono.nome}. Remova de lá primeiro.`);
+      if ((a.agente_ramais || []).some((r) => r.ramal === ramal && !r.ate)) return ($('#rerr').textContent = `${a.nome} já tem o ramal ${ramal}.`);
       const { error } = await sb.from('agente_ramais').insert({ agente_id: a.id, ramal, desde: $('#rd').value });
       if (error) return ($('#rerr').textContent = error.message);
       closeM(); marcar(render, `Ramal ${ramal} adicionado a ${a.nome}.`);
