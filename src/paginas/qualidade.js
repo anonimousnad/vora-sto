@@ -1,0 +1,133 @@
+/* Qualidade e auditorias: ocorrências por equipe/agente, catálogo de erros e matriz de recorrência */
+import { sb } from '../sb.js';
+import { $, esc, fdy, ini, today, MES, ic, toast, modal, closeM } from '../ui.js';
+
+const UI = { tab: 'oc', team: null, open: {} };
+let D = null;
+const MATRIZ = { LEVE: { v: 30, passos: ['Advertência verbal', 'Advertência escrita', 'Advertência escrita', 'Multa'] }, GRAVE: { v: 30, passos: ['Advertência escrita', 'Multa', 'Perda da conta'] }, 'MUITO GRAVE': { v: 60, passos: ['Multa e/ou perda da conta'] } };
+const PROV = ['Advertência verbal', 'Advertência escrita', 'Multa', 'Perda da conta', 'Multa e/ou perda da conta', 'Demissão', 'Sem providência'];
+const fdt = (iso) => iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+const gtag = (g) => `<span class="tag ${g === 'LEVE' ? '' : g === 'GRAVE' ? 'co' : 'dk'}">${g === 'MUITO GRAVE' ? 'Muito grave' : g[0] + g.slice(1).toLowerCase()}</span>`;
+const cap = (s) => s ? s[0] + s.slice(1).toLowerCase() : '';
+const ehDemissao = (er) => /nome real|localiza/i.test(er?.texto || '') || /nome ou localiza/i.test(er?.curto || '');
+const sugerir = (er, n) => { if (!er) return '—'; if (ehDemissao(er)) return 'Demissão'; const p = MATRIZ[er.gravidade]?.passos || []; return p[Math.min(n, p.length) - 1] || '—'; };
+const ocSt = (o) => !o.providencia ? 'Aguardando decisão' : o.providencia === 'Sem providência' ? 'Sem providência' : o.aplicada_em ? 'Aplicada' : 'Aguardando aplicação';
+const octag = (s) => `<span class="tag ${s === 'Aplicada' ? 'ok' : s === 'Sem providência' ? '' : 'co'}">${s}</span>`;
+
+async function carregar() {
+  const [eq, ag, ld, er, oc] = await Promise.all([
+    sb.from('equipes').select('*').eq('ativo', true).order('ordem'),
+    sb.from('agentes').select('id, nome, papel, equipe_id, ativo, ordem').order('ordem'),
+    sb.from('liderancas').select('*').order('nome'),
+    sb.from('erros_catalogo').select('*').order('id'),
+    sb.from('ocorrencias').select('*').order('data_auditoria', { ascending: false }),
+  ]);
+  for (const r of [eq, ag, ld, er, oc]) if (r.error) throw r.error;
+  D = { equipes: eq.data, agentes: ag.data, liderancas: ld.data, erros: er.data, ocorr: oc.data };
+}
+const AG = (id) => D.agentes.find((a) => a.id === id);
+const ER = (id) => D.erros.find((e) => e.id === id);
+const EQ = (id) => D.equipes.find((e) => e.id === id);
+const quem = (x) => !x || x === 'sto' ? 'STO' : D.liderancas.find((l) => l.id === x)?.nome || 'Liderança';
+// recorrência: posição da ocorrência no mês do agente (qualquer erro)
+const nMes = (o) => { const mes = o.data_auditoria.slice(0, 7); return D.ocorr.filter((x) => x.agente_id === o.agente_id && x.data_auditoria.slice(0, 7) === mes && (x.data_auditoria < o.data_auditoria || (x.data_auditoria === o.data_auditoria && x.criado_em <= o.criado_em))).length; };
+const podeConfirmar = (ctx, o) => ctx.perfil.perfil === 'admin' || (ctx.perfil.perfil === 'lider' && o.aplicacao_responsavel === ctx.perfil.lideranca_id);
+
+export async function paginaQualidade(ctx) {
+  try { await carregar(); } catch (e) { return `<div class="card">Não foi possível carregar a qualidade: ${esc(e.message)}</div>`; }
+  const admin = ctx.perfil.perfil === 'admin';
+  const meuEq = ctx.perfil.perfil === 'lider' ? D.liderancas.find((l) => l.id === ctx.perfil.lideranca_id)?.equipe_id : null;
+  if (meuEq) UI.team = meuEq;
+  const mes = today().slice(0, 7);
+  let body = '';
+  if (UI.tab === 'oc') {
+    const pri = (o) => ({ 'Aguardando decisão': 0, 'Aguardando aplicação': 1 }[ocSt(o)] ?? 2);
+    if (!UI.team) {
+      body = `<div class="grid g2">${D.equipes.map((e) => {
+        const os = D.ocorr.filter((o) => AG(o.agente_id)?.equipe_id === e.id), om = os.filter((o) => o.data_auditoria.slice(0, 7) === mes);
+        const dec = os.filter((o) => ocSt(o) === 'Aguardando decisão').length, ap = os.filter((o) => ocSt(o) === 'Aguardando aplicação').length;
+        const adv = om.filter((o) => /Advertência/.test(o.providencia || '')).length;
+        return `<button class="tp ${dec || ap ? 'al' : ''}" data-qteam="${e.id}"><div class="tph"><b>${esc(e.nome)}</b><span>${esc(MES[+mes.slice(5) - 1])}</span></div><div class="tpn"><div class="${dec ? 'r' : ''}"><b>${dec}</b><span>aguardando decisão</span></div><div class="${ap ? 'y' : ''}"><b>${ap}</b><span>aguardando aplicação</span></div><div><b>${om.length}</b><span>ocorrências no mês</span></div></div><div class="tpf">${adv} advertência${adv !== 1 ? 's' : ''} no mês<span>Abrir painel</span></div></button>`;
+      }).join('')}</div>`;
+    } else {
+      const os = D.ocorr.filter((o) => AG(o.agente_id)?.equipe_id === UI.team); const g = {}; os.forEach((o) => (g[o.agente_id] ??= []).push(o));
+      const blocks = Object.entries(g).map(([ag, l]) => ({ ag, l: l.sort((a, b) => pri(a) - pri(b) || b.data_auditoria.localeCompare(a.data_auditoria)), d: l.filter((o) => ocSt(o) === 'Aguardando decisão').length, p: l.filter((o) => ocSt(o) === 'Aguardando aplicação').length }))
+        .sort((a, b) => b.d - a.d || b.p - a.p || b.l[0].data_auditoria.localeCompare(a.l[0].data_auditoria));
+      const card = (o) => {
+        const er = ER(o.erro_id), n = nMes(o), st = ocSt(o);
+        return `<div class="fbc ${st === 'Aguardando decisão' ? 'venc' : st === 'Aguardando aplicação' ? 'pend' : ''}" style="cursor:default"><div class="fbh"><div><b>${esc(er?.curto || 'Erro')}</b><small>${esc(cap(er?.categoria))} · auditoria ${fdy(o.data_auditoria)}${o.cliente ? ' · cliente ' + esc(o.cliente) : ''}</small></div>${er ? gtag(er.gravidade) : ''}</div>
+        <div class="fs"><div class="lbl">Providência</div><p class="c2">${n}ª ocorrência do mês · sugestão: ${esc(sugerir(er, n))}${o.providencia ? ` · decidida: <b>${esc(o.providencia)}</b>` : ''}</p></div>
+        <div class="fbf"><span>${octag(st)}</span><span style="display:flex;gap:6px">${st === 'Aguardando aplicação' && podeConfirmar(ctx, o) ? `<button class="btn s p" data-oca="${o.id}">Confirmar aplicação</button>` : ''}<button class="btn s" data-oc="${o.id}">Abrir</button></span></div></div>`;
+      };
+      body = `${meuEq ? '' : `<div style="margin-bottom:14px"><button class="btn s" data-qteam="">${ic('chev', 16)} Todas as equipes</button></div>`}<h2>${esc(EQ(UI.team)?.nome || '')}</h2>${blocks.map((b) => { const a = AG(b.ag); return `<details class="agb ${b.d ? 'venc' : b.p ? 'pend' : ''}" data-qab="${b.ag}" ${UI.open[b.ag] ? 'open' : ''}><summary><span class="av">${esc(ini(a?.nome || '?'))}</span><b>${esc(a?.nome || '')}</b><span class="agc">${b.d ? `<span class="tag co">${b.d} a decidir</span>` : ''}${b.p ? `<span class="tag ln">${b.p} a aplicar</span>` : ''}<span class="tag">${b.l.length} ocorrência${b.l.length > 1 ? 's' : ''}</span></span><span class="sp"></span><span class="sm mut">última em ${fdy(b.l.map((o) => o.data_auditoria).sort().pop())}</span></summary><div class="fbg">${b.l.map(card).join('')}</div></details>`; }).join('') || '<div class="card"><div class="empty">Nenhuma ocorrência nesta equipe.</div></div>'}`;
+    }
+  } else if (UI.tab === 'cat') {
+    body = `<div class="card"><div class="scroll"><table class="t stack"><thead><tr><th>#</th><th>Categoria</th><th>Erro</th><th>Gravidade</th></tr></thead><tbody>${D.erros.map((e) => `<tr><td>${e.id}</td><td>${esc(cap(e.categoria))}</td><td><b>${esc(e.curto)}</b><div class="sm mut">${esc(e.texto)}</div></td><td>${gtag(e.gravidade)}</td></tr>`).join('') || '<tr><td colspan="4" class="sr">Catálogo vazio.</td></tr>'}</tbody></table></div></div>`;
+  } else {
+    body = `<div class="card"><p class="sm">A recorrência é contada por agente, somando <b>qualquer erro</b> no mês. No mês seguinte o contador volta a zero. A sugestão usa a coluna da gravidade do erro atual, na posição do contador. A providência só vale depois de decidida e da aplicação confirmada.</p>
+    <div class="scroll"><table class="t"><thead><tr><th>Gravidade</th><th>1ª</th><th>2ª</th><th>3ª</th><th>4ª</th><th class="n">Valor da multa</th></tr></thead><tbody>${Object.entries(MATRIZ).map(([g, m]) => `<tr><td>${gtag(g)}</td>${[0, 1, 2, 3].map((i) => `<td class="sm">${m.passos[i] ? esc(m.passos[i]) : '<span class="mut">' + esc(m.passos[m.passos.length - 1]) + '</span>'}</td>`).join('')}<td class="n">R$ ${m.v}</td></tr>`).join('')}</tbody></table></div>
+    <p class="sm mut" style="margin-top:10px">* Demissão: somente para o erro "Nome ou localização real".</p></div>`;
+  }
+  return `<div class="top"><div><h1>Qualidade e auditorias</h1><div class="sub">O sistema sugere a providência pela matriz. A decisão é da administradora e a aplicação é confirmada por ela ou pela liderança atribuída.</div></div><div class="ctrls">${admin ? '<button class="btn p" id="novaoc">Nova ocorrência</button>' : ''}</div></div>
+  <div class="tabs" id="tq">${[['oc', 'Ocorrências'], ['cat', 'Catálogo de erros'], ['mat', 'Matriz de recorrência']].map(([k, n]) => `<button data-v="${k}" class="${UI.tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>${body}`;
+}
+
+async function ver(ctx, o) {
+  const er = ER(o.erro_id);
+  let audio = '';
+  if (o.audio_path) { const { data } = await sb.storage.from('audios').createSignedUrl(o.audio_path, 3600); if (data?.signedUrl) audio = /\.(wav|mp3|mp2|ogg|m4a)$/i.test(o.audio_path) ? `<audio controls src="${data.signedUrl}" style="width:100%;margin-top:10px"></audio>` : `<p><a href="${data.signedUrl}" target="_blank" rel="noopener">Abrir evidência</a></p>`; }
+  modal(`<h2>${esc(AG(o.agente_id)?.nome || '')} · ${esc(er?.curto || '')}</h2><dl class="meta"><dt>Gravidade</dt><dd>${er ? gtag(er.gravidade) : '—'}</dd><dt>Ligação</dt><dd>${o.data_ligacao ? fdy(o.data_ligacao) : '—'}</dd><dt>Auditoria</dt><dd>${fdy(o.data_auditoria)}</dd>${o.cliente ? `<dt>Cliente</dt><dd>${esc(o.cliente)}</dd>` : ''}<dt>Providência</dt><dd>${esc(o.providencia || 'A decidir')}</dd><dt>Aplicação</dt><dd>${esc(quem(o.aplicacao_responsavel))}${o.aplicada_em ? ' · confirmada em ' + fdt(o.aplicada_em) : ''}</dd></dl>${o.descricao ? `<div class="quote" style="white-space:pre-line;margin-top:14px">${esc(o.descricao)}</div>` : ''}${o.observacao ? `<p class="sm" style="margin-top:10px">${esc(o.observacao)}</p>` : ''}${audio}
+  <div class="foot">${ctx.perfil.perfil === 'admin' ? `<button class="btn" data-ocedit="${o.id}">Editar</button>` : ''}<button class="btn" data-close>Fechar</button></div>`, true);
+}
+
+function form(ctx, render, o) {
+  const v = o || { agente_id: '', cliente: '', data_ligacao: '', data_auditoria: today(), erro_id: '', descricao: '', observacao: '', providencia: '', aplicacao_responsavel: 'sto' };
+  const cats = [...new Set(D.erros.map((e) => e.categoria))];
+  modal(`<h2>${o ? 'Ocorrência' : 'Nova ocorrência'}</h2><form class="form" id="foc">
+  <div class="fr"><label class="f">Agente<select id="oag" required><option value="">Escolher</option>${D.agentes.filter((a) => a.papel === 'agente' && (a.ativo || a.id === v.agente_id)).map((a) => `<option value="${a.id}" ${v.agente_id === a.id ? 'selected' : ''}>${esc(a.nome)} · ${esc(EQ(a.equipe_id)?.nome || '')}</option>`).join('')}</select></label>
+  <label class="f">Cliente (se houver)<input type="text" id="ocli" value="${esc(v.cliente || '')}"></label></div>
+  <div class="fr"><label class="f">Data da ligação<input type="date" id="olig" value="${v.data_ligacao || ''}"></label><label class="f">Data da auditoria<input type="date" id="oaud" value="${v.data_auditoria}" required></label></div>
+  <label class="f">Erro<select id="oerr" required><option value="">Escolher no catálogo</option>${cats.map((c) => `<optgroup label="${esc(c)}">${D.erros.filter((e) => e.categoria === c).map((e) => `<option value="${e.id}" ${+v.erro_id === e.id ? 'selected' : ''}>${esc(e.curto)} · ${e.gravidade}</option>`).join('')}</optgroup>`).join('')}</select></label>
+  <div id="osug" class="note"></div>
+  <label class="f">Descrição / trecho da ligação<textarea id="odesc" rows="6">${esc(v.descricao || '')}</textarea></label>
+  <label class="f">Observações<textarea id="oobs" rows="2">${esc(v.observacao || '')}</textarea></label>
+  <div class="fr"><label class="f">Providência decidida<select id="oprov"><option value="">Ainda não decidida</option>${PROV.map((p) => `<option ${v.providencia === p ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
+  <label class="f">Quem aplica e confirma<select id="oatr"><option value="sto">STO</option>${D.liderancas.filter((l) => l.ativo).map((l) => `<option value="${l.id}" ${v.aplicacao_responsavel === l.id ? 'selected' : ''}>${esc(l.nome)}</option>`).join('')}</select></label>
+  <label class="f">Áudio ou evidência<input type="file" id="oevi"></label></div>
+  <div class="err" id="oerr2"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`, true);
+  const sug = () => {
+    const ag = $('#oag').value, er = ER(+$('#oerr').value), aud = $('#oaud').value;
+    if (ag && !o && !$('#oatr').dataset.touched) { const l = D.liderancas.find((x) => x.equipe_id === AG(ag)?.equipe_id); if (l) $('#oatr').value = l.id; }
+    if (!ag || !er) { $('#osug').innerHTML = 'Escolha agente e erro para ver a gravidade e a sugestão da matriz.'; return; }
+    const cnt = D.ocorr.filter((x) => x.agente_id === ag && x.data_auditoria.slice(0, 7) === aud.slice(0, 7) && x.id !== o?.id && x.data_auditoria <= aud).length + 1;
+    $('#osug').innerHTML = `<b>${esc(cap(er.categoria))} · ${er.gravidade}</b>. Esta é a ${cnt}ª ocorrência de ${esc(AG(ag).nome)} no mês. Sugestão da matriz: <b>${esc(sugerir(er, cnt))}</b>. Decida abaixo.`;
+  };
+  ['#oag', '#oerr', '#oaud'].forEach((s) => $(s).addEventListener('change', sug)); $('#oatr').addEventListener('change', (e) => (e.target.dataset.touched = 1)); sug();
+  $('#foc').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const x = { agente_id: $('#oag').value, cliente: $('#ocli').value.trim() || null, data_ligacao: $('#olig').value || null, data_auditoria: $('#oaud').value, erro_id: +$('#oerr').value, descricao: $('#odesc').value, observacao: $('#oobs').value, providencia: $('#oprov').value || null, aplicacao_responsavel: $('#oatr').value };
+    if (o && o.providencia !== x.providencia) { x.aplicada_em = null; x.aplicada_por = null; }
+    const r = o ? await sb.from('ocorrencias').update(x).eq('id', o.id).select('id').single() : await sb.from('ocorrencias').insert({ ...x, criado_por: ctx.perfil.id }).select('id').single();
+    if (r.error) return ($('#oerr2').textContent = r.error.message);
+    const fa = $('#oevi').files[0];
+    if (fa) { const path = `${x.agente_id}/oc-${r.data.id}-${fa.name.replace(/[^\w.\-]+/g, '_')}`; const up = await sb.storage.from('audios').upload(path, fa, { upsert: true }); if (up.error) toast('Ocorrência salva, mas o arquivo não subiu: ' + up.error.message); else await sb.from('ocorrencias').update({ audio_path: path }).eq('id', r.data.id); }
+    closeM(); UI.open[x.agente_id] = true; UI.team = AG(x.agente_id)?.equipe_id || UI.team; await render(); toast('Ocorrência salva.');
+  });
+}
+
+export async function acoesQualidade(e, ctx, render) {
+  if (ctx.rota !== 'qualidade' || !D) return;
+  const t = e.target;
+  const sm = t.closest('summary'); if (sm) { const d = sm.closest('details'); setTimeout(() => { if (d.dataset.qab) UI.open[d.dataset.qab] = d.open; }, 0); return; }
+  const b = t.closest('button'); if (!b) return;
+  if (b.closest('#tq') && b.dataset.v) { UI.tab = b.dataset.v; return render(); }
+  if (b.matches('[data-qteam]')) { UI.team = b.dataset.qteam || null; return render(); }
+  if (b.id === 'novaoc') return form(ctx, render, null);
+  if (b.dataset.oc) return ver(ctx, D.ocorr.find((x) => x.id === b.dataset.oc));
+  if (b.dataset.ocedit) { closeM(); return form(ctx, render, D.ocorr.find((x) => x.id === b.dataset.ocedit)); }
+  if (b.dataset.oca) {
+    const o = D.ocorr.find((x) => x.id === b.dataset.oca);
+    modal(`<h2>Confirmar aplicação</h2><p>Confirmar a aplicação de <b>${esc(o.providencia)}</b> de ${esc(AG(o.agente_id)?.nome || '')}.</p><div class="foot"><button class="btn" data-close>Cancelar</button><button class="btn p" id="okoa">Confirmar</button></div>`);
+    $('#okoa').onclick = async () => { const { error } = await sb.from('ocorrencias').update({ aplicada_em: new Date().toISOString(), aplicada_por: ctx.perfil.id }).eq('id', o.id); closeM(); if (error) return toast(error.message); render(); toast('Aplicação confirmada.'); };
+  }
+}

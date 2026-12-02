@@ -1,5 +1,6 @@
 /* Produtividade, Importações e Pendências da leitura (telefonia) */
 import { sb } from '../sb.js';
+import { FA } from './agente.js';
 import { $, esc, hm, fdy, WD, MES, dow, addD, nf, n1, ini, today, ic, toast, modal, closeM } from '../ui.js';
 
 /* ---------------- estado da página ---------------- */
@@ -7,6 +8,7 @@ const UI = { dia: null, vis: 'dia', modo: 'total', eq: '', ini: null, fim: null,
 const C = { equipes: [], agentes: [], cfg: {}, just: {}, vinc: {} };   // cadastros
 let R = { M: {}, conf: {}, datas: [] };                                // apuração lida do banco
 let MK = {};                                                           // marcações (folga, falta…)
+let OBS = {};                                                          // observações do dia por equipe
 
 const agentes = () => C.agentes.filter((a) => a.papel === 'agente');
 const closers = () => C.agentes.filter((a) => a.papel === 'closer');
@@ -50,6 +52,8 @@ async function carregarPeriodo(a, b) {
     sb.from('apuracao_dia').select('data, conf').gte('data', a).lte('data', b),
     sb.from('marcacoes_dia').select('*').gte('data', a).lte('data', b),
   ]);
+  const ob = await sb.from('observacoes_dia').select('*').gte('data', a).lte('data', b);
+  OBS = {}; for (const x of ob.data || []) (OBS[x.data] ??= {})[x.equipe_id] = x.texto;
   R.M = {}; R.conf = {}; MK = {};
   for (const x of pd) (R.M[x.data] ??= {})[x.agente_id] = { t: x.tempo, c: x.contatos, a: x.atendidas, d: x.discagens, h: x.horas };
   for (const x of ap.data || []) R.conf[x.data] = x.conf;
@@ -220,7 +224,7 @@ export async function paginaProdutividade(ctx) {
   const per = fullP.filter((x) => dow(x) !== 0 || R.conf[x]); const imp = per.filter((x) => R.conf[x]);
   const visivel = (a) => !ctx.escopo || (a.equipe || a.eqRef) === ctx.escopo || a.id === ctx.perfil.agente_id;
   const grupos = [
-    ...C.equipes.filter((e) => !UI.eq || e.id === UI.eq).map((e) => ({ nome: e.nome, ags: agentes().filter((a) => a.equipe === e.id && a.ativo && visivel(a)), cl: false })),
+    ...C.equipes.filter((e) => !UI.eq || e.id === UI.eq).map((e) => ({ id: e.id, nome: e.nome, ags: agentes().filter((a) => a.equipe === e.id && a.ativo && visivel(a)), cl: false })),
     ...(!UI.eq || UI.eq === 'clo' ? [{ nome: 'Closers', ags: closers().filter((a) => a.ativo && visivel(a)), cl: true }] : []),
   ].filter((g) => g.ags.length);
   let body = '';
@@ -234,7 +238,8 @@ export async function paginaProdutividade(ctx) {
         return `<tr class="click" data-pag="${a.id}"><td>${agCell(a)}</td><td class="n">${hm(m.t)}</td><td class="n">${nf(m.c)}</td><td class="n">${nf(m.a)}</td><td class="n">${nf(m.d)}</td><td class="n">${m.c ? n1(m.d / m.c) : '—'}</td><td>${g.cl ? '' : ftag(faixa(m.t))}</td></tr>`;
       }).join('');
       return `<div class="card mb"><div class="row"><h2 style="margin:0">${esc(g.nome)}</h2>${g.cl ? '<span class="sm mut">registros separados das equipes</span>' : ''}<span class="sp"></span><span class="sm mut">${tot.n} de ${g.ags.length} com atividade</span></div><div class="scroll"><table class="t stack" style="margin-top:8px"><thead><tr><th>${g.cl ? 'Closer' : 'Agente'}</th><th class="n">Tempo falado</th><th class="n">Contatos reais</th><th class="n">Atendidas</th><th class="n">Discagens</th><th class="n">Disc./contato</th><th>${g.cl ? '' : 'Faixa'}</th></tr></thead><tbody>${rows}</tbody>
-      ${g.cl ? '' : `<tfoot><tr><td>Equipe</td><td class="n">${hm(tot.t)}</td><td class="n">${nf(tot.c)}</td><td class="n">${nf(tot.a)}</td><td class="n">${nf(tot.d)}</td><td class="n">${tot.c ? n1(tot.d / tot.c) : '—'}</td><td class="sm mut">média ${hm(tot.n ? tot.t / tot.n : null)}</td></tr></tfoot>`}</table></div></div>`;
+      ${g.cl ? '' : `<tfoot><tr><td>Equipe</td><td class="n">${hm(tot.t)}</td><td class="n">${nf(tot.c)}</td><td class="n">${nf(tot.a)}</td><td class="n">${nf(tot.d)}</td><td class="n">${tot.c ? n1(tot.d / tot.c) : '—'}</td><td class="sm mut">média ${hm(tot.n ? tot.t / tot.n : null)}</td></tr></tfoot>`}</table></div>
+      ${g.cl ? '' : (() => { const txt = OBS[d]?.[g.id] || ''; const pode = admin || (ctx.perfil.perfil === 'lider' && ctx.equipeLider === g.id); return pode ? `<form class="form obsd" data-obs="${g.id}" style="margin-top:12px"><label class="f">Observações do dia (faltas, desligamentos, justificativas)<textarea rows="2" name="t" placeholder="Ex.: Fulano faltou (atestado). Ciclano desligado em ${fdy(d)}.">${esc(txt)}</textarea></label><div class="foot" style="margin:0"><button class="btn s">Salvar observação</button></div></form>` : txt ? `<div class="note" style="margin-top:12px;white-space:pre-line"><b>Observações do dia:</b> ${esc(txt)}</div>` : ''; })()}</div>`;
     }).join('');
     if (!R.conf[d]) body = `<div class="card"><div class="empty">${ic('imp', 28)}<br>Nenhum CSV importado para ${WD[dow(d)]} ${fdy(d)}.${admin ? ' <a href="#importacoes">Importar</a>' : ''}</div></div>`;
     else if (admin && R.conf[d].planilha) body += '<p class="sm mut">Dia lançado a partir da planilha antiga de produtividade (sem CSV): os totais por agente são os da planilha.</p>';
@@ -333,6 +338,14 @@ export async function acoesProdutividade(e, ctx, render) {
   const admin = ctx.perfil?.perfil === 'admin';
   const t = e.target;
 
+  if (e.type === 'submit' && t.matches('form.obsd')) {
+    e.preventDefault();
+    const texto = t.querySelector('textarea').value.trim(), eqId = t.dataset.obs;
+    const r = texto ? await sb.from('observacoes_dia').upsert({ data: UI.dia, equipe_id: eqId, texto, por: ctx.perfil.id, em: new Date().toISOString() })
+      : await sb.from('observacoes_dia').delete().eq('data', UI.dia).eq('equipe_id', eqId);
+    if (r.error) return toast(r.error.message);
+    toast('Observação salva.'); return;
+  }
   if (e.type === 'change') {
     if (t.id === 'pdia' && t.value) { UI.dia = t.value; return render(); }
     if (t.id === 'peq') { UI.eq = t.value; return render(); }
@@ -365,7 +378,7 @@ export async function acoesProdutividade(e, ctx, render) {
     if (seg && b.dataset.v) { if (seg.id === 'svis') UI.vis = b.dataset.v; else if (seg.id === 'smodo') UI.modo = b.dataset.v; else return; return render(); }
     if (b.dataset.pd) { UI.dia = passo(UI.dia, b.dataset.step, +b.dataset.pd); return render(); }
     if (b.dataset.pda) { UI.pdAg = b.dataset.pda; return render(); }
-    if (b.dataset.pag) { UI.pdAg = b.dataset.pag; if (UI.vis === 'dia') UI.vis = 'mes'; UI.modo = 'dia'; return render(); }
+    if (b.dataset.pag) { FA.id = b.dataset.pag; FA.mes = (UI.dia || today()).slice(0, 7); location.hash = 'agente'; return; }
     if (!admin) return;
     if (b.id === 'recalc') {
       b.disabled = true; b.textContent = 'Recalculando…';

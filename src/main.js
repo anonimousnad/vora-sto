@@ -7,6 +7,11 @@ import { paginaCadastro, acoesCadastro } from './paginas/cadastro.js';
 import { paginaResultados, acoesResultados, desenharPotencial } from './paginas/resultados.js';
 import { paginaResumo, acoesResumo, desenharHoras } from './paginas/resumo.js';
 import { paginaFeedbacks, acoesFeedbacks } from './paginas/feedbacks.js';
+import { paginaQualidade, acoesQualidade } from './paginas/qualidade.js';
+import { paginaHabilidades, acoesHabilidades } from './paginas/habilidades.js';
+import { paginaAgente, acoesAgente } from './paginas/agente.js';
+import { paginaLiderancas } from './paginas/liderancas.js';
+import { paginaRelatorios, acoesRelatorios } from './paginas/relatorios.js';
 import { paginaProdutividade, paginaImportacoes, paginaPendencias, acoesProdutividade, ligarArrastar } from './paginas/produtividade.js';
 
 const ROTAS = [
@@ -84,6 +89,11 @@ async function pagina(r) {
   if (r === 'resultados') return paginaResultados(ctx);
   if (r === 'painel') return paginaResumo(ctx);
   if (r === 'feedbacks') return paginaFeedbacks(ctx);
+  if (r === 'qualidade') return paginaQualidade(ctx);
+  if (r === 'habilidades') return paginaHabilidades(ctx);
+  if (r === 'agente') return paginaAgente(ctx);
+  if (r === 'liderancas') return paginaLiderancas(ctx);
+  if (r === 'relatorios') return paginaRelatorios(ctx);
   if (r === 'produtividade') return paginaProdutividade(ctx);
   if (r === 'importacoes') return paginaImportacoes(ctx);
   if (r === 'alertas') return paginaPendencias(ctx);
@@ -104,7 +114,11 @@ async function carregarPerfil() {
   if (!session) return;
   const { data } = await sb.from('perfis').select('*').eq('id', session.user.id).maybeSingle();
   if (data && data.ativo) ctx.perfil = data;
-  ctx.escopo = null;
+  ctx.escopo = null; ctx.equipeLider = null;
+  if (ctx.perfil?.perfil === 'lider' && ctx.perfil.lideranca_id) {
+    const { data: l } = await sb.from('liderancas').select('equipe_id').eq('id', ctx.perfil.lideranca_id).maybeSingle();
+    ctx.equipeLider = l?.equipe_id || null;
+  }
   if (ctx.perfil?.perfil === 'closer' && ctx.perfil.agente_id) {
     const { data: ag } = await sb.from('agentes').select('escopo_equipe_id').eq('id', ctx.perfil.agente_id).maybeSingle();
     ctx.escopo = ag?.escopo_equipe_id || null;
@@ -163,6 +177,7 @@ document.addEventListener('submit', async (e) => {
     return;
   }
   acoesAcessos(e, ctx, render);
+  acoesProdutividade(e, ctx, render);
 });
 
 document.addEventListener('input', (e) => {
@@ -170,7 +185,7 @@ document.addEventListener('input', (e) => {
 });
 
 document.addEventListener('click', async (e) => {
-  const t = e.target.closest('button,a,[data-close],[data-pag],summary');
+  const t = e.target.closest('button,a,[data-close],[data-pag],[data-mv],summary');
   if (!t) return;
   if (t.matches('[data-close]') || e.target.id === 'ov') { closeM(); return; }
   if (t.id === 'sair') { await sb.auth.signOut(); ctx.perfil = null; location.hash = 'login'; render(); return; }
@@ -185,8 +200,12 @@ document.addEventListener('click', async (e) => {
   acoesResultados(e, ctx, render);
   acoesResumo(e, ctx, render);
   acoesFeedbacks(e, ctx, render);
+  acoesQualidade(e, ctx, render);
+  acoesHabilidades(e, ctx, render);
+  acoesAgente(e, ctx, render);
+  acoesRelatorios(e, ctx, render);
 });
-document.addEventListener('change', (e) => { acoesProdutividade(e, ctx, render); acoesResultados(e, ctx, render); acoesResumo(e, ctx, render); });
+document.addEventListener('change', (e) => { acoesProdutividade(e, ctx, render); acoesResultados(e, ctx, render); acoesResumo(e, ctx, render); acoesHabilidades(e, ctx, render); acoesAgente(e, ctx, render); acoesRelatorios(e, ctx, render); });
 $('#ov').addEventListener('click', (e) => { if (e.target.id === 'ov') closeM(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeM(); });
 window.addEventListener('hashchange', render);

@@ -439,3 +439,4 @@ html,.scroll,.ov,textarea{scrollbar-width:thin;scrollbar-color:color-mix(in srgb
 .sheet .hd,.sheet .bd{padding-left:16px;padding-right:16px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media print{.side,.mbar,.ctrls,.tabs,#toast,.ov{display:none!important}.shell{display:block!important}.main{padding:0!important;margin:0!important}.card{break-inside:avoid;box-shadow:none}body{background:#fff}}
