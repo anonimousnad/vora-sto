@@ -92,16 +92,19 @@ function calcular(mes) {
   const porAg = agentes.filter((a) => a.papel === 'agente').map((a) => { const rs = R.filter((r) => r.agente_id === a.id); return { a, contas: rs.length, valor: rs.reduce((s, r) => s + (+r.faturamento || 0), 0) }; }).filter((x) => !fE || x.a.equipe_id === fE);
   const top = porAg.filter((x) => x.contas).sort((p, q) => q.contas - p.contas || q.valor - p.valor).slice(0, 3);
 
-  // rei da semana: última semana (seg–sáb) com contas no mês
-  let rei = null;
-  const datas = [...comConta].filter(Boolean).sort();
-  if (datas.length) {
-    const ultD = datas[datas.length - 1]; const seg = addD(ultD, -((dow(ultD) + 6) % 7)); const sab = addD(seg, 5);
-    const sem = doMes.filter((r) => r.data >= seg && r.data <= sab && r.agente_id);
+  // rei da semana: só no mês vigente, semana atual (seg–sáb) dentro do mês, mínimo de 4 contas.
+  // mês encerrado: recordista do mês (mais contas; desempate no faturamento).
+  let rei = null, recordista = null;
+  const mesAtual = mes === mesIso(hoje);
+  if (mesAtual) {
+    const seg = addD(hoje, -((dow(hoje) + 6) % 7)); const sab = addD(seg, 5);
+    const ini = seg < `${mes}-01` ? `${mes}-01` : seg; const fimM = `${mes}-${String(ult).padStart(2, '0')}`; const fim = sab > fimM ? fimM : sab;
+    const sem = doMes.filter((r) => r.data >= ini && r.data <= fim && r.agente_id && (!fE || r.equipe_id === fE));
     const cnt = {}; for (const r of sem) { const c = (cnt[r.agente_id] ??= { contas: 0, valor: 0 }); c.contas++; c.valor += +r.faturamento || 0; }
     const best = Object.entries(cnt).sort((p, q) => q[1].contas - p[1].contas || q[1].valor - p[1].valor)[0];
-    if (best) rei = { nome: agentes.find((a) => a.id === best[0])?.nome, ...best[1], sem: `${fd(seg)} a ${fd(sab)}` };
-  }
+    rei = { sem: `${fd(ini)} a ${fd(fim)}`, nome: null };
+    if (best && best[1].contas >= 4) Object.assign(rei, { nome: agentes.find((a) => a.id === best[0])?.nome, ...best[1] });
+  } else if (top[0]) recordista = { nome: top[0].a.nome, contas: top[0].contas, valor: top[0].valor };
 
   const pot = POT.map(([n, c]) => [n, R.filter((r) => N(r.potencial) === N(n)).length, c]);
   const origens = {}; for (const r of R) { const o = (r.origem || 'Sem origem').trim(); origens[o] = (origens[o] || 0) + 1; }
@@ -125,7 +128,7 @@ function calcular(mes) {
   // série do potencial por dia
   SERIE = [...new Set(R.map((r) => r.data).filter(Boolean))].sort().map((d) => ({ d, v: POT.map(([n]) => R.filter((r) => r.data === d && N(r.potencial) === N(n)).length) }));
 
-  return { eqs, EQ, contas: R.length, valor: R.reduce((s, r) => s + (+r.faturamento || 0), 0), metaTot, dias, top, rei, pot, orig, leads, convN, cad, cadEq, cadAg, longas, alerta, closers, porAg, metaAg, leadsDe, conv, doMes };
+  return { eqs, EQ, contas: R.length, valor: R.reduce((s, r) => s + (+r.faturamento || 0), 0), metaTot, dias, top, rei, recordista, pot, orig, leads, convN, cad, cadEq, cadAg, longas, alerta, closers, porAg, metaAg, leadsDe, conv, doMes };
 }
 
 /* ---------------- tela ---------------- */
@@ -168,7 +171,7 @@ export async function paginaResultados(ctx) {
       const maisProd = F.eqs.slice().sort((a, b) => b.contas - a.contas)[0];
       body = `<div class="grid rs1 mb"><div class="card"><h2>Meta do mês</h2>${gauge(metaP, 'Atingido')}<p class="sm mut" style="text-align:center;margin:6px 0 0">${F.contas} de ${F.metaTot || '—'} contas da meta</p></div>
       <div class="grid" style="align-content:start"><div class="kpi big"><div class="l">Contas${UI.eq ? ' · ' + esc(F.EQ(UI.eq)?.nome) : ''}</div><div class="v">${F.contas}</div><div class="n">${nomeMes(UI.mes)}</div></div><div class="kpi"><div class="l">Média diária</div><div class="v">${F.dias ? n2(F.contas / F.dias) : '—'}</div><div class="n">${F.dias} dias úteis e sábados trabalhados</div></div><div class="kpi"><div class="l">Valor total</div><div class="v">${brl(F.valor)}</div><div class="n">${UI.eq ? 'da equipe' : 'soma das equipes'}</div></div></div>
-      <div class="card dest"><div class="dA"><div class="kpi big"><div class="l">Rei da semana${F.rei ? ' · ' + esc(F.rei.sem) : ''}</div><div class="v" style="font-size:24px">${esc(F.rei?.nome || '—')}</div><div class="n">${F.rei ? `${F.rei.contas} contas · ${brl(F.rei.valor)}` : ''}</div></div>${maisProd && !UI.eq ? `<div class="note">Equipe mais produtiva: <b>${esc(maisProd.nome)}</b>, com ${maisProd.contas} contas.</div>` : ''}</div>
+      <div class="card dest"><div class="dA">${F.rei ? `<div class="kpi big"><div class="l">Rei da semana · ${esc(F.rei.sem)}</div><div class="v" style="font-size:24px">${esc(F.rei.nome || '—')}</div><div class="n">${F.rei.nome ? `${F.rei.contas} contas · ${brl(F.rei.valor)}` : 'Ninguém com 4 contas na semana ainda'}</div></div>` : `<div class="kpi big"><div class="l">Recordista do mês</div><div class="v" style="font-size:24px">${esc(F.recordista?.nome || '—')}</div><div class="n">${F.recordista ? `${F.recordista.contas} contas · ${brl(F.recordista.valor)}` : ''}</div></div>`}${maisProd && !UI.eq ? `<div class="note">Equipe mais produtiva: <b>${esc(maisProd.nome)}</b>, com ${maisProd.contas} contas.</div>` : ''}</div>
       <div class="dB"><h2>Destaques do mês</h2><div class="list">${F.top.map((x, i) => `<div class="li" style="align-items:center"><span class="av">${i + 1}º</span><div class="tx"><b>${esc(x.a.nome)}</b><div class="sm mut">${esc(F.EQ(x.a.equipe_id)?.nome || '')}</div></div><div style="text-align:right"><div><span class="sora" style="font-size:20px;font-weight:600">${x.contas}</span> <span class="sm mut">contas</span></div><div class="sm">${brl(x.valor)}</div></div></div>`).join('') || '<div class="empty">Sem contas no mês.</div>'}</div></div></div></div>
       <div class="grid g2 mb"><div class="card"><h2>Equipes</h2><div class="scroll"><table class="t"><thead><tr><th>Equipe</th><th class="n">Contas</th><th class="n">Valor</th><th class="n">Média 2 meses</th></tr></thead><tbody>${F.eqs.map((e) => `<tr><td style="white-space:nowrap"><b>${esc(e.nome)}</b></td><td class="n">${e.contas}</td><td class="n">${brl(e.valor)}</td><td class="n">${e.bim == null ? '—' : n1(e.bim)}</td></tr>`).join('')}</tbody></table></div>
       <h3 style="margin-top:18px">Meta por equipe (contas)</h3>${F.eqs.some((e) => e.meta) ? metaBars(F.eqs.filter((e) => e.meta)) : '<p class="sm mut">Meta da equipe não encontrada na planilha.</p>'}</div>
