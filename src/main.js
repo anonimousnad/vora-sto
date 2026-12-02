@@ -1,0 +1,170 @@
+/* VORA STO · entrada do sistema: login, primeiro acesso, menu por perfil e rotas */
+import './styles.css';
+import { sb, configurado, loginDe, emailDe, REGRAS, PERFIS } from './sb.js';
+import { $, esc, ic, LOGO, fixLogos, ini, toast, modal, closeM } from './ui.js';
+import { paginaAcessos, acoesAcessos } from './paginas/acessos.js';
+
+const ROTAS = [
+  ['resultados', 'Resultados', 'star'], ['painel', 'Resumo', 'painel'], ['produtividade', 'Produtividade', 'prod'],
+  ['importacoes', 'Importações', 'imp'], ['feedbacks', 'Feedbacks', 'fb'], ['habilidades', 'Habilidades', 'hab'],
+  ['qualidade', 'Qualidade e auditorias', 'qual'], ['liderancas', 'Lideranças', 'lid'], ['alertas', 'Pendências', 'al'],
+  ['relatorios', 'Relatórios', 'rel'], ['configuracoes', 'Configurações', 'cfg'],
+];
+const GRUPOS = [
+  ['Resultado', ['resultados', 'painel', 'produtividade']],
+  ['Pessoas', ['feedbacks', 'habilidades', 'qualidade', 'liderancas']],
+  ['Gestão', ['alertas', 'relatorios', 'importacoes', 'configuracoes']],
+];
+
+export const ctx = { sessao: null, perfil: null, rota: 'login', col: localStorage.getItem('sto.col') === '1' };
+const pode = (r) => !!ctx.perfil && PERFIS[ctx.perfil.perfil]?.rotas.includes(r);
+
+/* ---------------- telas de acesso ---------------- */
+const authWrap = (f) => `<div class="auth"><div class="ah">${LOGO(22)}<span>Acesso restrito</span></div><div class="am">${f}</div><div class="af"><span>VORA Group · uso interno</span></div></div>`;
+const regrasHTML = (id) => `<ul class="pwr" id="${id}">${REGRAS.map(([k, t]) => `<li data-r="${k}">${t}</li>`).join('')}<li data-r="eq">As duas senhas iguais</li></ul>`;
+const atualizaRegras = (ul, p, p2) => {
+  if (!ul) return;
+  REGRAS.forEach(([k, , f]) => ul.querySelector(`[data-r=${k}]`).classList.toggle('ok', f(p)));
+  ul.querySelector('[data-r=eq]').classList.toggle('ok', !!p && p === p2);
+};
+const senhaValida = (p) => REGRAS.every(([, , f]) => f(p));
+
+const telaNaoConfigurado = () => authWrap(`<div><h2>Sistema em configuração</h2><p class="lead">A conexão com o banco de dados ainda não foi ativada nesta publicação.</p></div>`);
+
+const telaLogin = () => authWrap(`<form id="flogin" autocomplete="on"><div><h2>Entrar</h2><p class="lead">Use o nome e a senha da sua conta.</p></div>
+<label class="f">Nome<input type="text" id="lnome" autocomplete="username" required></label>
+<label class="f">Senha<input type="password" id="lsenha" autocomplete="current-password" required></label>
+<div class="err" id="lerr"></div><button class="btn p" type="submit">Entrar</button>
+<p class="hint">Esqueceu a senha? Peça um link de redefinição à administradora do STO.</p></form>`);
+
+async function telaPrimeiroAcesso(token) {
+  const { data, error } = await sb.rpc('ver_convite', { p_token: token });
+  const cv = data?.[0];
+  if (error || !cv) return authWrap(`<div><h2>Link inválido</h2><p class="lead">Confira se copiou o link completo ou peça um novo à administradora do STO.</p></div>`);
+  if (!cv.valido) return authWrap(`<div><h2>Link expirado ou já usado</h2><p class="lead">Cada link vale uma vez, por 24 horas. Peça um novo à administradora do STO.</p></div>`);
+  const redef = cv.tipo === 'redefinicao';
+  const rot = PERFIS[cv.perfil].nome + (cv.equipe ? ' · ' + esc(cv.equipe) : '') + (cv.reserva ? ' (reserva)' : '');
+  return authWrap(`<form id="fpa" data-token="${esc(token)}" data-redef="${redef ? 1 : ''}"><div><h2>${redef ? 'Nova senha' : 'Criar sua conta'}</h2><p class="lead">Link de uso único, válido por 24 horas.</p></div>
+${redef ? '' : `<div class="pacc"><span>Este link cria uma conta de</span><b>${rot}</b></div>
+<label class="f">Nome<input type="text" id="pnome" autocomplete="username" required></label>`}
+<label class="f">Senha<input type="password" id="ps1" autocomplete="new-password" required></label>
+<label class="f">Confirmar senha<input type="password" id="ps2" autocomplete="new-password" required></label>
+${regrasHTML('pwr1')}
+<div class="err" id="perr"></div><button class="btn p" type="submit">${redef ? 'Salvar nova senha' : 'Criar minha conta'}</button>
+${redef ? '' : '<p class="hint">O nome informado é o que você usará para entrar.</p>'}</form>`);
+}
+
+/* ---------------- estrutura com menu ---------------- */
+function shell(corpo) {
+  const p = ctx.perfil;
+  return `<div class="mbar"><button id="mopen" aria-label="Abrir menu">${ic('menu')}</button>${LOGO(20)}</div>
+ <div class="shell ${ctx.col ? 'col' : ''}"><aside class="side" id="side"><div class="brand"><span class="bfull">${LOGO(26)}</span><span class="bmini" aria-label="VORA STO"><svg viewBox="0 0 36 36" width="30" height="30" aria-hidden="true"><path d="M24.6 6.6A13.2 13.2 0 1 1 11.4 6.6" fill="none" stroke="#FF5A3C" stroke-width="5" stroke-linecap="round"/><circle cx="18" cy="4.6" r="2.8" fill="#F4F1EC"/></svg></span><button class="colb" id="colbtn" aria-label="${ctx.col ? 'Expandir menu' : 'Recolher menu'}" title="${ctx.col ? 'Expandir menu' : 'Recolher menu'}">${ic('chev', 18)}</button></div>
+ <nav class="nav">${GRUPOS.map(([gn, hs]) => {
+    const it = ROTAS.filter(([h]) => hs.includes(h) && pode(h));
+    return it.length ? `<div class="ng">${gn}</div>` + it.map(([h, n, i]) => `<a href="#${h}" title="${n}" class="${ctx.rota === h ? 'on' : ''}">${ic(i)}<span>${n}</span></a>`).join('') : '';
+  }).join('')}</nav>
+ <div class="me"><span class="av">${esc(ini(p.nome))}</span><div><b>${esc(p.nome)}</b><span>${PERFIS[p.perfil].nome}${p.reserva ? ' · reserva' : ''}</span></div><button id="sair">Sair</button></div></aside>
+ <main class="main">${corpo}</main></div>`;
+}
+
+const emConstrucao = (nome) => `<div class="top"><div><h1>${esc(nome)}</h1></div></div>
+<div class="card"><p>Este módulo está sendo migrado da prévia para o sistema com dados reais e entra nas próximas etapas.</p></div>`;
+
+async function pagina(r) {
+  if (r === 'configuracoes') return paginaAcessos(ctx);
+  return emConstrucao(ROTAS.find(([h]) => h === r)?.[1] || 'STO');
+}
+
+/* ---------------- roteamento ---------------- */
+function lerHash() {
+  const h = location.hash.replace(/^#\/?/, '');
+  const [rota, qs] = h.split('?');
+  return { rota: rota || '', params: new URLSearchParams(qs || '') };
+}
+
+async function carregarPerfil() {
+  const { data: { session } } = await sb.auth.getSession();
+  ctx.sessao = session;
+  ctx.perfil = null;
+  if (!session) return;
+  const { data } = await sb.from('perfis').select('*').eq('id', session.user.id).maybeSingle();
+  if (data && data.ativo) ctx.perfil = data;
+}
+
+export async function render() {
+  const app = $('#app');
+  if (!configurado) { app.innerHTML = telaNaoConfigurado(); fixLogos(); return; }
+  const { rota, params } = lerHash();
+  if (rota === 'primeiro-acesso') { ctx.rota = rota; app.innerHTML = await telaPrimeiroAcesso(params.get('t') || ''); fixLogos(); return; }
+  if (!ctx.perfil) { ctx.rota = 'login'; app.innerHTML = telaLogin(); fixLogos(); $('#lnome')?.focus(); return; }
+  ctx.rota = pode(rota) ? rota : 'resultados';
+  app.innerHTML = shell('<div class="card">Carregando…</div>');
+  const corpo = await pagina(ctx.rota);
+  app.innerHTML = shell(corpo);
+  fixLogos();
+}
+
+/* ---------------- eventos ---------------- */
+document.addEventListener('submit', async (e) => {
+  const f = e.target;
+  if (f.id === 'flogin') {
+    e.preventDefault();
+    const nome = $('#lnome').value, senha = $('#lsenha').value, err = $('#lerr');
+    err.textContent = '';
+    const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
+    const { error } = await sb.auth.signInWithPassword({ email: emailDe(loginDe(nome)), password: senha });
+    btn.disabled = false;
+    if (error) { err.textContent = 'Nome ou senha incorretos.'; return; }
+    await carregarPerfil();
+    if (!ctx.perfil) { await sb.auth.signOut(); err.textContent = 'Conta sem acesso ativo. Fale com a administradora do STO.'; return; }
+    location.hash = 'resultados'; render();
+    return;
+  }
+  if (f.id === 'fpa') {
+    e.preventDefault();
+    const err = $('#perr'), redef = !!f.dataset.redef;
+    const nome = redef ? '' : $('#pnome').value.trim();
+    const s1 = $('#ps1').value, s2 = $('#ps2').value;
+    if (!redef && nome.length < 3) return (err.textContent = 'Informe seu nome.');
+    if (!senhaValida(s1)) return (err.textContent = 'A senha ainda não atende aos critérios.');
+    if (s1 !== s2) return (err.textContent = 'As senhas não conferem.');
+    const btn = f.querySelector('button[type=submit]'); btn.disabled = true; err.textContent = '';
+    const { data, error } = await sb.functions.invoke('aceitar-convite', { body: { token: f.dataset.token, nome, senha: s1 } });
+    let msg = data?.erro;
+    if (error && !msg) { try { msg = (await error.context.json()).erro; } catch { msg = 'Não foi possível concluir agora. Tente de novo.'; } }
+    if (msg) { btn.disabled = false; err.textContent = msg; return; }
+    const { error: e2 } = await sb.auth.signInWithPassword({ email: emailDe(loginDe(data.nome || nome)), password: s1 });
+    if (e2) { location.hash = 'login'; render(); toast('Conta pronta. Entre com seu nome e senha.'); return; }
+    await carregarPerfil();
+    location.hash = 'resultados'; render();
+    toast(redef ? 'Senha alterada.' : 'Conta criada. O link foi invalidado.');
+    return;
+  }
+  acoesAcessos(e, ctx, render);
+});
+
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'ps1' || e.target.id === 'ps2') { atualizaRegras($('#pwr1'), $('#ps1').value, $('#ps2').value); if ($('#perr')) $('#perr').textContent = ''; }
+});
+
+document.addEventListener('click', async (e) => {
+  const t = e.target.closest('button,a,[data-close]');
+  if (!t) return;
+  if (t.matches('[data-close]') || e.target.id === 'ov') { closeM(); return; }
+  if (t.id === 'sair') { await sb.auth.signOut(); ctx.perfil = null; location.hash = 'login'; render(); return; }
+  if (t.id === 'colbtn') { ctx.col = !ctx.col; localStorage.setItem('sto.col', ctx.col ? '1' : '0'); document.querySelector('.shell')?.classList.toggle('col', ctx.col); return; }
+  if (t.id === 'mopen') { $('#side')?.classList.toggle('open'); return; }
+  acoesAcessos(e, ctx, render);
+});
+$('#ov').addEventListener('click', (e) => { if (e.target.id === 'ov') closeM(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeM(); });
+window.addEventListener('hashchange', render);
+
+/* início */
+(async () => {
+  if (configurado) {
+    await carregarPerfil();
+    sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') { ctx.perfil = null; render(); } });
+  }
+  render();
+})();

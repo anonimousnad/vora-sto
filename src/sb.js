@@ -1,0 +1,30 @@
+/* Conexão com o Supabase. URL e chave são PÚBLICAS: quem protege os dados são o login e as regras de acesso (RLS). */
+import { createClient } from '@supabase/supabase-js';
+
+export const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || '';
+export const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
+export const configurado = !!(SUPABASE_URL && SUPABASE_KEY);
+
+export const sb = configurado
+  ? createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } })
+  : null;
+
+/* Login derivado do nome (mesma regra da função aceitar-convite) */
+export const loginDe = (nome) =>
+  String(nome || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
+    .replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '');
+export const emailDe = (login) => `${login}@usuarios.vora-sto.app`;
+
+/* Regras de senha (iguais às do servidor) */
+export const REGRAS = [
+  ['len', 'De 6 a 8 caracteres', (p) => p.length >= 6 && p.length <= 8],
+  ['num', 'Pelo menos 1 número', (p) => /\d/.test(p)],
+  ['esp', 'Pelo menos 1 caractere especial (ex.: ! @ # $ %)', (p) => /[^A-Za-z0-9À-ú\s]/.test(p)],
+];
+
+export const PERFIS = {
+  admin: { nome: 'Administradora', rotas: ['resultados', 'painel', 'produtividade', 'importacoes', 'feedbacks', 'habilidades', 'qualidade', 'liderancas', 'alertas', 'relatorios', 'configuracoes', 'agente'] },
+  lider: { nome: 'Liderança', rotas: ['resultados', 'painel', 'produtividade', 'feedbacks', 'habilidades', 'qualidade', 'relatorios', 'agente'] },
+  diretoria: { nome: 'Diretoria', rotas: ['resultados', 'painel', 'produtividade', 'feedbacks', 'habilidades', 'qualidade', 'liderancas', 'relatorios', 'agente'] },
+  closer: { nome: 'Closer', rotas: ['resultados', 'painel', 'produtividade', 'feedbacks', 'habilidades', 'agente'] },
+};

@@ -1,0 +1,6 @@
+# VORA STO · configuração usada pelo Supabase CLI no deploy
+project_id = "vora-sto"
+
+[functions.aceitar-convite]
+# chamada por quem ainda não tem conta (link de primeiro acesso); a validação é feita pelo token do convite
+verify_jwt = false

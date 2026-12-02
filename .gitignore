@@ -1,0 +1,25 @@
+# dependências e build
+node_modules/
+dist/
+.vite/
+
+# NUNCA subir dados ou segredos (repositório público)
+.env
+.env.*
+!.env.example
+*.csv
+*.xlsx
+*.xls
+*.ods
+*.json.local
+raw.json
+seed*.sql
+dados/
+supabase/.temp/
+supabase/.branches/
+*.pem
+*.key
+
+# sistema
+.DS_Store
+Thumbs.db
