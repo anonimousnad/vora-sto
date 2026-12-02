@@ -18,7 +18,7 @@ import { paginaProdutividade, paginaImportacoes, paginaPendencias, acoesProdutiv
 const ROTAS = [
   ['resultados', 'Resultados', 'star'], ['painel', 'Resumo', 'painel'], ['produtividade', 'Produtividade', 'prod'],
   ['importacoes', 'Importações', 'imp'], ['feedbacks', 'Feedbacks', 'fb'], ['habilidades', 'Habilidades', 'hab'],
-  ['equipes', 'Equipes', 'lid'], ['qualidade', 'Qualidade e auditorias', 'qual'], ['liderancas', 'Lideranças', 'lid'], ['alertas', 'Pendências', 'al'],
+  ['equipes', 'Ficha equipes', 'lid'], ['qualidade', 'Qualidade e auditorias', 'qual'], ['liderancas', 'Lideranças', 'lid'], ['alertas', 'Pendências', 'al'],
   ['relatorios', 'Relatórios', 'rel'], ['configuracoes', 'Configurações', 'cfg'],
 ];
 const GRUPOS = [
