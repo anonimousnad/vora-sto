@@ -1,8 +1,8 @@
 /* Configurações · Acessos: contas, links de primeiro acesso, equipes, lideranças e closers (só administradora) */
-import { sb, PERFIS } from '../sb.js';
+import { sb, PERFIS, SUPABASE_URL, SUPABASE_KEY } from '../sb.js';
 import { $, esc, toast, modal, closeM } from '../ui.js';
 
-let D = { equipes: [], liderancas: [], closers: [], perfis: [], convites: [] };
+let D = { equipes: [], liderancas: [], closers: [], perfis: [], convites: [], integ: null };
 
 const fdt = (iso) => iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 const slug = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 12);
@@ -22,9 +22,10 @@ async function carregar() {
     sb.from('perfis').select('*').order('criado_em'),
     sb.from('convites').select('*').is('usado_em', null).gt('expira_em', new Date().toISOString()).order('criado_em', { ascending: false }),
   ]);
+  const ig = await sb.from('integracoes').select('nome, criado_em, ultimo_envio').eq('nome', 'planilha').maybeSingle();
   const erro = [eq, ld, cl, pf, cv].find((r) => r.error);
   if (erro) throw erro.error;
-  D = { equipes: eq.data, liderancas: ld.data, closers: cl.data, perfis: pf.data, convites: cv.data };
+  D = { equipes: eq.data, liderancas: ld.data, closers: cl.data, perfis: pf.data, convites: cv.data, integ: ig.data || null };
 }
 
 export async function paginaAcessos(ctx) {
@@ -53,6 +54,9 @@ export async function paginaAcessos(ctx) {
     <table class="t"><tbody>${D.liderancas.map((l) => `<tr><td>${esc(l.nome)}</td><td class="sm mut">${esc(EQ(l.equipe_id)?.nome || '')}</td></tr>`).join('') || '<tr><td class="sr">Nenhuma liderança.</td></tr>'}</tbody></table>
     <form class="form" id="fld" style="margin-top:12px"><div class="fr"><label class="f">Nome<input type="text" id="ldn" required></label><label class="f">Equipe<select id="lde" required><option value="">Selecione</option>${optEq}</select></label></div><div class="foot"><button class="btn s">Adicionar</button></div></form></div>
   </div>
+
+  <div class="card mb"><div class="row mb"><h2 style="margin:0">Planilha de resultados</h2><span class="sp"></span><button class="btn s" id="chplan">${D.integ ? 'Trocar chave de conexão' : 'Gerar chave de conexão'}</button></div>
+   <p class="sm">${D.integ ? `Conectada desde ${fdt(D.integ.criado_em)}. Último envio: <b>${D.integ.ultimo_envio ? fdt(D.integ.ultimo_envio) : 'ainda não recebido'}</b>.` : 'Ainda não conectada. Gere a chave e cole no Apps Script da planilha.'}</p></div>
 
   <div class="card mb"><h2>Closers</h2>
    <table class="t"><thead><tr><th>Nome</th><th>Atende</th><th>Ramal</th></tr></thead><tbody>${D.closers.map((c) => `<tr><td>${esc(c.nome)}</td><td>${esc(c.rotulo || EQ(c.escopo_equipe_id)?.nome || 'Geral')}</td><td>${esc((c.agente_ramais || []).filter((r) => !r.ate).map((r) => r.ramal).join(' · '))}</td></tr>`).join('') || '<tr><td colspan="3" class="sr">Nenhum closer.</td></tr>'}</tbody></table>
@@ -124,6 +128,17 @@ export async function acoesAcessos(e, ctx, render) {
   }
 
   if (t.id === 'novolink') { formLink(); return; }
+  if (t.id === 'chplan') {
+    const { data: tk, error } = await sb.rpc('gerar_chave_planilha');
+    if (error) return toast(error.message);
+    const txt = `${SUPABASE_URL}|${SUPABASE_KEY}|${tk}`;
+    await render();
+    modal(`<h2>Chave de conexão da planilha</h2><p class="sm">Cole no Apps Script da planilha, em <b>Configurações do projeto → Propriedades do script</b>, com o nome <b>STO_CONEXAO</b>. A chave aparece só agora; se perder, gere outra (a anterior para de funcionar).</p>
+    <div class="note" style="word-break:break-all;font-family:ui-monospace,monospace;color:var(--ink)">${esc(txt)}</div>
+    <div class="foot"><button class="btn" data-close>Fechar</button><button class="btn p" id="cpch">Copiar</button></div>`);
+    $('#cpch').onclick = () => navigator.clipboard?.writeText(txt).then(() => toast('Copiado.'), () => toast('Selecione e copie manualmente.'));
+    return;
+  }
   if (t.dataset.redef) {
     const p = D.perfis.find((x) => x.id === t.dataset.redef);
     const { data: tk, error } = await sb.rpc('criar_redefinicao', { p_usuario: p.id });

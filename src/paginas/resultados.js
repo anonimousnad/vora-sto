@@ -1,0 +1,205 @@
+/* Resultados: desempenho geral e conversão de leads, com os dados reais da planilha */
+import { sb } from '../sb.js';
+import { $, esc, fd, fdy, MES, dow, addD, nf, n1, today, ic } from '../ui.js';
+
+const UI = { tab: 'des', mes: null, eq: '', ag: '' };
+let D = null;   // dados carregados
+
+const N = (v) => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+const n2 = (n) => (n ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const brl = (v) => 'R$ ' + Math.round(v || 0).toLocaleString('pt-BR');
+const pctv = (a, b) => (b ? ((a - b) / b) * 100 : null);
+const dtag = (p) => p == null ? '' : `<span class="tag ${p >= 0 ? 'ok' : 'co'}">${p >= 0 ? '+' : ''}${n1(p)}%</span>`;
+const mesIso = (d) => d.slice(0, 7);
+const somaMes = (iso, k) => { const [y, m] = iso.split('-').map(Number); const d = new Date(y, m - 1 + k, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+const POT = [['Baixo', '#E3D9CC'], ['Médio', '#8B88A0'], ['Alto', '#FF5A3C'], ['Altíssimo', '#2A2A35']];
+const CORES = ['#2A2A35', '#5F5C67', '#FF5A3C', '#8B88A0', '#E3D9CC', '#B8B2A6', '#D9886F'];
+
+async function todas(q) { const out = []; let de = 0; for (;;) { const { data, error } = await q().range(de, de + 999); if (error) throw error; out.push(...data); if (data.length < 1000) return out; de += 1000; } }
+
+async function carregar(mes) {
+  const ini = somaMes(mes, -2) + '-01', fim = somaMes(mes, 1) + '-01';
+  const [eq, ag, cf, rc, rr, cp] = await Promise.all([
+    sb.from('equipes').select('*').eq('ativo', true).order('ordem'),
+    sb.from('agentes').select('id, nome, papel, equipe_id, escopo_equipe_id, rotulo, ativo, ordem, agente_nomes(nome)').order('ordem'),
+    sb.from('configuracoes').select('*'),
+    todas(() => sb.from('resultados_contas').select('*').gte('mes', ini).lt('mes', fim)),
+    sb.from('resultados_resumo').select('*').eq('mes', mes + '-01'),
+    sb.from('closers_produtividade').select('*').gte('data', mes + '-01').lt('data', fim),
+  ]);
+  for (const r of [eq, ag, cf, rr, cp]) if (r.error) throw r.error;
+  const cfg = Object.fromEntries(cf.data.map((x) => [x.chave, x.valor]));
+  const agentes = ag.data.map((a) => ({ ...a, nomesN: [N(a.nome), ...(a.agente_nomes || []).map((x) => N(x.nome))] }));
+  const res = Object.fromEntries(rr.data.map((x) => [x.chave, x.valor]));
+  return { equipes: eq.data, agentes, cfg, rows: rc, res, cp: cp.data };
+}
+
+async function mesesDisponiveis() {
+  const { data } = await sb.from('resultados_resumo').select('mes').order('mes', { ascending: false }).limit(500);
+  return [...new Set((data || []).map((x) => mesIso(x.mes)))];
+}
+
+/* ---------------- gráficos (da prévia) ---------------- */
+const gauge = (p, label) => { const a = Math.PI * (1 - Math.min(p, 100) / 100), x = 100 + 80 * Math.cos(a), y = 100 - 80 * Math.sin(a); return `<svg viewBox="0 0 200 118" style="width:100%;max-width:280px;display:block;margin:0 auto" role="img" aria-label="${label} ${n1(p)}%"><path d="M20 100A80 80 0 0 1 180 100" fill="none" stroke="var(--sf2)" stroke-width="18"/>${p > 0 ? `<path d="M20 100A80 80 0 0 1 ${x.toFixed(1)} ${y.toFixed(1)}" fill="none" stroke="#FF5A3C" stroke-width="18"/>` : ''}<text x="100" y="66" text-anchor="middle" font-size="11.5" fill="var(--mut)">${label}</text><text x="100" y="104" text-anchor="middle" font-size="27" font-weight="600" font-family="Sora,sans-serif" fill="var(--ink)">${n2(p)}%</text><text x="20" y="116" text-anchor="middle" font-size="10" fill="var(--mut)">0%</text><text x="180" y="116" text-anchor="middle" font-size="10" fill="var(--mut)">100%</text></svg>`; };
+const donut = (parts, centro, sub) => {
+  parts = parts.filter((p) => p[1] > 0); if (!parts.length) return '<div class="empty">Sem dados.</div>';
+  let a0 = -Math.PI / 2; const R = 70, r = 44, tot = parts.reduce((s, p) => s + p[1], 0);
+  const seg = parts.map(([n, v, c]) => { const a1 = a0 + 2 * Math.PI * v / tot, lg = a1 - a0 > Math.PI ? 1 : 0; const P = (rad, a) => `${(90 + rad * Math.cos(a)).toFixed(2)} ${(90 + rad * Math.sin(a)).toFixed(2)}`; const d = `M${P(R, a0)}A${R} ${R} 0 ${lg} 1 ${P(R, a1 - 0.0001)}L${P(r, a1 - 0.0001)}A${r} ${r} 0 ${lg} 0 ${P(r, a0)}Z`; a0 = a1; return `<path d="${d}" fill="${c}" stroke="var(--sf)" stroke-width="1.5"><title>${esc(n)} ${n1(v / tot * 100)}%</title></path>`; }).join('');
+  return `<div class="dn"><svg viewBox="0 0 180 180" role="img" aria-label="${esc(sub)}">${seg}<text x="90" y="88" text-anchor="middle" font-size="20" font-weight="600" font-family="Sora,sans-serif" fill="var(--ink)">${centro}</text><text x="90" y="106" text-anchor="middle" font-size="11" fill="var(--mut)">${esc(sub)}</text></svg><div class="dl">${parts.map(([n, v, c]) => `<div><i style="background:${c}"></i><span>${esc(n)}</span><b>${n1(v / tot * 100)}%</b></div>`).join('')}</div></div>`;
+};
+const metaBars = (eqs) => { const S2 = Math.max(100, ...eqs.map((e) => e.metaP)); return `<div class="mb2">${eqs.map((e) => { const p = Math.round(e.metaP); const base = Math.min(p, 100) / S2 * 100, ex = Math.max(0, p - 100) / S2 * 100; return `<div class="mrow"><span>${esc(e.nome)}</span><div class="mtr" role="img" aria-label="${p}% da meta"><span class="mt" style="width:${100 / S2 * 100}%"></span><span class="mf ${ex ? '' : 'full'}" style="width:${base}%"></span>${ex ? `<span class="me" style="left:${base}%;width:${ex}%"></span>` : ''}</div><span class="v"><b>${p}%</b><small>${p >= 100 ? `+${p - 100} p.p. acima` : `faltam ${100 - p} p.p.`}</small></span></div>`; }).join('')}</div><div class="legend"><span><i style="background:var(--gr)"></i>Até a meta</span><span><i style="background:var(--ok)"></i>Acima da meta</span><span><i style="background:var(--sf2)"></i>Meta</span></div>`; };
+
+let SERIE = [];
+export function desenharPotencial() {
+  const s = $('#fpot'); if (!s) return; const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.innerHTML = ''; s.appendChild(svg); const Dd = SERIE;
+  const draw = () => {
+    const W = s.clientWidth, H = s.clientHeight; if (W < 80 || H < 80 || Dd.length < 2) return; const ml = 28, mr = 8, mt = 10, mb = 26, top = Math.max(4, ...Dd.map((x) => x.v.reduce((a, b) => a + b, 0))); const X = (i) => ml + (W - ml - mr) * i / (Dd.length - 1), Y = (v) => mt + (H - mt - mb) * (1 - v / top);
+    let g = ''; const passoY = top > 12 ? Math.ceil(top / 6) : 1; for (let t = 0; t <= top; t += passoY) g += `<line x1="${ml}" x2="${W - mr}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--ln)"/><text x="${ml - 6}" y="${Y(t) + 4}" text-anchor="end" font-size="11" fill="var(--mut)">${t}</text>`;
+    const acc = Dd.map(() => 0);
+    POT.forEach(([n, c], k) => { const lo = acc.slice(); Dd.forEach((x, i) => (acc[i] += x.v[k])); const up = Dd.map((x, i) => `${X(i).toFixed(1)},${Y(acc[i]).toFixed(1)}`), dn = Dd.map((x, i) => `${X(i).toFixed(1)},${Y(lo[i]).toFixed(1)}`).reverse(); g += `<polygon points="${up.concat(dn).join(' ')}" fill="${c}" opacity=".9"><title>${n}</title></polygon>`; });
+    const step = W < 520 ? 4 : 2; Dd.forEach((x, i) => { if (i % step === 0) g += `<text x="${X(i)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="var(--mut)">${fd(x.d)}</text>`; });
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = g;
+  };
+  draw(); new ResizeObserver(draw).observe(s);
+}
+
+/* ---------------- cálculos ---------------- */
+function calcular(mes) {
+  const { equipes, agentes, cfg, rows, res, cp } = D;
+  const EQ = (id) => equipes.find((e) => e.id === id);
+  const doMes = rows.filter((r) => mesIso(r.mes) === mes);
+  const fE = UI.eq;
+  const R = doMes.filter((r) => !fE || r.equipe_id === fE);
+  const alerta = +(cfg.alerta_cadencia_dias ?? 7);
+  const conv = (rs) => rs.filter((r) => ['SERMA', 'MASTER'].includes(N(r.origem))).length;
+  const metaEq = (e) => { const k = Object.keys(res).find((k) => k.startsWith('meta_equipe:') && N(k.slice(12)).split(' ')[0] === N(e.nome).split(' ')[0]); return k ? +res[k] : null; };
+  const leadsDe = (a) => a.nomesN.reduce((s, n) => s + (+res['leads:' + n] || 0), 0);
+  const metaAg = (a) => { for (const n of a.nomesN) if (res['meta_agente:' + n] != null) return +res['meta_agente:' + n]; return +(cfg.meta_individual ?? 7); };
+
+  // dias trabalhados: dias úteis até hoje + sábados com contas
+  const [y, m] = mes.split('-').map(Number); const ult = new Date(y, m, 0).getDate(); const hoje = today();
+  const comConta = new Set(doMes.map((r) => r.data));
+  let dias = 0; for (let d = 1; d <= ult; d++) { const iso = `${mes}-${String(d).padStart(2, '0')}`; if (iso > hoje) break; const w = dow(iso); if (w >= 1 && w <= 5) dias++; else if (w === 6 && comConta.has(iso)) dias++; }
+
+  const eqs = equipes.filter((e) => !fE || e.id === fE).map((e) => {
+    const rs = doMes.filter((r) => r.equipe_id === e.id); const meta = metaEq(e);
+    const ant = [1, 2].map((k) => rows.filter((r) => mesIso(r.mes) === somaMes(mes, -k) && r.equipe_id === e.id).length);
+    const temAnt = [1, 2].map((k) => rows.some((r) => mesIso(r.mes) === somaMes(mes, -k)));
+    return { ...e, contas: rs.length, valor: rs.reduce((s, r) => s + (+r.faturamento || 0), 0), meta, metaP: meta ? rs.length / meta * 100 : 0,
+      bim: temAnt.every(Boolean) ? (ant[0] + ant[1]) / 2 : null };
+  });
+  const metaTot = eqs.reduce((s, e) => s + (e.meta || 0), 0) || (+res.meta_geral || 0);
+  const porAg = agentes.filter((a) => a.papel === 'agente').map((a) => { const rs = R.filter((r) => r.agente_id === a.id); return { a, contas: rs.length, valor: rs.reduce((s, r) => s + (+r.faturamento || 0), 0) }; }).filter((x) => !fE || x.a.equipe_id === fE);
+  const top = porAg.filter((x) => x.contas).sort((p, q) => q.contas - p.contas || q.valor - p.valor).slice(0, 3);
+
+  // rei da semana: última semana (seg–sáb) com contas no mês
+  let rei = null;
+  const datas = [...comConta].filter(Boolean).sort();
+  if (datas.length) {
+    const ultD = datas[datas.length - 1]; const seg = addD(ultD, -((dow(ultD) + 6) % 7)); const sab = addD(seg, 5);
+    const sem = doMes.filter((r) => r.data >= seg && r.data <= sab && r.agente_id);
+    const cnt = {}; for (const r of sem) { const c = (cnt[r.agente_id] ??= { contas: 0, valor: 0 }); c.contas++; c.valor += +r.faturamento || 0; }
+    const best = Object.entries(cnt).sort((p, q) => q[1].contas - p[1].contas || q[1].valor - p[1].valor)[0];
+    if (best) rei = { nome: agentes.find((a) => a.id === best[0])?.nome, ...best[1], sem: `${fd(seg)} a ${fd(sab)}` };
+  }
+
+  const pot = POT.map(([n, c]) => [n, R.filter((r) => N(r.potencial) === N(n)).length, c]);
+  const origens = {}; for (const r of R) { const o = (r.origem || 'Sem origem').trim(); origens[o] = (origens[o] || 0) + 1; }
+  const orig = Object.entries(origens).sort((p, q) => q[1] - p[1]).map(([n, v], i) => [n, v, CORES[i % CORES.length]]);
+  const leads = agentes.filter((a) => a.papel === 'agente' && (!fE || a.equipe_id === fE)).reduce((s, a) => s + leadsDe(a), 0);
+  const convN = conv(R);
+  const comCad = R.filter((r) => r.cadencia != null);
+  const cad = comCad.length ? comCad.reduce((s, r) => s + r.cadencia, 0) / comCad.length : null;
+  const cadEq = eqs.map((e) => { const rs = doMes.filter((r) => r.equipe_id === e.id && r.cadencia != null); return [e.nome, rs.length ? rs.reduce((s, r) => s + r.cadencia, 0) / rs.length : null]; });
+  const cadAg = porAg.map((x) => { const rs = R.filter((r) => r.agente_id === x.a.id && r.cadencia != null); return { a: x.a, n: rs.length, m: rs.length ? rs.reduce((s, r) => s + r.cadencia, 0) / rs.length : null, acima: rs.filter((r) => r.cadencia > alerta).length }; }).filter((x) => x.m != null && x.m > alerta).sort((p, q) => q.m - p.m);
+  const longas = comCad.filter((r) => r.cadencia > alerta).length;
+
+  // closers
+  const closers = agentes.filter((a) => a.papel === 'closer' && a.ativo && (!fE || !a.escopo_equipe_id || a.escopo_equipe_id === fE)).map((a) => {
+    const base = a.escopo_equipe_id ? doMes.filter((r) => r.equipe_id === a.escopo_equipe_id) : doMes;
+    const fech = doMes.filter((r) => r.auxiliar_id === a.id).length;
+    const ae = cp.filter((x) => x.closer_id === a.id).reduce((s, x) => s + x.assumidas + x.espelhadas, 0);
+    return { a, fech, ae, base: base.length, rot: a.rotulo || EQ(a.escopo_equipe_id)?.nome || 'Geral', ger: !a.escopo_equipe_id };
+  });
+
+  // série do potencial por dia
+  SERIE = [...new Set(R.map((r) => r.data).filter(Boolean))].sort().map((d) => ({ d, v: POT.map(([n]) => R.filter((r) => r.data === d && N(r.potencial) === N(n)).length) }));
+
+  return { eqs, EQ, contas: R.length, valor: R.reduce((s, r) => s + (+r.faturamento || 0), 0), metaTot, dias, top, rei, pot, orig, leads, convN, cad, cadEq, cadAg, longas, alerta, closers, porAg, metaAg, leadsDe, conv, doMes };
+}
+
+/* ---------------- tela ---------------- */
+export async function paginaResultados(ctx) {
+  let meses;
+  try {
+    meses = await mesesDisponiveis();
+    if (!UI.mes || !meses.includes(UI.mes)) UI.mes = meses[0] || mesIso(today());
+    D = await carregar(UI.mes);
+  } catch (e) { return `<div class="card">Não foi possível carregar os resultados: ${esc(e.message)}</div>`; }
+
+  const nomeMes = (iso) => `${MES[+iso.slice(5) - 1]} de ${iso.slice(0, 4)}`;
+  const agsFiltro = D.agentes.filter((a) => a.papel === 'agente' && a.ativo && (!UI.eq || a.equipe_id === UI.eq));
+  const filtros = `<div class="ctrls"><select id="rmes" aria-label="Mês">${(meses.length ? meses : [UI.mes]).map((m) => `<option value="${m}" ${m === UI.mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select><select id="req" aria-label="Equipe"><option value="">Todas as equipes</option>${D.equipes.map((e) => `<option value="${e.id}" ${UI.eq === e.id ? 'selected' : ''}>${esc(e.nome)}</option>`).join('')}</select><select id="rag" aria-label="Agente"><option value="">Todos os agentes</option>${agsFiltro.map((a) => `<option value="${a.id}" ${UI.ag === a.id ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</select></div>`;
+  const cab = `<div class="top"><div><h1>Resultados</h1><div class="sub">${nomeMes(UI.mes)} · dados da planilha de resultados</div></div>${filtros}</div>
+  <div class="row mb"><div class="tabs" id="tr" style="margin:0;flex:1">${[['des', 'Desempenho geral'], ['conv', 'Conversão de leads']].map(([k, n]) => `<button data-v="${k}" class="${UI.tab === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>`;
+  if (!meses.length || !D.rows.some((r) => mesIso(r.mes) === UI.mes)) return cab + `<div class="card"><div class="empty">${ic('star', 28)}<br>Sem resultados para ${nomeMes(UI.mes)}. Os dados entram quando a planilha enviar os resultados.</div></div>`;
+
+  const F = calcular(UI.mes);
+  const agSel = UI.ag && agsFiltro.find((a) => a.id === UI.ag);
+  let body = '';
+  if (UI.tab === 'des') {
+    if (agSel) {
+      const x = F.porAg.find((p) => p.a.id === agSel.id) || { a: agSel, contas: 0, valor: 0 };
+      const mi = F.metaAg(agSel);
+      const pv = D.rows.filter((r) => mesIso(r.mes) === somaMes(UI.mes, -1) && r.agente_id === agSel.id).length;
+      const temPv = D.rows.some((r) => mesIso(r.mes) === somaMes(UI.mes, -1));
+      const daEq = F.porAg.filter((p) => p.a.equipe_id === agSel.equipe_id).sort((p, q) => q.contas - p.contas || q.valor - p.valor);
+      const pos = daEq.findIndex((p) => p.a.id === agSel.id) + 1;
+      const eqC = F.doMes.filter((r) => r.equipe_id === agSel.equipe_id).length;
+      const rsA = F.doMes.filter((r) => r.agente_id === agSel.id); const cadA = rsA.filter((r) => r.cadencia != null);
+      const cadM = cadA.length ? cadA.reduce((s, r) => s + r.cadencia, 0) / cadA.length : null;
+      const ld = F.leadsDe(agSel), cv = F.conv(rsA);
+      body = `<div class="grid rs1 mb"><div class="card"><h2>Referência individual</h2>${gauge(mi ? Math.round(x.contas / mi * 1000) / 10 : 0, 'Atingido')}<p class="sm mut" style="text-align:center;margin:6px 0 0">${x.contas} de ${mi} contas</p></div>
+      <div class="grid" style="align-content:start"><div class="kpi big"><div class="l">Contas · ${esc(agSel.nome)}</div><div class="v">${x.contas}</div><div class="n">${temPv ? dtag(pctv(x.contas, pv)) + ' vs mês anterior (' + pv + ')' : ''}</div></div><div class="kpi"><div class="l">Faturamento</div><div class="v">${brl(x.valor)}</div></div></div>
+      <div class="card"><h2>Na equipe</h2><dl class="lines"><div><dt>Equipe</dt><dd>${esc(F.EQ(agSel.equipe_id)?.nome || '')}</dd></div><div><dt>Posição</dt><dd>${x.contas ? pos + 'º em contas' : '—'}</dd></div><div><dt>Participação</dt><dd>${eqC ? n1(x.contas / eqC * 100) + '% das contas da equipe' : '—'}</dd></div>
+      <div><dt>Cadência média</dt><dd>${cadM == null ? '—' : n2(cadM) + ' dias' + (cadM > F.alerta ? ' <span class="tag co">atenção</span>' : '')}</dd></div><div><dt>Conversão Serma + Master</dt><dd>${ld ? `${cv} de ${nf(ld)} leads (${n2(cv / ld * 100)}%)` : '—'}</dd></div></dl></div></div>`;
+    } else {
+      const metaP = F.metaTot ? F.contas / F.metaTot * 100 : 0;
+      const maisProd = F.eqs.slice().sort((a, b) => b.contas - a.contas)[0];
+      body = `<div class="grid rs1 mb"><div class="card"><h2>Meta do mês</h2>${gauge(metaP, 'Atingido')}<p class="sm mut" style="text-align:center;margin:6px 0 0">${F.contas} de ${F.metaTot || '—'} contas da meta</p></div>
+      <div class="grid" style="align-content:start"><div class="kpi big"><div class="l">Contas${UI.eq ? ' · ' + esc(F.EQ(UI.eq)?.nome) : ''}</div><div class="v">${F.contas}</div><div class="n">${nomeMes(UI.mes)}</div></div><div class="kpi"><div class="l">Média diária</div><div class="v">${F.dias ? n2(F.contas / F.dias) : '—'}</div><div class="n">${F.dias} dias úteis e sábados trabalhados</div></div><div class="kpi"><div class="l">Valor total</div><div class="v">${brl(F.valor)}</div><div class="n">${UI.eq ? 'da equipe' : 'soma das equipes'}</div></div></div>
+      <div class="card dest"><div class="dA"><div class="kpi big"><div class="l">Rei da semana${F.rei ? ' · ' + esc(F.rei.sem) : ''}</div><div class="v" style="font-size:24px">${esc(F.rei?.nome || '—')}</div><div class="n">${F.rei ? `${F.rei.contas} contas · ${brl(F.rei.valor)}` : ''}</div></div>${maisProd && !UI.eq ? `<div class="note">Equipe mais produtiva: <b>${esc(maisProd.nome)}</b>, com ${maisProd.contas} contas.</div>` : ''}</div>
+      <div class="dB"><h2>Destaques do mês</h2><div class="list">${F.top.map((x, i) => `<div class="li" style="align-items:center"><span class="av">${i + 1}º</span><div class="tx"><b>${esc(x.a.nome)}</b><div class="sm mut">${esc(F.EQ(x.a.equipe_id)?.nome || '')}</div></div><div style="text-align:right"><div><span class="sora" style="font-size:20px;font-weight:600">${x.contas}</span> <span class="sm mut">contas</span></div><div class="sm">${brl(x.valor)}</div></div></div>`).join('') || '<div class="empty">Sem contas no mês.</div>'}</div></div></div></div>
+      <div class="grid g2 mb"><div class="card"><h2>Equipes</h2><div class="scroll"><table class="t"><thead><tr><th>Equipe</th><th class="n">Contas</th><th class="n">Valor</th><th class="n">Média 2 meses</th></tr></thead><tbody>${F.eqs.map((e) => `<tr><td style="white-space:nowrap"><b>${esc(e.nome)}</b></td><td class="n">${e.contas}</td><td class="n">${brl(e.valor)}</td><td class="n">${e.bim == null ? '—' : n1(e.bim)}</td></tr>`).join('')}</tbody></table></div>
+      <h3 style="margin-top:18px">Meta por equipe (contas)</h3>${F.eqs.some((e) => e.meta) ? metaBars(F.eqs.filter((e) => e.meta)) : '<p class="sm mut">Meta da equipe não encontrada na planilha.</p>'}</div>
+      <div class="card"><h2>Potencial das contas</h2>${donut(F.pot, nf(F.contas), 'contas no mês')}</div></div>
+      ${F.closers.length ? `<div class="card"><h2>Closers</h2><div class="cl2">${F.closers.map((c) => { const imp = c.base ? c.fech / c.base * 100 : 0, pr = c.ae ? c.fech / c.ae * 100 : null; return `<div class="clc"><div class="h"><b>${esc(c.a.nome)}</b><span>${esc(String(c.rot).toUpperCase())}</span></div>
+      <div class="clm"><span>Impacto ${c.ger ? 'no geral' : 'na equipe'}</span><b>${n1(imp)}%</b><span class="tr"><i style="width:${Math.min(imp, 100)}%"></i></span><span class="sm mut" style="grid-column:1/-1">participou de ${c.fech} das ${c.base} contas ${c.ger ? 'das equipes' : 'da equipe'}</span></div>
+      <div class="clm"><span>Efetividade</span><b>${pr == null ? '—' : n1(pr) + '%'}</b><span class="tr"><i style="width:${Math.min(pr || 0, 100)}%"></i></span><span class="sm mut" style="grid-column:1/-1">${pr == null ? 'sem assumidas e espelhadas registradas no mês' : `${c.fech} fechadas de ${c.ae} assumidas e espelhadas`}</span></div></div>`; }).join('')}</div></div>` : ''}`;
+    }
+  } else {
+    const cv = F.leads ? F.convN / F.leads * 100 : 0;
+    const maxCad = Math.max(10, ...F.cadEq.map(([, v]) => v || 0));
+    body = `<div class="grid rs1 mb"><div class="card"><h2>Leads convertidos</h2>${gauge(cv, 'Convertidos')}<p class="sm mut" style="text-align:center;margin:6px 0 0">${F.convN} contas Serma + Master de ${nf(F.leads)} leads dessas origens</p></div>
+    <div class="grid" style="align-content:start"><div class="kpi big"><div class="l">Leads recebidos (Serma + Master)</div><div class="v">${nf(F.leads)}</div><div class="n">${nomeMes(UI.mes)}</div></div><div class="kpi"><div class="l">Cadência média</div><div class="v">${F.cad == null ? '—' : n2(F.cad) + ' dias'}</div><div class="n">${F.longas ? `${F.longas} conta${F.longas > 1 ? 's' : ''} com follow-up acima de ${F.alerta} dias` : 'do 1º contato ao fechamento'}</div></div></div>
+    <div class="card"><h2>Cadência por equipe</h2><div class="bars" style="margin-top:8px">${F.cadEq.map(([n, v]) => `<div class="bar"><span class="nm">${esc(n)}</span><div class="tr"><div class="fl" style="width:${v == null ? 0 : v / maxCad * 100}%${v > F.alerta ? ';background:var(--co)' : ''}"></div></div><span class="v">${v == null ? '—' : n2(v) + ' dias'}</span></div>`).join('')}</div><p class="sm mut" style="margin-top:10px">Acima de ${F.alerta} dias o follow-up está longo e pede atenção.</p></div></div>
+    ${F.cadAg.length ? `<div class="card mb"><h2>Atenção ao follow-up · cadência média acima de ${F.alerta} dias</h2><div class="scroll"><table class="t stack"><thead><tr><th>Agente</th><th>Equipe</th><th class="n">Cadência média</th><th class="n">Contas acima de ${F.alerta} dias</th></tr></thead><tbody>${F.cadAg.map((x) => `<tr><td><b>${esc(x.a.nome)}</b></td><td>${esc(F.EQ(x.a.equipe_id)?.nome || '')}</td><td class="n">${n2(x.m)} dias</td><td class="n">${x.acima} de ${x.n}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
+    <div class="grid g2 mb"><div class="card"><h2>Contas por origem do lead</h2>${donut(F.orig, nf(F.contas), 'contas')}</div>
+    <div class="card"><h2>Potencial das contas</h2>${donut(F.pot, nf(F.contas), 'contas no mês')}</div></div>
+    <div class="card"><div class="row"><h2 style="margin:0">Potencial das contas por dia</h2><span class="sp"></span><div class="legend" style="margin:0">${POT.map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')}</div></div><div class="fig" id="fpot" style="height:260px;margin-top:10px"></div></div>`;
+  }
+  return cab + body;
+}
+
+export function acoesResultados(e, ctx, render) {
+  if (ctx.rota !== 'resultados') return;
+  const t = e.target;
+  if (e.type === 'change') {
+    if (t.id === 'rmes') { UI.mes = t.value; UI.ag = ''; return render(); }
+    if (t.id === 'req') { UI.eq = t.value; UI.ag = ''; return render(); }
+    if (t.id === 'rag') { UI.ag = t.value; return render(); }
+    return;
+  }
+  const b = t.closest('button'); if (!b) return;
+  const seg = b.closest('#tr'); if (seg && b.dataset.v) { UI.tab = b.dataset.v; render(); }
+}

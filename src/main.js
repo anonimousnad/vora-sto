@@ -3,6 +3,7 @@ import './styles.css';
 import { sb, configurado, loginDe, emailDe, REGRAS, PERFIS } from './sb.js';
 import { $, esc, ic, LOGO, fixLogos, ini, toast, modal, closeM } from './ui.js';
 import { paginaAcessos, acoesAcessos } from './paginas/acessos.js';
+import { paginaResultados, acoesResultados, desenharPotencial } from './paginas/resultados.js';
 import { paginaProdutividade, paginaImportacoes, paginaPendencias, acoesProdutividade, ligarArrastar } from './paginas/produtividade.js';
 
 const ROTAS = [
@@ -73,6 +74,7 @@ const emConstrucao = (nome) => `<div class="top"><div><h1>${esc(nome)}</h1></div
 
 async function pagina(r) {
   if (r === 'configuracoes') return paginaAcessos(ctx);
+  if (r === 'resultados') return paginaResultados(ctx);
   if (r === 'produtividade') return paginaProdutividade(ctx);
   if (r === 'importacoes') return paginaImportacoes(ctx);
   if (r === 'alertas') return paginaPendencias(ctx);
@@ -110,6 +112,7 @@ export async function render() {
   app.innerHTML = shell('<div class="card">Carregando…</div>');
   const corpo = await pagina(ctx.rota);
   app.innerHTML = shell(corpo);
+  if (ctx.rota === 'resultados') desenharPotencial();
   fixLogos();
 }
 
@@ -165,8 +168,9 @@ document.addEventListener('click', async (e) => {
   if (t.id === 'mopen') { $('#side')?.classList.toggle('open'); return; }
   acoesAcessos(e, ctx, render);
   acoesProdutividade(e, ctx, render);
+  acoesResultados(e, ctx, render);
 });
-document.addEventListener('change', (e) => acoesProdutividade(e, ctx, render));
+document.addEventListener('change', (e) => { acoesProdutividade(e, ctx, render); acoesResultados(e, ctx, render); });
 $('#ov').addEventListener('click', (e) => { if (e.target.id === 'ov') closeM(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeM(); });
 window.addEventListener('hashchange', render);
