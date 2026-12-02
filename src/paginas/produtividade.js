@@ -10,6 +10,7 @@ let R = { M: {}, conf: {}, datas: [] };                                // apura�
 let MK = {};                                                           // marcações (folga, falta…)
 let OBS = {};                                                          // observações do dia por equipe
 
+const MOTIVOS = ['Falta', 'Folga', 'Feriado', 'Afastamento', 'Férias', 'Desligamento', 'Não escalado', 'Outro'];
 const agentes = () => C.agentes.filter((a) => a.papel === 'agente');
 const closers = () => C.agentes.filter((a) => a.papel === 'closer');
 const AG = (id) => C.agentes.find((a) => a.id === id);
@@ -233,7 +234,9 @@ export async function paginaProdutividade(ctx) {
       const tot = { t: 0, c: 0, a: 0, d: 0, n: 0 };
       const rows = g.ags.map((a) => {
         const st = dayStatus(d, a);
-        if (!st.m) return `<tr class="click" data-pag="${a.id}"><td>${agCell(a)}</td><td colspan="6" class="sr">${esc(st.s)}${st.pend && admin ? ' · motivo pendente' : ''}</td></tr>`;
+        if (!st.m) return st.pend && admin
+          ? `<tr><td>${agCell(a)}</td><td colspan="6" class="sr">Sem registros · <select data-mk="${d}|${a.id}" aria-label="Motivo" style="min-height:30px;font-size:13px"><option value="">registrar motivo…</option>${MOTIVOS.map((x) => `<option>${x}</option>`).join('')}</select></td></tr>`
+          : `<tr class="click" data-pag="${a.id}"><td>${agCell(a)}</td><td colspan="6" class="sr">${esc(st.s)}</td></tr>`;
         const m = st.m; tot.t += m.t; tot.c += m.c; tot.a += m.a; tot.d += m.d; tot.n++;
         return `<tr class="click" data-pag="${a.id}"><td>${agCell(a)}</td><td class="n">${hm(m.t)}</td><td class="n">${nf(m.c)}</td><td class="n">${nf(m.a)}</td><td class="n">${nf(m.d)}</td><td class="n">${m.c ? n1(m.d / m.c) : '—'}</td><td>${g.cl ? '' : ftag(faixa(m.t))}</td></tr>`;
       }).join('');
@@ -326,7 +329,7 @@ export async function paginaPendencias() {
   const it = [];
   for (const p of vin) it.push({ tp: 'Ramal em análise', h: `<b>Ramal ${esc(p.ramal)}</b> aparece como "${esc(p.usr)}" em ${p.n} ligações de ${fdy(p.date)}. ${p.cand ? `Atribuir este ramal a ${esc(AG(p.cand)?.nome || '')}?` : `Esse nome não está cadastrado. Cadastrar como nome alternativo de ${esc(AG(p.titular)?.nome || '')}?`}`, ac: `<button class="btn s p" data-apr="${esc(JSON.stringify(p))}">${p.cand ? 'Atribuir' : 'Cadastrar nome'}</button><button class="btn s" data-rej="${esc(p.k)}" data-dt="${p.date}">Justificar</button>` });
   for (const u of Object.values(unk)) it.push({ tp: 'Ramal em análise', h: `<b>Ramal ${esc(u.ramal)}</b> não está cadastrado: ${u.n} ligações em ${u.datas.map(fdy).join(', ')}${u.usr.size ? ` · Usuário no CSV: ${esc([...u.usr].join(', '))}` : ''}. Atribua a um agente ou closer, ou justifique.`, ac: `<select data-atr="${esc(u.ramal)}" data-desde="${u.datas[0]}" data-datas="${u.datas.join(',')}" aria-label="Atribuir ramal"><option value="">Atribuir a…</option>${optAg}</select><button class="btn s" data-jus="${esc(u.ramal)}" data-datas="${u.datas.join(',')}">Justificar</button>` });
-  for (const { d, a } of semReg) it.push({ tp: 'Sem registros', h: `<b>${esc(a.nome)}</b> sem dados em ${WD[dow(d)]} ${fdy(d)}. Registrar como "Sem registros" com o motivo:`, ac: `<select data-mk="${d}|${a.id}" aria-label="Motivo"><option value="">Escolher motivo</option>${['Feriado', 'Folga', 'Falta', 'Afastamento', 'Desligamento', 'Não escalado', 'Outro'].map((x) => `<option>${x}</option>`).join('')}</select>` });
+  for (const { d, a } of semReg) it.push({ tp: 'Sem registros', h: `<b>${esc(a.nome)}</b> sem dados em ${WD[dow(d)]} ${fdy(d)}. Registrar como "Sem registros" com o motivo:`, ac: `<select data-mk="${d}|${a.id}" aria-label="Motivo"><option value="">Escolher motivo</option>${MOTIVOS.map((x) => `<option>${x}</option>`).join('')}</select>` });
   return `<div class="top"><div><h1>Pendências</h1><div class="sub">O que precisa da sua confirmação para a produtividade fechar certo.</div></div></div>
   ${it.length ? `<div class="list">${it.map((x) => `<div class="card"><div class="row" style="align-items:flex-start;gap:14px;flex-wrap:wrap"><span class="tag co">${x.tp}</span><div style="flex:1;min-width:16em">${x.h}</div><div class="row" style="gap:8px">${x.ac}</div></div></div>`).join('')}</div>` : '<div class="card"><div class="empty">Nenhuma pendência. Tudo consolidado.</div></div>'}`;
 }
