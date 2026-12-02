@@ -329,7 +329,15 @@ export async function paginaPendencias() {
   const it = [];
   for (const p of vin) it.push({ tp: 'Ramal em análise', h: `<b>Ramal ${esc(p.ramal)}</b> aparece como "${esc(p.usr)}" em ${p.n} ligações de ${fdy(p.date)}. ${p.cand ? `Atribuir este ramal a ${esc(AG(p.cand)?.nome || '')}?` : `Esse nome não está cadastrado. Cadastrar como nome alternativo de ${esc(AG(p.titular)?.nome || '')}?`}`, ac: `<button class="btn s p" data-apr="${esc(JSON.stringify(p))}">${p.cand ? 'Atribuir' : 'Cadastrar nome'}</button><button class="btn s" data-rej="${esc(p.k)}" data-dt="${p.date}">Justificar</button>` });
   for (const u of Object.values(unk)) it.push({ tp: 'Ramal em análise', h: `<b>Ramal ${esc(u.ramal)}</b> não está cadastrado: ${u.n} ligações em ${u.datas.map(fdy).join(', ')}${u.usr.size ? ` · Usuário no CSV: ${esc([...u.usr].join(', '))}` : ''}. Atribua a um agente ou closer, ou justifique.`, ac: `<select data-atr="${esc(u.ramal)}" data-desde="${u.datas[0]}" data-datas="${u.datas.join(',')}" aria-label="Atribuir ramal"><option value="">Atribuir a…</option>${optAg}</select><button class="btn s" data-jus="${esc(u.ramal)}" data-datas="${u.datas.join(',')}">Justificar</button>` });
-  for (const { d, a } of semReg) it.push({ tp: 'Sem registros', h: `<b>${esc(a.nome)}</b> sem dados em ${WD[dow(d)]} ${fdy(d)}. Registrar como "Sem registros" com o motivo:`, ac: `<select data-mk="${d}|${a.id}" aria-label="Motivo"><option value="">Escolher motivo</option>${MOTIVOS.map((x) => `<option>${x}</option>`).join('')}</select>` });
+  // agrupa por data: se ninguém trabalhou, pergunta uma vez; senão, um motivo para todos ou um por um
+  const porData = {}; for (const x of semReg) (porData[x.d] ??= []).push(x.a);
+  const comDado = {}; for (const x of pd) comDado[x.data] = (comDado[x.data] || 0) + 1;
+  const opts = `<option value="">Escolher motivo</option>${MOTIVOS.map((x) => `<option>${x}</option>`).join('')}`;
+  for (const [d, lista] of Object.entries(porData).sort()) {
+    const ids = lista.map((a) => a.id).join(',');
+    if (!comDado[d]) it.push({ tp: 'Data sem registros', h: `<b>${WD[dow(d)]} ${fdy(d)}</b>: nenhum agente tem registro nesse dia. Foi folga, feriado ou outro motivo para todos?`, ac: `<select data-mkall="${d}" data-ids="${ids}" aria-label="Motivo para todos">${opts}</select>` });
+    else it.push({ tp: 'Sem registros', h: `<b>${WD[dow(d)]} ${fdy(d)}</b>: ${lista.length} agente${lista.length > 1 ? 's' : ''} sem dados.<div class="chips" style="margin-top:8px">${lista.map((a) => `<span class="chip">${esc(a.nome)} <select data-mk="${d}|${a.id}" aria-label="Motivo de ${esc(a.nome)}" style="min-height:26px;font-size:12px;margin-left:4px">${opts}</select></span>`).join('')}</div>`, ac: lista.length > 1 ? `<select data-mkall="${d}" data-ids="${ids}" aria-label="Mesmo motivo para todos"><option value="">Mesmo motivo para todos</option>${MOTIVOS.map((x) => `<option>${x}</option>`).join('')}</select>` : '' });
+  }
   return `<div class="top"><div><h1>Pendências</h1><div class="sub">O que precisa da sua confirmação para a produtividade fechar certo.</div></div></div>
   ${it.length ? `<div class="list">${it.map((x) => `<div class="card"><div class="row" style="align-items:flex-start;gap:14px;flex-wrap:wrap"><span class="tag co">${x.tp}</span><div style="flex:1;min-width:16em">${x.h}</div><div class="row" style="gap:8px">${x.ac}</div></div></div>`).join('')}</div>` : '<div class="card"><div class="empty">Nenhuma pendência. Tudo consolidado.</div></div>'}`;
 }
@@ -357,6 +365,12 @@ export async function acoesProdutividade(e, ctx, render) {
     if (t.id === 'pfim') { UI.fim = t.value; return render(); }
     if (!admin) return;
     if (t.id === 'fcsv') return importar([...t.files], render);
+    if (t.dataset.mkall && t.value) {
+      const d = t.dataset.mkall, ids = t.dataset.ids.split(',');
+      const { error } = await sb.from('marcacoes_dia').upsert(ids.map((id) => ({ data: d, agente_id: id, status: t.value })));
+      if (error) return toast(error.message);
+      toast(`${fdy(d)}: "${t.value}" registrado para ${ids.length} agente${ids.length > 1 ? 's' : ''}.`); return render();
+    }
     if (t.dataset.mk && t.value) {
       const [d, id] = t.dataset.mk.split('|');
       const { error } = await sb.from('marcacoes_dia').upsert({ data: d, agente_id: id, status: t.value });
