@@ -298,7 +298,8 @@ svg text{font-family:Inter,sans-serif}
 .skr .sb i{position:absolute;inset:0 auto 0 0;border-radius:4px}
 .skr b{text-align:right;font-variant-numeric:tabular-nums}
 .skr small{color:var(--mut);font-size:12px}
-.hm th{font-size:12px;text-align:center;white-space:nowrap;position:relative}
+.hm th{font-size:11.5px;line-height:1.25;text-align:center;white-space:normal;vertical-align:bottom;min-width:88px;max-width:112px;position:relative}
+.hm th.sticky{vertical-align:bottom;max-width:none}
 .hm th.gap{color:var(--cot)}
 .hm th em{display:block;font-style:normal;font-size:10.5px;font-weight:600}
 .hm td.c{text-align:center;padding:4px}
