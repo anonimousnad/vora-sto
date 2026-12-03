@@ -48,17 +48,21 @@ export async function paginaHabilidades(ctx) {
   const admin = ctx.perfil.perfil === 'admin';
   const meuEq = ctx.perfil.perfil === 'lider' ? D.liderancas.find((l) => l.id === ctx.perfil.lideranca_id)?.equipe_id : ctx.perfil.perfil === 'closer' ? ctx.escopo : null;
   const ags = D.agentes.filter((a) => a.papel === 'agente' && a.ativo && (!meuEq || a.equipe_id === meuEq));
-  const tabs = `<div class="tabs" id="th">${[['map', 'Mapa da equipe'], ['est', 'Esteira por agente']].map(([k, n]) => `<button data-v="${k}" class="${UI.tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+  const tabs = `<div class="tabs" id="th">${[['map', 'Mapa por equipe'], ['est', 'Esteira por agente']].map(([k, n]) => `<button data-v="${k}" class="${UI.tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
   if (!D.hab.length) return `<div class="top"><div><h1>Desenvolvimento de habilidades</h1></div></div><div class="card"><div class="empty">Nenhuma habilidade cadastrada.</div></div>`;
   if (UI.tab === 'map') {
-    const eq = meuEq || UI.eq; const lista = ags.filter((a) => !eq || a.equipe_id === eq);
-    const col = D.hab.map((k) => { const v = lista.map((a) => notaDe(interp(D.av, a.id, k))).filter((x) => x != null); return v.length ? media(v) : null; });
-    const gaps = col.map((m, i) => [m, i]).filter((x) => x[0] != null).sort((a, b) => a[0] - b[0]).slice(0, 3).map((x) => x[1]);
+    const mapa = (e) => {
+      const lista = ags.filter((a) => a.equipe_id === e.id); if (!lista.length) return '';
+      const col = D.hab.map((k) => { const v = lista.map((a) => notaDe(interp(D.av, a.id, k))).filter((x) => x != null); return v.length ? media(v) : null; });
+      const gaps = col.map((m, i) => [m, i]).filter((x) => x[0] != null).sort((a, b) => a[0] - b[0]).slice(0, 3).map((x) => x[1]);
+      return `<div class="card mb"><div class="row mb"><h2 style="margin:0">${esc(e.nome)}</h2><span class="sp"></span><span class="sm mut">${lista.length} agente${lista.length !== 1 ? 's' : ''}</span></div>
+      <div class="scroll"><table class="t hm"><thead><tr><th class="sticky">Agente</th>${D.hab.map((k, i) => `<th class="${gaps.includes(i) ? 'gap' : ''}" title="${esc(k.nome)}">${esc(abrev(k.nome))}${gaps.includes(i) ? '<em>gap</em>' : ''}</th>`).join('')}</tr></thead><tbody>${lista.map((a) => `<tr><td class="sticky"><a href="#agente" data-fa="${a.id}">${esc(a.nome)}</a></td>${D.hab.map((k) => { const n = notaDe(interp(D.av, a.id, k)); return `<td class="c ${cor(n)}"><button data-hm="${a.id}|${k.id}" title="${esc(a.nome)} · ${esc(k.nome)}">${n == null ? '·' : n1(n)}</button></td>`; }).join('')}</tr>`).join('')}</tbody>
+      <tfoot><tr><td class="sticky">Média</td>${col.map((m, i) => `<td class="c ${cor(m)} ${gaps.includes(i) ? 'gap' : ''}"><b>${m == null ? '—' : n1(m)}</b></td>`).join('')}</tr></tfoot></table></div></div>`;
+    };
+    const blocos = D.equipes.filter((e) => !meuEq || e.id === meuEq).map(mapa).join('');
     return `<div class="top"><div><h1>Desenvolvimento de habilidades</h1><div class="sub">Notas de 0 a ${MAXN} por agente. Clique numa nota para abrir a esteira do agente.</div></div></div>${tabs}
-    <div class="card"><div class="row mb"><h2 style="margin:0">Mapa da equipe</h2><span class="sp"></span>${meuEq ? '' : `<select id="mheq" aria-label="Equipe"><option value="">Todas as equipes</option>${D.equipes.map((e) => `<option value="${e.id}" ${eq === e.id ? 'selected' : ''}>${esc(e.nome)}</option>`).join('')}</select>`}</div>
-    <div class="scroll"><table class="t hm"><thead><tr><th class="sticky">Agente</th>${D.hab.map((k, i) => `<th class="${gaps.includes(i) ? 'gap' : ''}" title="${esc(k.nome)}">${esc(abrev(k.nome))}${gaps.includes(i) ? '<em>gap</em>' : ''}</th>`).join('')}</tr></thead><tbody>${lista.map((a) => `<tr><td class="sticky"><a href="#agente" data-fa="${a.id}">${esc(a.nome)}</a></td>${D.hab.map((k) => { const n = notaDe(interp(D.av, a.id, k)); return `<td class="c ${cor(n)}"><button data-hm="${a.id}|${k.id}" title="${esc(a.nome)} · ${esc(k.nome)}">${n == null ? '·' : n1(n)}</button></td>`; }).join('')}</tr>`).join('')}</tbody>
-    <tfoot><tr><td class="sticky">Média</td>${col.map((m, i) => `<td class="c ${cor(m)} ${gaps.includes(i) ? 'gap' : ''}"><b>${m == null ? '—' : n1(m)}</b></td>`).join('')}</tr></tfoot></table></div>
-    <div class="legend"><span><i class="h1"></i>abaixo de ${n1(REGRA.dev)}</span><span><i class="h2"></i>${n1(REGRA.dev)} a ${n1(REGRA.cons)}</span><span><i class="h3"></i>a partir de ${n1(REGRA.cons)}</span><span>· sem avaliação</span><span>As 3 colunas marcadas são o gap da equipe.</span></div></div>`;
+    ${blocos || '<div class="card"><div class="empty">Nenhum agente no seu escopo.</div></div>'}
+    <div class="legend"><span><i class="h1"></i>abaixo de ${n1(REGRA.dev)}</span><span><i class="h2"></i>${n1(REGRA.dev)} a ${n1(REGRA.cons)}</span><span><i class="h3"></i>a partir de ${n1(REGRA.cons)}</span><span>· sem avaliação</span><span>As 3 colunas marcadas são o gap de cada equipe.</span></div>`;
   }
   let ag = ags.find((a) => a.id === UI.ag) || ags[0];
   if (!ag) return `<div class="top"><div><h1>Desenvolvimento de habilidades</h1></div></div>${tabs}<div class="card"><div class="empty">Nenhum agente no seu escopo.</div></div>`;
