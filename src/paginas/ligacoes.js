@@ -10,7 +10,7 @@ let L = [];
 export async function contarNaoOuvidas(ctx) {
   if (!['admin', 'lider'].includes(ctx.perfil?.perfil) || ctx.rota === 'ligacoes') return 0;   // na própria página tudo fica visto
   const { data } = await sb.rpc('ligacoes_novas');
-  return data || 0;
+  return Number(data) || 0;
 }
 
 export async function paginaLigacoes(ctx) {
