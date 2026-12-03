@@ -11,19 +11,19 @@ import { paginaQualidade, acoesQualidade } from './paginas/qualidade.js';
 import { paginaHabilidades, acoesHabilidades } from './paginas/habilidades.js';
 import { paginaAgente, acoesAgente } from './paginas/agente.js';
 import { paginaRelatorios, acoesRelatorios } from './paginas/relatorios.js';
-import { paginaEquipes, acoesEquipes } from './paginas/equipes.js';
+import { acoesEquipes } from './paginas/equipes.js';
 import { paginaLigacoes, acoesLigacoes, contarNaoOuvidas } from './paginas/ligacoes.js';
 import { paginaProdutividade, paginaImportacoes, paginaPendencias, acoesProdutividade, ligarArrastar } from './paginas/produtividade.js';
 
 const ROTAS = [
   ['resultados', 'Dashboard', 'star'], ['painel', 'Resumo', 'painel'], ['produtividade', 'Produtividade', 'prod'],
   ['importacoes', 'Importações', 'imp'], ['feedbacks', 'Feedbacks', 'fb'], ['habilidades', 'Habilidades', 'hab'],
-  ['equipes', 'Equipes', 'lid'], ['ligacoes', 'Ligações', 'audio'], ['qualidade', 'Qualidade e auditorias', 'qual'],
+  ['ligacoes', 'Ligações', 'audio'], ['qualidade', 'Qualidade e auditorias', 'qual'],
   ['relatorios', 'Relatórios', 'rel'], ['configuracoes', 'Configurações', 'cfg'],
 ];
 const GRUPOS = [
   ['Resultado', ['resultados', 'painel', 'produtividade']],
-  ['Pessoas', ['equipes', 'ligacoes', 'feedbacks', 'habilidades', 'qualidade']],
+  ['Pessoas', ['feedbacks', 'ligacoes', 'habilidades', 'qualidade']],
   ['Gestão', ['importacoes', 'relatorios', 'configuracoes']],
 ];
 
@@ -94,7 +94,6 @@ async function pagina(r) {
   if (r === 'habilidades') return paginaHabilidades(ctx);
   if (r === 'agente') return paginaAgente(ctx);
   if (r === 'relatorios') return paginaRelatorios(ctx);
-  if (r === 'equipes') return paginaEquipes(ctx);
   if (r === 'ligacoes') return paginaLigacoes(ctx);
   if (r === 'produtividade') return paginaProdutividade(ctx);
   if (r === 'importacoes' || r === 'alertas') {
@@ -137,7 +136,7 @@ export async function render() {
   if (rota === 'primeiro-acesso') { ctx.rota = rota; app.innerHTML = await telaPrimeiroAcesso(params.get('t') || ''); fixLogos(); return; }
   if (!ctx.perfil) { ctx.rota = 'login'; app.innerHTML = telaLogin(); fixLogos(); $('#lnome')?.focus(); return; }
   const anterior = ctx.rota;
-  if (rota === 'liderancas') { history.replaceState(null, '', '#equipes'); return render(); }
+  if (rota === 'liderancas' || rota === 'equipes') { history.replaceState(null, '', '#feedbacks'); return render(); }
   ctx.rota = pode(rota) ? rota : 'resultados';
   const mesma = anterior === ctx.rota;
   const y = window.scrollY, ym = document.querySelector('.main')?.scrollTop || 0;
@@ -216,12 +215,12 @@ document.addEventListener('click', async (e) => {
   acoesHabilidades(e, ctx, render);
   acoesAgente(e, ctx, render);
   acoesRelatorios(e, ctx, render);
-  acoesEquipes(e, ctx);
+  acoesEquipes(e);
   acoesLigacoes(e, ctx, render);
 });
 document.addEventListener('change', (e) => { acoesProdutividade(e, ctx, render); acoesResultados(e, ctx, render); acoesResumo(e, ctx, render); acoesHabilidades(e, ctx, render); acoesAgente(e, ctx, render); acoesRelatorios(e, ctx, render); });
 $('#ov').addEventListener('click', (e) => { if (e.target.id === 'ov') closeM(); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeM(); else if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.fq[data-ficha]')) { e.preventDefault(); acoesEquipes(e, ctx); } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeM(); else if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.fq[data-ficha]')) { e.preventDefault(); acoesEquipes(e); } });
 window.addEventListener('hashchange', render);
 
 /* início */

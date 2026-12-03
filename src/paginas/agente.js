@@ -129,6 +129,6 @@ export function acoesAgente(e, ctx, render) {
   const fa = t.closest('[data-fa]'); if (e.type === 'click' && fa) { FA.id = fa.dataset.fa; FA.mes = null; return; }
   if (ctx.rota !== 'agente') return;
   const skf = e.type === 'click' && t.closest('[data-skf]'); if (skf) { abrirAvaliacao(ctx, render, FA.id, skf.dataset.skf); return; }
-  if (e.type === 'click' && t.closest('#fvoltar')) { if (history.length > 1) history.back(); else location.hash = 'equipes'; return; }
+  if (e.type === 'click' && t.closest('#fvoltar')) { if (history.length > 1) history.back(); else location.hash = 'feedbacks'; return; }
   if (e.type === 'change') { if (t.id === 'fasel') { FA.id = t.value; render(); } if (t.id === 'fames') { FA.mes = t.value; render(); } }
 }

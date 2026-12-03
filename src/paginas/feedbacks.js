@@ -1,6 +1,7 @@
 /* Feedbacks: cards por equipe e por agente, atribuição (STO, liderança ou closer), prazo e confirmação */
 import { sb } from '../sb.js';
 import { $, esc, fdy, ini, today, addD, ic, toast, modal, closeM } from '../ui.js';
+import { dadosEquipes } from './equipes.js';
 
 const UI = { team: null, open: {}, solOpen: false };
 let D = null;
@@ -48,17 +49,19 @@ export async function paginaFeedbacks(ctx) {
   const fixo = meuTime(ctx);
   if (fixo) UI.team = fixo;
   const ativos = D.feedbacks.filter((f) => f.status !== 'cancelado');
+  let EQD = null; try { EQD = await dadosEquipes(ctx); } catch { EQD = null; }
+  const agentesH = (eid) => { const q = EQD?.quadros(eid) || ''; return q ? `<div><div class="sm mut" style="margin-bottom:8px">Agentes · clique para abrir a ficha</div><div class="fqg mini">${q}</div></div>` : ''; };
   if (!UI.team) {
     const cards = D.equipes.map((e) => {
       const fs = ativos.filter((f) => eqDe(AG(f.agente_id)) === e.id);
       const pend = fs.filter((f) => status(f) === 'Pendente').length, venc = fs.filter((f) => status(f) === 'Vencido').length, apl = fs.filter((f) => f.status === 'aplicado').length;
       const l = D.liderancas.find((x) => x.equipe_id === e.id); const ult = fs.filter((f) => f.aplicado_em).map((f) => f.aplicado_em).sort().pop();
       const sol = D.solic.filter((x) => x.status === 'aberta' && eqDe(AG(x.agente_id)) === e.id).length;
-      return `<button class="tp ${venc || pend ? 'al' : ''}" data-fbteam="${e.id}"><div class="tph"><b>${esc(e.nome)}</b><span>${l ? esc(l.nome) : ''}</span></div>
+      return `<div class="tp ${venc || pend ? 'al' : ''}"><button class="tpb" data-fbteam="${e.id}"><div class="tph"><b>${esc(e.nome)}</b><span>${l && !EQD?.faixa(e.id) ? esc(l.nome) : ''}</span></div>
       <div class="tpn"><div class="${venc ? 'r' : ''}"><b>${venc}</b><span>vencidos</span></div><div class="${pend ? 'y' : ''}"><b>${pend}</b><span>pendentes</span></div><div><b>${apl}</b><span>aplicados</span></div></div>
-      <div class="tpf">${ult ? 'Último aplicado em ' + fdt(ult) : 'Nenhum feedback aplicado ainda'}${sol ? ` · ${sol} solicitaç${sol > 1 ? 'ões' : 'ão'}` : ''}<span>Abrir painel</span></div></button>`;
+      <div class="tpf">${ult ? 'Último aplicado em ' + fdt(ult) : 'Nenhum feedback aplicado ainda'}${sol ? ` · ${sol} solicitaç${sol > 1 ? 'ões' : 'ão'}` : ''}<span>Abrir painel</span></div></button>${EQD?.faixa(e.id) || ''}${agentesH(e.id)}</div>`;
     }).join('');
-    return `<div class="top"><div><h1>Feedbacks</h1><div class="sub">Escolha a equipe para ver os cards.</div></div><div class="ctrls">${novo ? '<button class="btn p" id="novofb">Novo card</button>' : ''}</div></div><div class="grid g2">${cards}</div>`;
+    return `<div class="top"><div><h1>Feedbacks</h1><div class="sub">Abra o painel da equipe para ver os cards, ou clique num agente para abrir a ficha. <span class="fqd" style="position:static;display:inline-block;vertical-align:middle;margin:0 4px 0 6px"></span>precisa de atenção.</div></div><div class="ctrls">${novo ? '<button class="btn p" id="novofb">Novo card</button>' : ''}</div></div><div class="grid g2" style="align-items:start">${cards}</div>`;
   }
   const e = EQ(UI.team);
   const fs = ativos.filter((f) => eqDe(AG(f.agente_id)) === UI.team);
@@ -81,6 +84,7 @@ export async function paginaFeedbacks(ctx) {
   const pend = fs.filter((f) => f.status !== 'aplicado').length, apl = fs.filter((f) => f.status === 'aplicado').length;
   return `${fixo ? '' : `<div style="margin-bottom:14px"><button class="btn s" data-fbteam="">${ic('chev', 16)} Todas as equipes</button></div>`}
   <div class="top"><div><h1>Feedbacks · ${esc(e?.nome || '')}</h1><div class="sub">${pend} em aberto · ${apl} aplicados</div></div><div class="ctrls">${novo ? '<button class="btn p" id="novofb">Novo card</button>' : ''}</div></div>
+  ${fixo && agentesH(UI.team) ? `<div class="card mb">${agentesH(UI.team)}</div>` : ''}
   ${blocos.length ? blocos.map((b) => b.html).join('') : '<div class="card mb"><div class="empty">Nenhum card criado para esta equipe.</div></div>'}
   <details class="card sold" ${UI.solOpen ? 'open' : ''}><summary><b>Solicitações</b> <span class="sm mut">${sol.length ? sol.length + ' em aberto' : 'nenhuma em aberto'}</span><span class="sp"></span>${ctx.perfil.perfil === 'lider' ? '<button class="btn s" id="pedircard">Pedir card</button>' : ''}${admin || ctx.perfil.perfil === 'diretoria' ? '<button class="btn s" id="pediracomp">Pedir acompanhamento</button>' : ''}</summary>${sol.length ? `<div class="list">${solH}</div>` : '<div class="empty">Nenhuma solicitação em aberto.</div>'}</details>`;
 }

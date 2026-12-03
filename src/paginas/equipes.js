@@ -1,4 +1,4 @@
-/* Equipes (antes Ficha equipes + Lideranças): um card por equipe com os agentes em quadros; o quadro abre a ficha e o ponto laranja marca quem precisa de atenção */
+/* Quadros dos agentes e resumo da liderança, mostrados em Feedbacks: um card por equipe com os agentes em quadros; o quadro abre a ficha e o ponto laranja marca quem precisa de atenção */
 const N = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 import { sb } from '../sb.js';
 import { esc, ini, today, dow, modal } from '../ui.js';
@@ -6,7 +6,8 @@ import { FA } from './agente.js';
 import { lidStats, faixaLideranca, detalheLideranca } from './liderancas.js';
 let LS = [];
 
-export async function paginaEquipes(ctx) {
+/* dados das equipes para outras telas (Feedbacks): quadros dos agentes com atenção e resumo da liderança */
+export async function dadosEquipes(ctx) {
   const perfil = ctx.perfil.perfil;
   const hoje = today(), mes = hoje.slice(0, 7), verLid = ['admin', 'diretoria'].includes(perfil);
   const [eq, ag, ld, cf, rc, rr, pd, fb, lsR] = await Promise.all([
@@ -21,7 +22,7 @@ export async function paginaEquipes(ctx) {
     verLid ? lidStats().catch(() => []) : Promise.resolve([]),
   ]);
   const ls = lsR || []; LS = ls;
-  if (eq.error || ag.error) return `<div class="card">Não foi possível carregar as equipes: ${esc((eq.error || ag.error).message)}</div>`;
+  if (eq.error || ag.error) throw (eq.error || ag.error);
   const meuEq = perfil === 'lider' ? ld.data.find((l) => l.id === ctx.perfil.lideranca_id)?.equipe_id : perfil === 'closer' ? ctx.escopo : null;
   // atenção: abaixo do ritmo da referência, tempo falado médio na faixa baixa ou feedback vencido
   const cfg = Object.fromEntries((cf.data || []).map((x) => [x.chave, x.valor]));
@@ -42,17 +43,13 @@ export async function paginaEquipes(ctx) {
   };
   const quadro = (a) => { const mt = motivos(a); const dica = `Abrir ficha de ${a.nome}${mt.length ? '. Atenção: ' + mt.join(', ') : ''}`;
     return `<div class="fq" data-ficha="${a.id}" role="button" tabindex="0" title="${esc(dica)}" aria-label="${esc(dica)}">${mt.length ? '<span class="fqd" aria-hidden="true"></span>' : ''}<span class="av fqa">${esc(ini(a.nome))}</span><b>${esc(a.nome)}</b></div>`; };
-  const blocos = eq.data.filter((e) => !meuEq || e.id === meuEq).map((e) => {
-    const l = ld.data.find((x) => x.equipe_id === e.id); const ags = ag.data.filter((a) => a.papel === 'agente' && a.equipe_id === e.id);
-    const st = (ls || []).find((x) => x.l.equipe_id === e.id);
-    return `<div class="card mb"><div class="row mb"><h2 style="margin:0">${esc(e.nome)}</h2><span class="sp"></span><span class="sm mut">${l && !st ? 'Liderança ' + esc(l.nome) + ' · ' : ''}${ags.length} agente${ags.length !== 1 ? 's' : ''}</span></div>
-    ${st ? faixaLideranca(st) : ''}<div class="fqg">${ags.map((a) => quadro(a)).join('') || '<div class="empty">Nenhum agente.</div>'}</div></div>`;
-  }).join('');
-  return `<div class="top"><div><h1>Equipes</h1><div class="sub"><span class="fqd" style="position:static;display:inline-block;vertical-align:middle;margin-right:6px"></span>precisa de atenção · passe o mouse para ver o motivo</div></div></div>${blocos}`;
+  return {
+    quadros: (eid) => ag.data.filter((x) => x.papel === 'agente' && x.equipe_id === eid).map(quadro).join(''),
+    faixa: (eid) => { const st = ls.find((x) => x.l.equipe_id === eid); return st ? faixaLideranca(st) : ''; },
+  };
 }
 
-export function acoesEquipes(e, ctx) {
-  if (ctx.rota !== 'equipes') return;
+export function acoesEquipes(e) {
   if (e.type === 'keydown' && !(e.key === 'Enter' || e.key === ' ')) return;
   if (e.type !== 'click' && e.type !== 'keydown') return;
   const lb = e.type === 'click' && e.target.closest('[data-lid]');
