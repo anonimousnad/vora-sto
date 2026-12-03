@@ -8,9 +8,9 @@ const UI = { aba: 'rec' };
 let L = [];
 
 export async function contarNaoOuvidas(ctx) {
-  if (!['admin', 'lider'].includes(ctx.perfil?.perfil)) return 0;
-  const { count } = await sb.from('ligacoes').select('id', { count: 'exact', head: true }).eq('para', ctx.perfil.id).is('lida_em', null);
-  return count || 0;
+  if (!['admin', 'lider'].includes(ctx.perfil?.perfil) || ctx.rota === 'ligacoes') return 0;   // na própria página tudo fica visto
+  const { data } = await sb.rpc('ligacoes_novas');
+  return data || 0;
 }
 
 export async function paginaLigacoes(ctx) {
@@ -18,21 +18,26 @@ export async function paginaLigacoes(ctx) {
   if (error) return `<div class="card">Não foi possível carregar as ligações: ${esc(error.message)}</div>`;
   L = data || [];
   const eu = ctx.perfil.id;
+  if (L.some((x) => (x.para === eu && !x.lida_em) || (x.de === eu && x.respondida_em && !x.resposta_vista))) sb.rpc('marcar_ligacoes_vistas').then(() => {});
   const rec = L.filter((x) => x.para === eu);
   const env = []; const vistos = {};          // enviados: um item por envio, com todos os destinatários
   for (const x of L.filter((y) => y.de === eu)) {
     if (!vistos[x.envio]) { vistos[x.envio] = { ...x, dest: [] }; env.push(vistos[x.envio]); }
-    vistos[x.envio].dest.push({ nome: x.para_nome, ouvida: !!x.lida_em });
+    vistos[x.envio].dest.push({ nome: x.para_nome, resp: x.resposta, em: x.respondida_em, nova: !!x.respondida_em && !x.resposta_vista });
   }
-  const nao = rec.filter((x) => !x.lida_em).length;
-  const tabs = `<div class="tabs" id="tlig"><button data-lv="rec" class="${UI.aba === 'rec' ? 'on' : ''}">Recebidas${nao ? ` · ${nao} nova${nao > 1 ? 's' : ''}` : ''}</button><button data-lv="env" class="${UI.aba === 'env' ? 'on' : ''}">Enviadas</button></div>`;
-  const info = (x) => `<div class="row" style="gap:8px;flex-wrap:wrap"><span class="tag ${TIPOS[x.tipo][1]}">${TIPOS[x.tipo][0]}</span>${x.agente_nome ? `<span class="sm">Agente: <b>${esc(x.agente_nome)}</b></span>` : ''}<span class="sp"></span><span class="sm mut">${fdt(new Date(x.criado_em).toLocaleString('sv').replace(' ', 'T'))}</span></div>
+  const nao = rec.filter((x) => !x.lida_em).length, nr = env.reduce((n, x) => n + x.dest.filter((d) => d.nova).length, 0);
+  const tabs = `<div class="tabs" id="tlig"><button data-lv="rec" class="${UI.aba === 'rec' ? 'on' : ''}">Recebidas${nao ? ` · ${nao} nova${nao > 1 ? 's' : ''}` : ''}</button><button data-lv="env" class="${UI.aba === 'env' ? 'on' : ''}">Enviadas${nr ? ` · ${nr} resposta${nr > 1 ? 's' : ''}` : ''}</button></div>`;
+  const info = (x) => `<div class="row" style="gap:8px;flex-wrap:wrap"><span class="tag ${TIPOS[x.tipo][1]}">${TIPOS[x.tipo][0]}</span>${x.agente_nome ? `<span class="sm">Agente: <b>${esc(x.agente_nome)}</b></span>` : ''}<span class="sp"></span><span class="sm mut">${hora(x.criado_em)}</span></div>
     ${x.observacao ? `<p style="margin:10px 0 0;white-space:pre-wrap">${esc(x.observacao)}</p>` : ''}
     <div class="sm mut" style="margin-top:8px">${esc(x.nome_arquivo)}</div>`;
+  const hora = (iso) => fdt(new Date(iso).toLocaleString('sv').replace(' ', 'T'));
+  const responder = (x) => x.resposta
+    ? `<div class="sm" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--ln)"><span class="mut">Sua resposta · ${hora(x.respondida_em)}</span><div style="white-space:pre-wrap;margin-top:3px">${esc(x.resposta)}</div></div>`
+    : `<div class="row" style="gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid var(--ln);flex-wrap:wrap"><button class="btn s" data-rok="${x.id}">Recebido, obrigado(a)!</button><button class="btn s" data-rmsg="${x.id}">Responder</button><span class="sm mut">Opcional</span></div><div data-rbox="${x.id}"></div>`;
   const player = (x) => `<div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn s" data-ouvir="${x.id}">Ouvir</button><button class="btn s" data-baixar="${x.id}">Baixar</button><span data-pl="${x.id}" style="flex:1 1 260px"></span></div>`;
   const lista = UI.aba === 'rec'
-    ? rec.map((x) => `<div class="card mb" ${x.lida_em ? '' : 'style="border-color:var(--co)"'}><div class="row mb" style="gap:8px"><b>De ${esc(x.de_nome)}</b>${x.lida_em ? '<span class="tag ln">ouvida</span>' : '<span class="tag co">nova</span>'}<span class="sp"></span>${x.lida_em ? '' : `<button class="btn s" data-lida="${x.id}">Marcar como ouvida</button>`}</div>${info(x)}${player(x)}</div>`).join('') || '<div class="card"><div class="empty">Nenhuma ligação recebida.</div></div>'
-    : env.map((x) => `<div class="card mb"><div class="row mb" style="gap:8px;flex-wrap:wrap"><b>Para</b>${x.dest.map((d) => `<span class="tag ln">${esc(d.nome)}</span>`).join('')}<span class="sp"></span><button class="btn s" data-apagar="${x.envio}">Apagar envio</button></div>${info(x)}${player(x)}</div>`).join('') || '<div class="card"><div class="empty">Nenhuma ligação enviada.</div></div>';
+    ? rec.map((x) => `<div class="card mb" ${x.lida_em ? '' : 'style="border-color:var(--co)"'}><div class="row mb" style="gap:8px"><b>De ${esc(x.de_nome)}</b>${x.lida_em ? '' : '<span class="tag co">nova</span>'}</div>${info(x)}${player(x)}${responder(x)}</div>`).join('') || '<div class="card"><div class="empty">Nenhuma ligação recebida.</div></div>'
+    : env.map((x) => `<div class="card mb"><div class="row mb" style="gap:8px;flex-wrap:wrap"><b>Para</b>${x.dest.map((d) => `<span class="tag ln">${esc(d.nome)}</span>`).join('')}<span class="sp"></span><button class="btn s" data-apagar="${x.envio}">Apagar envio</button></div>${info(x)}${player(x)}${x.dest.filter((d) => d.resp).map((d) => `<div class="sm" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--ln)"><b>${esc(d.nome)}</b> respondeu${d.nova ? ' <span class="tag co">nova</span>' : ''} <span class="mut">· ${hora(d.em)}</span><div style="white-space:pre-wrap;margin-top:3px">${esc(d.resp)}</div></div>`).join('')}</div>`).join('') || '<div class="card"><div class="empty">Nenhuma ligação enviada.</div></div>';
   return `<div class="top"><div><h1>Ligações</h1><div class="sub">Gravações avulsas para treinamento e exemplos. Áudio de feedback fica no card do feedback.</div></div><button class="btn p" id="nlig">Enviar ligação</button></div>${tabs}${lista}`;
 }
 
@@ -41,10 +46,10 @@ async function url(x, baixar) {
   if (error) { toast('Não foi possível abrir o áudio: ' + error.message); return null; }
   return data.signedUrl;
 }
-async function ouvida(ctx, x, render) {
-  if (x.para !== ctx.perfil.id || x.lida_em) return;
-  await sb.rpc('marcar_ligacao_ouvida', { p_id: x.id }); x.lida_em = new Date().toISOString(); ctx.naoOuvidas = Math.max(0, (ctx.naoOuvidas || 1) - 1);
-  if (render) render();
+async function responder(id, texto, render) {
+  const { error } = await sb.rpc('responder_ligacao', { p_id: id, p_texto: texto });
+  if (error) return toast(error.message);
+  toast('Resposta enviada.'); return render();
 }
 
 async function formEnviar(ctx, render) {
@@ -83,20 +88,27 @@ export async function acoesLigacoes(e, ctx, render) {
   const b = e.target.closest('button'); if (!b) return;
   if (b.id === 'nlig') return formEnviar(ctx, render);
   if (b.dataset.lv) { UI.aba = b.dataset.lv; return render(); }
-  const x = L.find((y) => y.id === (b.dataset.ouvir || b.dataset.baixar || b.dataset.lida));
-  if (b.dataset.lida && x) { await ouvida(ctx, x); return render(); }
+  if (b.dataset.rok) return responder(b.dataset.rok, 'Recebido, obrigado(a)!', render);
+  if (b.dataset.rmsg) {
+    const box = document.querySelector(`[data-rbox="${b.dataset.rmsg}"]`);
+    box.innerHTML = `<div class="form" style="margin-top:10px"><textarea rows="3" id="rt-${b.dataset.rmsg}" placeholder="Escreva sua resposta…"></textarea><div class="row" style="gap:8px"><button class="btn s p" data-renv="${b.dataset.rmsg}">Enviar resposta</button></div></div>`;
+    box.querySelector('textarea').focus(); return;
+  }
+  if (b.dataset.renv) {
+    const t = document.getElementById('rt-' + b.dataset.renv).value.trim();
+    if (!t) return toast('Escreva a resposta.');
+    return responder(b.dataset.renv, t, render);
+  }
+  const x = L.find((y) => y.id === (b.dataset.ouvir || b.dataset.baixar));
   if (b.dataset.ouvir && x) {
     const u = await url(x); if (!u) return;
     const pl = document.querySelector(`[data-pl="${x.id}"]`);
     pl.innerHTML = `<audio controls autoplay src="${esc(u)}" style="width:100%;max-width:520px;vertical-align:middle"></audio>`;
-    b.remove(); await ouvida(ctx, x);
-    document.querySelector('.nav a[href="#ligacoes"] .bd')?.replaceWith(...(ctx.naoOuvidas ? [Object.assign(document.createElement('span'), { className: 'bd', textContent: ctx.naoOuvidas })] : []));
-    return;
+    b.remove(); return;
   }
   if (b.dataset.baixar && x) {
     const u = await url(x, true); if (!u) return;
     const a = Object.assign(document.createElement('a'), { href: u, download: x.nome_arquivo }); document.body.append(a); a.click(); a.remove();
-    if (x.para === ctx.perfil.id && !x.lida_em) { await ouvida(ctx, x); render(); }
     return;
   }
   if (b.dataset.apagar) {
