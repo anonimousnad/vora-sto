@@ -143,7 +143,7 @@ export async function paginaResultados(ctx) {
   const nomeMes = (iso) => `${MES[+iso.slice(5) - 1]} de ${iso.slice(0, 4)}`;
   const agsFiltro = D.agentes.filter((a) => a.papel === 'agente' && a.ativo && (!UI.eq || a.equipe_id === UI.eq));
   const filtros = `<div class="ctrls"><select id="rmes" aria-label="Mês">${(meses.length ? meses : [UI.mes]).map((m) => `<option value="${m}" ${m === UI.mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select><select id="req" aria-label="Equipe"><option value="">Todas as equipes</option>${D.equipes.map((e) => `<option value="${e.id}" ${UI.eq === e.id ? 'selected' : ''}>${esc(e.nome)}</option>`).join('')}</select><select id="rag" aria-label="Agente"><option value="">Todos os agentes</option>${agsFiltro.map((a) => `<option value="${a.id}" ${UI.ag === a.id ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</select></div>`;
-  const cab = `<div class="top"><div><h1>Resultados</h1><div class="sub">${nomeMes(UI.mes)} · dados da planilha de resultados</div></div>${filtros}</div>
+  const cab = `<div class="top"><div><h1>Dashboard</h1><div class="sub">${nomeMes(UI.mes)} · dados da planilha de resultados</div></div>${filtros}</div>
   <div class="row mb"><div class="tabs" id="tr" style="margin:0;flex:1">${[['des', 'Desempenho geral'], ['conv', 'Conversão de leads']].map(([k, n]) => `<button data-v="${k}" class="${UI.tab === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>`;
   if (!meses.length || !D.rows.some((r) => mesIso(r.mes) === UI.mes)) return cab + `<div class="card"><div class="empty">${ic('star', 28)}<br>Sem resultados para ${nomeMes(UI.mes)}. Os dados entram quando a planilha enviar os resultados.</div></div>`;
 
