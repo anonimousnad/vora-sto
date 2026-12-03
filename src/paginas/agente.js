@@ -1,4 +1,4 @@
-/* Ficha do agente em blocos pequenos: cabeçalho, resumo do mês, calendário, pontos de atenção, linha do tempo e habilidades */
+/* Ficha do agente em blocos pequenos: cabeçalho, resumo do mês, calendário, pontos de atenção e habilidades */
 import { sb } from '../sb.js';
 import { esc, hm, fdy, nf, n1, ini, today, MES, dow } from '../ui.js';
 import { interp, ESTAGIOS, REGRA, abrirAvaliacao } from './habilidades.js';
@@ -27,7 +27,7 @@ export async function paginaAgente(ctx) {
   const hoje = today(), mes = FA.mes || hoje.slice(0, 7), atual = mes === hoje.slice(0, 7);
   const [y, m] = mes.split('-').map(Number); const ult = new Date(y, m, 0).getDate(); const fim = `${mes}-${String(ult).padStart(2, '0')}`;
   const ant = (() => { const d = new Date(y, m - 2, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; })();
-  const [pd, mk, rcEq, rcAnt, rr, fb, oc, hb, av, er, lg] = await Promise.all([
+  const [pd, mk, rcEq, rcAnt, rr, fb, oc, hb, av, er] = await Promise.all([
     sb.from('produtividade_dia').select('*').eq('agente_id', a.id).gte('data', `${mes}-01`).lte('data', fim).order('data'),
     sb.from('marcacoes_dia').select('*').eq('agente_id', a.id).order('data', { ascending: false }).limit(200),
     a.equipe_id ? sb.from('resultados_contas').select('id, agente_id, faturamento, cadencia, origem').eq('equipe_id', a.equipe_id).eq('mes', `${mes}-01`).order('id') : sb.from('resultados_contas').select('id, agente_id, faturamento, cadencia, origem').eq('agente_id', a.id).eq('mes', `${mes}-01`),
@@ -38,7 +38,6 @@ export async function paginaAgente(ctx) {
     sb.from('habilidades').select('*').order('ordem'),
     sb.from('avaliacoes_habilidade').select('*').eq('agente_id', a.id).order('data').order('criado_em'),
     sb.from('erros_catalogo').select('id, curto, gravidade'),
-    ['admin', 'lider'].includes(perfil) ? sb.rpc('minhas_ligacoes') : Promise.resolve({ data: [] }),
   ]);
   const P = pd.data || [], MK = mk.data || [], FB = fb.data || [], OC = oc.data || [], AV = av.data || [];
   const RES = Object.fromEntries((rr.data || []).map((x) => [x.chave, x.valor]));
@@ -117,29 +116,12 @@ export async function paginaAgente(ctx) {
   }
   const aten = `<div class="card"><h2>Pontos de atenção</h2>${at.length ? `<div class="list">${at.map(([tp, tx]) => `<div class="li"><span class="dot"></span><div class="tx"><b class="sm">${tp}</b><div class="sm">${esc(tx)}</div></div></div>`).join('')}</div>` : `<div class="empty">${a.ativo ? 'Nada pede atenção agora.' : 'Agente desligado.'}</div>`}</div>`;
 
-  // ---- linha do tempo ----
-  const ER = (id) => (er.data || []).find((e) => e.id === id);
-  const HN = (id) => (hb.data || []).find((h) => h.id === id)?.nome || 'Habilidade';
-  const tl = [];
-  for (const f of FB) tl.push({ d: (f.aplicado_em || f.criado_em).slice(0, 10), tp: 'Feedback', tx: `${f.conteudo?.tipo || f.titulo}${f.conteudo?.ideia ? ' · ' + f.conteudo.ideia : ''}`, tag: stF(f) });
-  for (const o of OC) tl.push({ d: o.data_auditoria, tp: 'Ocorrência', tx: `${ER(o.erro_id)?.curto || 'Erro'} (${(ER(o.erro_id)?.gravidade || '').toLowerCase()}) · ${o.providencia || 'a decidir'}${o.aplicada_em ? ', aplicada' : ''}` });
-  const avG = {}; for (const v of AV) { const k = v.data + '|' + v.origem; (avG[k] ||= []).push(v); }
-  for (const [k, l] of Object.entries(avG)) { const [d, o] = k.split('|'); tl.push({ d, tp: o === 'ajuste' ? 'Ajuste de habilidade' : 'Avaliação de habilidades', tx: l.map((v) => `${HN(v.habilidade_id)} ${n1(+v.nota)}`).join(' · ') }); }
-  for (const x of MK) tl.push({ d: x.data, tp: 'Marcação', tx: x.status });
-  for (const x of (lg.data || []).filter((x) => x.agente_nome === a.nome)) {
-    if (tl.some((t) => t.envio === x.envio)) continue;
-    tl.push({ d: x.criado_em.slice(0, 10), tp: 'Ligação', tx: `${{ boa: 'Ligação boa', ruim: 'Ligação ruim', outra: 'Ligação' }[x.tipo]}${x.observacao ? ' · ' + x.observacao : ''}`, envio: x.envio });
-  }
-  tl.sort((p, q) => q.d.localeCompare(p.d));
-  const tagC = { Vencido: 'co', Pendente: 'ln', Aplicado: 'ok', Cancelado: '' };
-  const linha = `<div class="card"><h2>Linha do tempo</h2>${tl.length ? `<div class="list scroll" style="max-height:380px">${tl.slice(0, 60).map((t) => `<div class="li"><span class="sm mut" style="flex:none;width:5.6em">${fdy(t.d)}</span><div class="tx"><b class="sm">${esc(t.tp)}</b>${t.tag ? ` <span class="tag ${tagC[t.tag]}">${t.tag}</span>` : ''}<div class="sm">${esc(t.tx)}</div></div></div>`).join('')}</div>` : '<div class="empty">Nada registrado ainda.</div>'}</div>`;
-
   // ---- habilidades ----
-  const habC = `<div class="card"><h2>Habilidades</h2><div class="list">${hab.map((k) => `<div class="li"><div class="tx"><b class="sm">${esc(k.nome)}</b><div class="sm mut">${est(k) ? ESTAGIOS[est(k)] + ' · nota ' + n1(nota(k)) : 'Não avaliada'}</div></div><div class="ac"><button class="btn s" data-skf="${k.id}">${perfil === 'admin' ? 'Avaliar ou ajustar' : 'Ver'}</button></div></div>`).join('')}</div><a class="btn s" href="#habilidades" data-hab="${a.id}" style="margin-top:10px">Abrir esteira</a></div>`;
+  const habC = `<div class="card"><h2>Habilidades</h2><div class="list hl2">${hab.map((k) => `<div class="li"><div class="tx"><b class="sm">${esc(k.nome)}</b><div class="sm mut">${est(k) ? ESTAGIOS[est(k)] + ' · nota ' + n1(nota(k)) : 'Não avaliada'}</div></div><div class="ac"><button class="btn s" data-skf="${k.id}">${perfil === 'admin' ? 'Avaliar ou ajustar' : 'Ver'}</button></div></div>`).join('')}</div><a class="btn s" href="#habilidades" data-hab="${a.id}" style="margin-top:10px">Abrir esteira</a></div>`;
 
   const meses = [...Array(6)].map((_, i) => { const d = new Date(+hoje.slice(0, 4), +hoje.slice(5, 7) - 1 - i, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; });
   return `<div style="margin-bottom:14px"><button class="btn s" id="fvoltar">‹ Voltar</button></div><div class="top"><div><h1>Ficha do agente</h1><div class="sub">${MES[m - 1]} de ${y}</div></div><div class="ctrls"><select id="fasel" aria-label="Agente">${lista.map((x) => `<option value="${x.id}" ${x.id === a.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select><select id="fames" aria-label="Mês">${meses.map((x) => `<option value="${x}" ${x === mes ? 'selected' : ''}>${MES[+x.slice(5) - 1]} de ${x.slice(0, 4)}</option>`).join('')}</select></div></div>
-  ${cab}${kpis}<div class="grid g2 mb">${cal}${aten}</div><div class="grid g2">${linha}${habC}</div>`;
+  ${cab}${kpis}<div class="grid g2 mb">${cal}${aten}</div>${habC}`;
 }
 
 export function acoesAgente(e, ctx, render) {

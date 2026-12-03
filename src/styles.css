@@ -466,3 +466,5 @@ html,.scroll,.ov,textarea{scrollbar-width:thin;scrollbar-color:color-mix(in srgb
 .cleg span{display:inline-flex;align-items:center;gap:5px}
 .cleg i{width:11px;height:11px;border-radius:3px;background:var(--sf2)}
 .cleg i.al{background:var(--ok2)}.cleg i.bx{background:var(--co2)}.cleg i.mk{background:none;border:1px dashed var(--mut)}
+.list.hl2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:32px}
+@media(max-width:800px){.list.hl2{grid-template-columns:minmax(0,1fr)}}
