@@ -302,7 +302,7 @@ export async function paginaImportacoes() {
   const conf = Object.fromEntries((ap.data || []).map((x) => [x.data, x.conf]));
   const pendN = {}; for (const x of pe.data || []) pendN[x.data] = (pendN[x.data] || 0) + 1;
   const fdt = (iso) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-  return `<div class="top"><div><h1>Importações</h1><div class="sub">Alimentam a produtividade. Aqui você confere se cada leitura foi consolidada e distribuída.</div></div><div class="ctrls"><button class="btn s" id="recalc">Recalcular todas as datas</button></div></div>
+  return `<div class="top"><div><h1>Importações</h1><div class="sub">Alimentam a produtividade. Aqui você confere se cada leitura foi consolidada e distribuída.</div></div><div class="ctrls"><button class="btn s" id="recalc">Recalcular todas as datas</button></div></div><!--abas-->
   <label class="drop mb" id="drop"><input type="file" id="fcsv" accept=".csv,text/csv" multiple>${ic('imp', 28)}<div class="sora" style="font-size:17px;font-weight:600;margin-top:6px">Enviar CSV da telefonia</div><div class="sm mut">Arraste os arquivos aqui ou clique para escolher.</div></label>
   <div class="list">${im.data.map((x) => {
     const cs = x.datas.map((d) => conf[d]).filter(Boolean); const tot = cs.reduce((a, c) => a + c.orig, 0), dist = cs.reduce((a, c) => a + c.atr + c.cl, 0), pend = x.datas.reduce((a, d) => a + (pendN[d] || 0), 0); const ok = !pend;
@@ -343,7 +343,7 @@ export async function paginaPendencias() {
     if (!comDado[d]) it.push({ tp: 'Data sem registros', h: `<b>${WD[dow(d)]} ${fdy(d)}</b>: nenhum agente tem registro nesse dia. Foi folga, feriado ou outro motivo para todos?`, ac: `<select data-mkall="${d}" data-ids="${ids}" aria-label="Motivo para todos">${opts}</select>` });
     else it.push({ tp: 'Sem registros', h: `<b>${WD[dow(d)]} ${fdy(d)}</b>: ${lista.length} agente${lista.length > 1 ? 's' : ''} sem dados.<div class="chips" style="margin-top:8px">${lista.map((a) => `<span class="chip">${esc(a.nome)} <select data-mk="${d}|${a.id}" aria-label="Motivo de ${esc(a.nome)}" style="min-height:26px;font-size:12px;margin-left:4px">${opts}</select></span>`).join('')}</div>`, ac: lista.length > 1 ? `<select data-mkall="${d}" data-ids="${ids}" aria-label="Mesmo motivo para todos"><option value="">Mesmo motivo para todos</option>${MOTIVOS.filter((x) => x !== 'Desligamento').map((x) => `<option>${x}</option>`).join('')}</select>` : '' });
   }
-  return `<div class="top"><div><h1>Pendências</h1><div class="sub">O que precisa da sua confirmação para a produtividade fechar certo.</div></div></div>
+  return `<div class="top"><div><h1>Importações</h1><div class="sub">O que precisa da sua confirmação para a produtividade fechar certo.</div></div></div><!--abas-->
   ${it.length ? `<div class="list">${it.map((x) => `<div class="card"><div class="row" style="align-items:flex-start;gap:14px;flex-wrap:wrap"><span class="tag co">${x.tp}</span><div style="flex:1;min-width:16em">${x.h}</div><div class="row" style="gap:8px">${x.ac}</div></div></div>`).join('')}</div>` : '<div class="card"><div class="empty">Nenhuma pendência. Tudo consolidado.</div></div>'}`;
 }
 

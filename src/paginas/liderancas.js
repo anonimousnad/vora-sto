@@ -42,3 +42,11 @@ export async function paginaLiderancas() {
     <div class="seal ${s.sol && s.solApl === s.sol ? 'on' : ''}">${ic('star')}<div><b>Solicitações atendidas</b><div class="mut">${s.solApl} de ${s.sol}</div></div></div></div></div>`;
   }).join('') || '<div class="card"><div class="empty">Nenhuma liderança cadastrada.</div></div>'}</div>`;
 }
+
+/* faixa compacta da liderança, usada no topo de cada equipe em Equipes */
+export function faixaLideranca(s) {
+  const dias = s.ult ? Math.floor((Date.now() - new Date(s.ult)) / 864e5) : null; const pct = s.solApl ? Math.round(s.noPrazo / s.solApl * 100) : null;
+  const it = [['Último aplicado', dias == null ? '—' : dias === 0 ? 'hoje' : dias + ' dias'], ['Aplicados', s.apl], ['Pendentes', s.pend + s.venc + (s.venc ? ` <span class="tag co">${s.venc} vencido${s.venc > 1 ? 's' : ''}</span>` : '')],
+    ['Solicitados no prazo', pct == null ? '—' : pct + '%'], ['Acompanhamentos', s.acP], ['Ocorrências a aplicar', s.ocP], ['Tempo de resposta', s.tm == null ? '—' : Math.round(s.tm) + 'h']];
+  return `<div class="lidf"><div class="who"><span class="av">${esc(ini(s.l.nome))}</span><div><b>${esc(s.l.nome)}</b><div class="sm mut">Liderança</div></div></div>${it.map(([l, v]) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div></div>`).join('')}</div>`;
+}
