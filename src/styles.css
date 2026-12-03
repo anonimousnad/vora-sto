@@ -445,7 +445,10 @@ html,.scroll,.ov,textarea{scrollbar-width:thin;scrollbar-color:color-mix(in srgb
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media print{.side,.mbar,.ctrls,.tabs,#toast,.ov{display:none!important}.shell{display:block!important}.main{padding:0!important;margin:0!important}.card{break-inside:avoid;box-shadow:none}body{background:#fff}}
 .fqg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
-.fq{position:relative;aspect-ratio:1/1;border:1px solid var(--ln);border-radius:14px;background:var(--sf);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:14px;text-align:center}
+.fq{position:relative;aspect-ratio:1/1;border:1px solid var(--ln);border-radius:14px;background:var(--sf);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:14px;text-align:center;cursor:pointer;transition:border-color .15s,transform .15s}
+.fq:hover{border-color:var(--co);transform:translateY(-2px)}
+.fq:focus-visible{outline:2px solid var(--co);outline-offset:2px}
+.fqd{position:absolute;top:12px;right:12px;width:11px;height:11px;border-radius:50%;background:var(--co)}
 .fq b{font-size:14px;line-height:1.25}
 .fq small{color:var(--mut);font-size:12px}
 .fqa{width:64px!important;height:64px!important;font-size:20px!important}
