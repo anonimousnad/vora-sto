@@ -1,9 +1,10 @@
 /* Equipes (antes Ficha equipes + Lideranças): um card por equipe com os agentes em quadros; o quadro abre a ficha e o ponto laranja marca quem precisa de atenção */
 const N = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 import { sb } from '../sb.js';
-import { esc, ini, today, dow } from '../ui.js';
+import { esc, ini, today, dow, modal } from '../ui.js';
 import { FA } from './agente.js';
-import { lidStats, faixaLideranca } from './liderancas.js';
+import { lidStats, faixaLideranca, detalheLideranca } from './liderancas.js';
+let LS = [];
 
 export async function paginaEquipes(ctx) {
   const perfil = ctx.perfil.perfil;
@@ -19,7 +20,7 @@ export async function paginaEquipes(ctx) {
     sb.from('feedbacks').select('agente_id, prazo').eq('status', 'pendente').lt('prazo', new Date().toISOString()),
     verLid ? lidStats().catch(() => []) : Promise.resolve([]),
   ]);
-  const ls = lsR || [];
+  const ls = lsR || []; LS = ls;
   if (eq.error || ag.error) return `<div class="card">Não foi possível carregar as equipes: ${esc((eq.error || ag.error).message)}</div>`;
   const meuEq = perfil === 'lider' ? ld.data.find((l) => l.id === ctx.perfil.lideranca_id)?.equipe_id : perfil === 'closer' ? ctx.escopo : null;
   // atenção: abaixo do ritmo da referência, tempo falado médio na faixa baixa ou feedback vencido
@@ -54,6 +55,8 @@ export function acoesEquipes(e, ctx) {
   if (ctx.rota !== 'equipes') return;
   if (e.type === 'keydown' && !(e.key === 'Enter' || e.key === ' ')) return;
   if (e.type !== 'click' && e.type !== 'keydown') return;
+  const lb = e.type === 'click' && e.target.closest('[data-lid]');
+  if (lb) { const st = LS.find((x) => x.l.id === lb.dataset.lid); if (st) modal(detalheLideranca(st), true); return; }
   const b = e.target.closest('[data-ficha]'); if (!b) return;
   FA.id = b.dataset.ficha; FA.mes = null; location.hash = 'agente';
 }
