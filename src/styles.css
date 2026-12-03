@@ -203,6 +203,10 @@ svg text{font-family:Inter,sans-serif}
 .kpi.big{background:var(--gr);border-color:var(--gr);color:var(--cr)}
 .kpi.big .l,.kpi.big .n{color:#B9B6C2}
 .kpi.big .v{font-size:clamp(34px,3.4vw,46px)}
+.kpi.hl{background:var(--co);border-color:var(--co);color:#fff}
+.kpi.hl .l,.kpi.hl .n{color:rgba(255,255,255,.88)}
+.kcol{grid-auto-rows:1fr}
+.kcol .kpi{display:flex;flex-direction:column;justify-content:center}
 .dn{display:grid;grid-template-columns:minmax(0,200px) minmax(0,1fr);gap:18px;align-items:center}
 .dn svg{width:100%;max-width:200px}
 .dl{display:grid;gap:8px;font-size:14px}
