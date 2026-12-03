@@ -80,7 +80,7 @@ export async function paginaAgente(ctx) {
    <div class="kpi"><div class="l">Posição na equipe</div><div class="v">${pos ? pos + 'º' : '—'}</div><div class="n">${pos ? `de ${colegas.length} · ${brl(valor)}` : 'sem contas no mês'}</div></div>
    <div class="kpi"><div class="l">Tempo falado médio</div><div class="v">${hm(tMed)}</div><div class="n">${tMed == null ? 'sem atividade no mês' : `faixa ${faixa(tMed).toLowerCase()}`}</div></div>
    <div class="kpi"><div class="l">Cadência média</div><div class="v">${cadM == null ? '—' : n1(cadM) + ' dias'}</div><div class="n">${cadM != null && cadM > alerta ? `acima de ${alerta} dias` : 'até o fechamento'}</div></div>
-   <div class="kpi"><div class="l">Conversão</div><div class="v">${leads ? n1(conv / leads * 100) + '%' : '—'}</div><div class="n">${leads ? `${conv} de ${nf(leads)} leads Serma + Master` : 'sem leads no mês'}</div></div></div>`;
+   <div class="kpi"><div class="l">Conversão</div><div class="v">${leads ? n1(conv / leads * 100) + '%' : '—'}</div><div class="n">${leads ? `${conv} de ${nf(leads)} leads` : 'sem leads no mês'}</div></div></div>`;
 
   // ---- calendário (seg a sáb) ----
   const mkDia = Object.fromEntries(MK.filter((x) => x.data.startsWith(mes)).map((x) => [x.data, x.status]));

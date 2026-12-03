@@ -70,7 +70,7 @@ export async function paginaRelatorios(ctx) {
     ...(UI.tp === 'mes' && metaDe(mA) ? [['Meta atingida', metaDe(mB) ? Rb.length / metaDe(mB) * 100 : null, Ra.length / metaDe(mA) * 100, (v) => v == null ? '—' : n1(v) + '%', true]] : []),
     ['Tempo falado médio por dia', sb2.n ? sb2.t / sb2.n : null, sa.n ? sa.t / sa.n : null, hm],
     ['Contatos reais', sb2.c, sa.c, nf],
-    ...(UI.tp === 'mes' ? [['Conversão Serma + Master', leads(mB) ? conv(Rb) / leads(mB) * 100 : null, leads(mA) ? conv(Ra) / leads(mA) * 100 : null, (v) => v == null ? '—' : n1(v) + '%', true]] : []),
+    ...(UI.tp === 'mes' ? [['Conversão', leads(mB) ? conv(Rb) / leads(mB) * 100 : null, leads(mA) ? conv(Ra) / leads(mA) * 100 : null, (v) => v == null ? '—' : n1(v) + '%', true]] : []),
     ['Cadência média (dias)', cadM(Rb), cadM(Ra), (v) => v == null ? '—' : n1(v), false, true],
   ];
   const tab = `<table class="t"><thead><tr><th></th><th class="n">${esc(P.ant)}</th><th class="n">Atual</th><th class="n">Variação</th></tr></thead><tbody>${linhas.map(([n, b, a, f, pp, inv]) => { const v = pp ? (a != null && b != null ? a - b : null) : pct(a, b); const vv = inv && v != null ? -v : v; return `<tr><td>${n}</td><td class="n">${b == null ? '—' : f(b)}</td><td class="n">${a == null ? '—' : f(a)}</td><td class="n">${v == null ? '<span class="mut">—</span>' : pp ? `<span class="dl2 ${v >= 0 ? 'up' : 'dn'}">${v >= 0 ? '▲' : '▼'} ${n1(Math.abs(v))} p.p.</span>` : `<span class="dl2 ${vv >= 0 ? 'up' : 'dn'}">${v >= 0 ? '▲' : '▼'} ${n1(Math.abs(v))}%</span>`}</td></tr>`; }).join('')}</tbody></table>`;
