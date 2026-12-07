@@ -663,3 +663,11 @@ button.efb .dot{margin-top:6px}
 .pdias>div.fut{opacity:.45}
 .pdias i{font-style:normal;color:#D99A0E;font-size:10px;min-height:12px}
 @media(max-width:700px){.pdist>div{grid-template-columns:1fr auto}.pdist>div>span:first-child{grid-column:1/-1}}
+.pres{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:12px;background:var(--bg)}
+.pcv2{font-size:20px;color:#B7790A}
+.ptms{display:flex;gap:6px;flex-wrap:wrap}
+.ptm{font-size:12.5px;padding:4px 10px;border-radius:999px;background:#fff;border:1px solid var(--ln)}
+.ptm.on{border-color:var(--co);color:var(--co)}
+.cons{padding:12px 0;border-top:1px solid var(--ln);display:flex;flex-direction:column;gap:8px}
+.csem{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px;align-items:center}
+@media(max-width:700px){.csem{grid-template-columns:1fr}}

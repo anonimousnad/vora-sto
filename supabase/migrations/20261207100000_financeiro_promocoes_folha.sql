@@ -216,12 +216,11 @@ end $$;
 
 /* POTE DE OURO: pontos e cofre de uma semana (segunda a domingo).
    Meta do dia da equipe = meta de contas do mês (planilha) ÷ dias úteis; cliente alto/altíssimo conta ao lançar e sai se a validação recusar. */
-create or replace function public.pote_semana(p_seg date) returns jsonb
+create or replace function public.pote_calc(p_seg date) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
   w date := date_trunc('week', p_seg)::date; pr promocoes; par jsonb; res jsonb; venc record; top1 record; top2 record; cofre numeric;
 begin
-  if auth.uid() is not null and public.meu_perfil() is null then raise exception 'Sem permissão.'; end if;
   select * into pr from promocoes where tipo = 'pote' order by ativo desc, criado_em limit 1;
   if not found then return null; end if;
   par := pr.parametros;
@@ -301,6 +300,15 @@ begin
       'happy_hour', round(cofre * (par->>'pct_time')::numeric / 100, 2));
   end if;
   return res;
+end $$;
+revoke all on function public.pote_calc(date) from public, anon, authenticated;
+
+/* leitura do pote pelas telas: heads e quem cuida das promoções (STO, financeiro, suporte, diretoria) */
+create or replace function public.pote_semana(p_seg date) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is not null and not (public.ve_promos() or public.meu_perfil() = 'lider') then raise exception 'Sem permissão.'; end if;
+  return public.pote_calc(p_seg);
 end $$;
 revoke all on function public.pote_semana(date) from public, anon;
 grant execute on function public.pote_semana(date) to authenticated;
@@ -387,7 +395,7 @@ begin
     elsif p.tipo = 'pote' then
       for w in select generate_series(date_trunc('week', m_ini)::date, m_fim, '7 days')::date loop
         continue when w + 6 < m_ini or w + 6 > m_fim or w + 6 >= hoje;
-        declare j jsonb := public.pote_semana(w); ganhadores text[] := '{}'; x jsonb; rot text; begin
+        declare j jsonb := public.pote_calc(w); ganhadores text[] := '{}'; x jsonb; rot text; begin
           for x, rot in select j->'agente_time', 'maior pontuação do time vencedor (' || (j->'vencedor'->>'nome') || ')' union all select j->'agente_escritorio', 'maior pontuação do escritório' loop
             continue when x is null or jsonb_typeof(x) <> 'object';
             perform promo_upsert(p.id, (x->>'id')::uuid, null, w::text, m_ini, (x->>'valor')::numeric, (x->>'pontos')::int,

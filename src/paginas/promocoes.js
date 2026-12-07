@@ -18,17 +18,24 @@ export async function paginaPromocoes(ctx) {
   const hoje = today(); UI.mes ||= hoje.slice(0, 7);
   const meses = [...Array(6)].map((_, i) => { const d = new Date(+hoje.slice(0, 4), +hoje.slice(5, 7) - 1 - i, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; });
   await sb.rpc('gerar_promocoes', { p_mes: `${UI.mes}-01` });
-  const [rg, pr, ag, ld, eq] = await Promise.all([
+  const seg = (d) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x.toISOString().slice(0, 10); };
+  const esta = seg(hoje), mIni = `${UI.mes}-01`, mFim = new Date(+UI.mes.slice(0, 4), +UI.mes.slice(5, 7), 0).toLocaleDateString('sv');
+  // semanas (segunda) que terminam no mês escolhido e já fecharam
+  const semanas = []; for (let w = seg(mIni); ; ) { const dom = new Date(new Date(w + 'T12:00:00').getTime() + 6 * 864e5).toLocaleDateString('sv'); if (dom > mFim) break; if (dom >= mIni && dom < hoje) semanas.push(w); w = new Date(new Date(w + 'T12:00:00').getTime() + 7 * 864e5).toLocaleDateString('sv'); }
+  const [rg, pr, ag, ld, eq, pa, ...pws] = await Promise.all([
     sb.from('promo_registros').select('*').eq('mes_pagamento', `${UI.mes}-01`).order('referencia', { ascending: false }),
     sb.from('promocoes').select('*').order('criado_em'),
     sb.from('agentes').select('id, nome, equipe_id'),
     sb.from('liderancas').select('id, nome, equipe_id'),
     sb.from('equipes').select('id, nome').order('ordem'),
+    UI.mes === hoje.slice(0, 7) ? sb.rpc('pote_semana', { p_seg: esta }) : Promise.resolve({ data: null }),
+    ...semanas.map((w) => sb.rpc('pote_semana', { p_seg: w })),
   ]);
   R = rg.data || []; PROMOS = pr.data || []; EQS = eq.data || [];
   const quem = (r) => (r.agente_id ? (ag.data || []).find((a) => a.id === r.agente_id)?.nome : (ld.data || []).find((l) => l.id === r.lideranca_id)?.nome + ' (head)') || '';
   const promo = (r) => PROMOS.find((p) => p.id === r.promocao_id) || {};
   const quando = (r) => (/^\d{4}-\d{2}-\d{2}$/.test(r.referencia) ? (['rei', 'imparavel', 'pote'].includes(promo(r).tipo) ? 'semana de ' + fdy(r.referencia) : fdy(r.referencia)) : r.referencia.split('..').map(fdy).join(' a '));
+  const poteCard = poteResumo(pa.data) + consolidado(semanas, pws.map((x) => x.data), quem, hoje, mIni, mFim);
   const grupos = {
     validar: R.filter((r) => r.status === 'validacao'),
     revisao: R.filter((r) => r.status === 'revisao'),
@@ -65,7 +72,52 @@ export async function paginaPromocoes(ctx) {
   return `<div class="top"><div><h1>Promoções</h1><div class="sub">Só o que está validado entra no salário. O resto aparece como parcial, em validação.</div></div>
     <div class="ctrls"><select id="pmes" aria-label="Mês">${meses.map((m) => `<option value="${m}" ${m === UI.mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select></div></div>
     <div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">${kpi('Validadas', brl0(tot((r) => r.status === 'validada')), 'entram no salário', 'hl')}${kpi('Em validação', brl0(tot((r) => ['validacao', 'carencia', 'andamento', 'revisao'].includes(r.status))), 'parcial')}${kpi('A validar', grupos.validar.length)}${kpi('Contas que saíram', grupos.revisao.length)}</div>
-    <div class="tabs">${abas.map(([k, n]) => `<button data-paba="${k}" class="${UI.aba === k ? 'on' : ''}">${n}${k !== 'promos' && grupos[k].length ? ` · ${grupos[k].length}` : ''}</button>`).join('')}</div>${corpo}`;
+    ${poteCard}<div class="tabs">${abas.map(([k, n]) => `<button data-paba="${k}" class="${UI.aba === k ? 'on' : ''}">${n}${k !== 'promos' && grupos[k].length ? ` · ${grupos[k].length}` : ''}</button>`).join('')}</div>${corpo}`;
+}
+
+/* consolidado do mês: quem ganhou cada promoção e quanto; aviso quando a promoção vigente não foi atingida */
+function consolidado(semanas, potes, quem, hoje, mIni, mFim) {
+  const dm = (d) => d.slice(8, 10) + '/' + d.slice(5, 7), fimSem = (w) => new Date(new Date(w + 'T12:00:00').getTime() + 6 * 864e5).toLocaleDateString('sv');
+  const vivos = R.filter((r) => !['recusada', 'cancelada'].includes(r.status));
+  const ganh = (l) => l.map((r) => `<span class="ptm${r.status === 'validada' ? ' on' : ''}" title="${esc(r.detalhe || '')}">${esc(quem(r))} · ${brl0(r.valor)}${r.status === 'validada' ? '' : ' <span class="mut">em validação</span>'}</span>`).join('');
+  const aviso = (t) => `<span class="tag yl">não atingida</span> <span class="sm mut">${t}</span>`;
+  const linhas = [];
+  for (const p of PROMOS.filter((x) => x.ativo || vivos.some((r) => r.promocao_id === x.id))) {
+    const l = vivos.filter((r) => r.promocao_id === p.id), tot = l.reduce((a, r) => a + +r.valor, 0);
+    let corpo = '';
+    if (['rei', 'imparavel', 'pote'].includes(p.tipo)) {
+      const desde = p.inicio || String(p.criado_em || '').slice(0, 10);
+      corpo = semanas.map((w, i) => {
+        const lw = l.filter((r) => r.referencia === w), P = p.tipo === 'pote' ? potes[i] : null;
+        if (!lw.length && fimSem(w) < desde) return '';
+        const extra = P?.vencedor ? ` <span class="ptm">happy hour ${esc(P.vencedor.nome)} · ${brl0(P.happy_hour)}</span>` : '';
+        const motivo = p.tipo === 'pote' ? (P ? `nenhum time chegou a ${P.parametros.minimo} pontos (cofre ${brl0(P.cofre)}${P.equipes?.[0] ? `; mais perto: ${esc(P.equipes[0].nome)} com ${P.equipes[0].pontos}` : ''})` : 'sem dados')
+          : p.tipo === 'rei' ? `ninguém fez ${p.parametros.minimo} contas na semana` : 'ninguém teve 2 dias seguidos com conta';
+        return `<div class="csem"><span class="sm">${dm(w)} a ${dm(fimSem(w))}</span><div class="ptms">${lw.length ? ganh(lw) + extra : aviso(motivo)}</div></div>`;
+      }).join('') || '<span class="sm mut">Nenhuma semana fechada neste mês ainda.</span>';
+    } else if (p.tipo === 'faixas') {
+      if (!p.fim || p.fim < mIni || p.fim > mFim) continue;
+      corpo = l.length ? `<div class="ptms">${ganh(l)}</div>` : p.fim < hoje ? aviso(`ninguém chegou a ${p.parametros.faixas[0]?.min} contas de ${dm(p.inicio)} a ${dm(p.fim)}`) : '<span class="sm mut">Período em andamento.</span>';
+    } else {
+      corpo = l.length ? `<div class="ptms">${ganh(l)}</div>` : '<span class="sm mut">Ninguém ganhou neste mês até agora.</span>';
+    }
+    linhas.push(`<div class="cons"><div class="row" style="gap:8px"><b>${esc(p.nome)}</b><span class="sp"></span><b>${brl0(tot)}</b></div>${corpo}</div>`);
+  }
+  const tv = vivos.filter((r) => r.status === 'validada').reduce((a, r) => a + +r.valor, 0), tp = vivos.filter((r) => r.status !== 'validada').reduce((a, r) => a + +r.valor, 0);
+  return `<div class="card mb"><div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:6px"><h2 style="margin:0">Consolidado de ${nomeMes(UI.mes)}</h2><span class="sp"></span><span class="sm"><b>${brl0(tv)}</b> validado${tp ? ` · <span class="mut">${brl0(tp)} em validação</span>` : ''}</span></div>${linhas.join('')}</div>`;
+}
+
+/* pote de ouro da semana em andamento (parcial) */
+function poteResumo(A) {
+  if (!A) return '';
+  const dm = (d) => d.slice(8, 10) + '/' + d.slice(5, 7);
+  const times = (P) => (P.equipes || []).map((e) => `<span class="ptm${P.vencedor?.id === e.id ? ' on' : ''}"><b>${esc(e.nome)}</b> ${e.pontos} pts</span>`).join('');
+  const dist = (P) => P.vencedor
+    ? `Venceu <b>${esc(P.vencedor.nome)}</b> · ${P.parametros.pct_agente}% ${P.agente_time ? esc(P.agente_time.nome) : '—'} (${brl0(+P.cofre * P.parametros.pct_agente / 100)}) · ${P.parametros.pct_escritorio}% ${P.agente_escritorio ? esc(P.agente_escritorio.nome) : '—'} (${brl0(+P.cofre * P.parametros.pct_escritorio / 100)}) · happy hour ${brl0(+P.cofre * P.parametros.pct_time / 100)}`
+    : `Nenhum time chegou a ${P.parametros.minimo} pontos.`;
+  const bloco = (P, rot, parcial) => P ? `<div class="pres"><div class="row" style="gap:8px;flex-wrap:wrap"><span class="lbl" style="margin:0">${rot} · ${dm(P.semana)} a ${dm(P.fim)}</span>${parcial ? '<span class="tag yl">parcial</span>' : ''}<span class="sp"></span><b class="pcv2">${brl0(P.cofre)}</b></div>
+    <div class="ptms">${times(P)}</div><div class="sm mut">${parcial ? (P.vencedor ? `Liderando: <b>${esc(P.vencedor.nome)}</b>` : `Ninguém chegou a ${P.parametros.minimo} pontos ainda.`) : dist(P)}</div></div>` : '';
+  return `<div class="card mb"><h2 style="margin:0 0 8px">Pote de ouro</h2>${bloco(A, 'Esta semana', true)}</div>`;
 }
 
 function formValidar(id, render) {
