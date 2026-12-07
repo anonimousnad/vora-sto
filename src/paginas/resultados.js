@@ -137,6 +137,8 @@ function calcular(mes) {
 
 /* ---------------- tela ---------------- */
 export async function paginaResultados(ctx) {
+  const SO = ctx.perfil?.perfil === 'financeiro';   // financeiro: só vendas e faturamento
+  if (SO) UI.tab = 'des';
   let meses;
   try {
     meses = await mesesDisponiveis();
@@ -148,7 +150,7 @@ export async function paginaResultados(ctx) {
   const agsFiltro = D.agentes.filter((a) => a.papel === 'agente' && a.ativo && (!UI.eq || a.equipe_id === UI.eq));
   const filtros = `<div class="ctrls"><select id="rmes" aria-label="Mês">${(meses.length ? meses : [UI.mes]).map((m) => `<option value="${m}" ${m === UI.mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select><select id="req" aria-label="Equipe"><option value="">Todas as equipes</option>${D.equipes.map((e) => `<option value="${e.id}" ${UI.eq === e.id ? 'selected' : ''}>${esc(e.nome)}</option>`).join('')}</select><select id="rag" aria-label="Agente"><option value="">Todos os agentes</option>${agsFiltro.map((a) => `<option value="${a.id}" ${UI.ag === a.id ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</select></div>`;
   const cab = `<div class="top"><div><h1>Dashboard</h1><div class="sub">${nomeMes(UI.mes)} · dados da planilha de resultados</div></div>${filtros}</div>
-  <div class="row mb"><div class="tabs" id="tr" style="margin:0;flex:1">${[['des', 'Desempenho geral'], ['conv', 'Conversão de leads']].map(([k, n]) => `<button data-v="${k}" class="${UI.tab === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>`;
+  ${SO ? '' : '<div class="row mb"><div class="tabs" id="tr" style="margin:0;flex:1">'}${SO ? '' : [['des', 'Desempenho geral'], ['conv', 'Conversão de leads']].map(([k, n]) => `<button data-v="${k}" class="${UI.tab === k ? 'on' : ''}">${n}</button>`).join('')}${SO ? '' : '</div></div>'}`;
   if (!meses.length || !D.rows.some((r) => mesIso(r.mes) === UI.mes)) return cab + `<div class="card"><div class="empty">${ic('star', 28)}<br>Sem resultados para ${nomeMes(UI.mes)}. Os dados entram quando a planilha enviar os resultados.</div></div>`;
 
   const F = calcular(UI.mes);
@@ -169,7 +171,7 @@ export async function paginaResultados(ctx) {
       body = `<div class="grid rs1 mb"><div class="card"><h2>Referência individual</h2>${gauge(mi ? Math.round(x.contas / mi * 1000) / 10 : 0, 'Atingido')}<p class="sm mut" style="text-align:center;margin:6px 0 0">${x.contas} de ${mi} contas</p></div>
       <div class="grid" style="align-content:start"><div class="kpi big hl"><div class="l">Contas · ${esc(agSel.nome)}</div><div class="v">${x.contas}</div><div class="n">${temPv ? dtag(pctv(x.contas, pv)) + ' vs mês anterior (' + pv + ')' : ''}</div></div><div class="kpi"><div class="l">Faturamento</div><div class="v">${brl(x.valor)}</div></div></div>
       <div class="card"><h2>Na equipe</h2><dl class="lines"><div><dt>Equipe</dt><dd>${esc(F.EQ(agSel.equipe_id)?.nome || '')}</dd></div><div><dt>Posição</dt><dd>${x.contas ? pos + 'º em contas' : '—'}</dd></div><div><dt>Participação</dt><dd>${eqC ? n1(x.contas / eqC * 100) + '% das contas da equipe' : '—'}</dd></div>
-      <div><dt>Cadência média</dt><dd>${cadM == null ? '—' : n2(cadM) + ' dias' + (cadM > F.alerta ? ' <span class="tag co">atenção</span>' : '')}</dd></div><div><dt>Conversão</dt><dd>${ld ? `${cv} de ${nf(ld)} leads (${n2(cv / ld * 100)}%)` : '—'}</dd></div></dl></div></div>`;
+      ${SO ? '' : `<div><dt>Cadência média</dt><dd>${cadM == null ? '—' : n2(cadM) + ' dias' + (cadM > F.alerta ? ' <span class="tag co">atenção</span>' : '')}</dd></div><div><dt>Conversão</dt><dd>${ld ? `${cv} de ${nf(ld)} leads (${n2(cv / ld * 100)}%)` : '—'}</dd></div>`}</dl></div></div>`;
     } else {
       const metaP = F.metaTot ? F.contas / F.metaTot * 100 : 0;
       const maisProd = F.eqs.slice().sort((a, b) => b.contas - a.contas)[0];
@@ -178,12 +180,12 @@ export async function paginaResultados(ctx) {
       <div class="grid kcol"><div class="kpi"><div class="l">Média diária</div><div class="v">${F.dias ? n2(F.contas / F.dias) : '—'}</div></div><div class="kpi"><div class="l">Valor total</div><div class="v">${brl(F.valor)}</div></div><div class="kpi"><div class="l">Ticket médio</div><div class="v">${F.contas ? brl(F.valor / F.contas) : '—'}</div></div></div>
       <div class="card dest"><div class="dA">${F.rei ? `<div class="kpi big hl"><div class="l">Rei da semana · ${esc(F.rei.sem)}</div><div class="v" style="font-size:24px">${esc(F.rei.nome || '—')}</div><div class="n">${F.rei.nome ? `${F.rei.contas} contas · ${brl(F.rei.valor)}` : 'Ninguém com 4 contas na semana ainda'}</div></div>` : `<div class="kpi big hl"><div class="l">Recordista do mês</div><div class="v" style="font-size:24px">${esc(F.recordista?.nome || '—')}</div><div class="n">${F.recordista ? `${F.recordista.contas} contas · ${brl(F.recordista.valor)}` : ''}</div></div>`}${maisProd && !UI.eq ? `<div class="note">Equipe mais produtiva: <b>${esc(maisProd.nome)}</b>, com ${maisProd.contas} contas.</div>` : ''}</div>
       <div class="dB"><h2>Destaques do mês</h2><div class="list">${F.top.map((x, i) => `<div class="li" style="align-items:center"><span class="av"${i === 0 ? ' style="background:var(--co);color:#fff"' : ''}>${i + 1}º</span><div class="tx"><b>${esc(x.a.nome)}</b><div class="sm mut">${esc(F.EQ(x.a.equipe_id)?.nome || '')}</div></div><div style="text-align:right"><div><span class="sora" style="font-size:20px;font-weight:600">${x.contas}</span> <span class="sm mut">contas</span></div><div class="sm">${brl(x.valor)}</div></div></div>`).join('') || '<div class="empty">Sem contas no mês.</div>'}</div></div></div></div>
-      <div class="grid g2 mb"><div class="card"><h2>Equipes</h2><div class="scroll"><table class="t"><thead><tr><th>Equipe</th><th class="n">Contas</th><th class="n">Valor</th><th class="n">Média 2 meses</th></tr></thead><tbody>${F.eqs.map((e) => `<tr><td style="white-space:nowrap"><b>${esc(e.nome)}</b></td><td class="n">${e.contas}</td><td class="n">${brl(e.valor)}</td><td class="n">${e.bim == null ? '—' : n1(e.bim)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="grid ${SO ? '' : 'g2'} mb"><div class="card"><h2>Equipes</h2><div class="scroll"><table class="t"><thead><tr><th>Equipe</th><th class="n">Contas</th><th class="n">Valor</th><th class="n">Média 2 meses</th></tr></thead><tbody>${F.eqs.map((e) => `<tr><td style="white-space:nowrap"><b>${esc(e.nome)}</b></td><td class="n">${e.contas}</td><td class="n">${brl(e.valor)}</td><td class="n">${e.bim == null ? '—' : n1(e.bim)}</td></tr>`).join('')}</tbody></table></div>
       <h3 style="margin-top:18px">Meta por equipe (contas)</h3>${F.eqs.some((e) => e.meta) ? metaBars(F.eqs.filter((e) => e.meta)) : '<p class="sm mut">Meta da equipe não encontrada na planilha.</p>'}</div>
-      <div class="card"><h2>Potencial das contas</h2>${donut(F.pot, nf(F.contas), 'contas no mês')}</div></div>
+      ${SO ? '' : `<div class="card"><h2>Potencial das contas</h2>${donut(F.pot, nf(F.contas), 'contas no mês')}</div>`}</div>
       ${F.closers.length ? `<div class="card"><h2>Closers</h2><div class="cl2">${F.closers.map((c) => { const imp = c.base ? c.fech / c.base * 100 : 0, pr = c.ae ? c.fech / c.ae * 100 : null; return `<div class="clc"><div class="h"><b>${esc(c.a.nome)}</b><span>${esc(String(c.rot).toUpperCase())}</span></div>
       <div class="clm"><span>Impacto ${c.ger ? 'no geral' : 'na equipe'}</span><b>${n1(imp)}%</b><span class="tr"><i style="width:${Math.min(imp, 100)}%"></i></span><span class="sm mut" style="grid-column:1/-1">participou de ${c.fech} das ${c.base} contas ${c.ger ? 'das equipes' : 'da equipe'}</span></div>
-      <div class="clm"><span>Efetividade</span><b>${pr == null ? '—' : n1(pr) + '%'}</b><span class="tr"><i style="width:${Math.min(pr || 0, 100)}%"></i></span><span class="sm mut" style="grid-column:1/-1">${pr == null ? 'sem assumidas e espelhadas registradas no mês' : `${c.fech} fechadas de ${c.ae} assumidas e espelhadas`}</span></div></div>`; }).join('')}</div></div>` : ''}`;
+      ${SO ? '' : `<div class="clm"><span>Efetividade</span><b>${pr == null ? '—' : n1(pr) + '%'}</b><span class="tr"><i style="width:${Math.min(pr || 0, 100)}%"></i></span><span class="sm mut" style="grid-column:1/-1">${pr == null ? 'sem assumidas e espelhadas registradas no mês' : `${c.fech} fechadas de ${c.ae} assumidas e espelhadas`}</span></div>`}</div>`; }).join('')}</div></div>` : ''}`;
     }
   } else {
     const cv = F.leads ? F.convN / F.leads * 100 : 0;

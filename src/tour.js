@@ -14,7 +14,7 @@ const BOAS = {
 
 // texto de cada tela; quando muda por perfil, vem como objeto { perfil: texto, _: padrão }
 const TELA = {
-  resultados: { _: 'Contas, faturamento, meta do mês, destaques e conversão de leads. Filtre por equipe e por agente.', lider: 'Resultado da empresa e da sua equipe: contas, meta, destaques e conversão de leads.' },
+  resultados: { _: 'Contas, faturamento, meta do mês, destaques e conversão de leads. Filtre por equipe e por agente.', lider: 'Resultado da empresa e da sua equipe: contas, meta, destaques e conversão de leads.', financeiro: 'Vendas e faturamento da empresa, das equipes, dos closers e de cada agente.' },
   head: { _: 'Seu faturamento, comissão e salário do mês, com calculadora e histórico. O demonstrativo do financeiro aparece aqui para você confirmar.',
     closer: 'Seus auxílios, impacto na equipe e efetividade, suas metas e o seu salário. O demonstrativo do financeiro aparece aqui para você confirmar.',
     admin: 'Seu faturamento, comissão e salário de STO. O demonstrativo do financeiro aparece aqui para você confirmar.' },
