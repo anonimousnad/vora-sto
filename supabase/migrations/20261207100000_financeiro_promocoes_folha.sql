@@ -226,7 +226,7 @@ begin
   par := pr.parametros;
   create temp table if not exists _pc (agente_id uuid, equipe_id text, data date, faturamento numeric, alto int) on commit drop;
   create temp table if not exists _pd (equipe_id text, data date, contas int, meta_dia int, bateu boolean) on commit drop;
-  delete from _pc; delete from _pd;
+  delete from _pc where true; delete from _pd where true;
   -- contas da semana; alto vale 1, a menos que a validação tenha recusado ou reduzido
   insert into _pc
   select rc.agente_id, rc.equipe_id, rc.data, coalesce(rc.faturamento, 0),
@@ -252,7 +252,7 @@ begin
                      and split_part(norm_nome(substr(r.chave, 13)), ' ', 1) = split_part(norm_nome(e.nome), ' ', 1)
                      and jsonb_typeof(r.valor) in ('number','string') limit 1) m on m.meta > 0
    where e.ativo and (pr.equipes is null or e.id = any(pr.equipes));
-  update _pd set bateu = contas >= meta_dia and contas > 0;
+  update _pd set bateu = contas >= meta_dia and contas > 0 where true;
 
   with eq as (
     select e.id, e.nome, e.ordem,
@@ -325,7 +325,7 @@ begin
 
   -- base: contas válidas do período (agente e data conhecidos)
   create temp table if not exists _c (agente_id uuid, equipe_id text, data date, hora time, faturamento numeric, potencial text) on commit drop;
-  delete from _c;
+  delete from _c where true;
   insert into _c select agente_id, equipe_id, data, hora, coalesce(faturamento, 0), norm_nome(potencial)
     from resultados_contas where agente_id is not null and data between m_ini - 7 and m_fim + 7;
 
