@@ -3,6 +3,7 @@
    10% para quem mais pontuou no escritório (outra pessoa) e 60% para o happy hour do time. */
 import { sb } from '../sb.js';
 import { esc, today, fdy } from '../ui.js';
+import { formDiasUteis } from '../mesconfig.js';
 
 const UI = { sem: null };
 const brl0 = (v) => 'R$ ' + Math.round(+v || 0).toLocaleString('pt-BR');
@@ -56,10 +57,11 @@ export async function paginaPote() {
     <div class="sm mut">${e.dias_meta} dia${e.dias_meta === 1 ? '' : 's'} de meta${e.meta_dia ? ` (meta do dia: ${e.meta_dia} conta${e.meta_dia === 1 ? '' : 's'})` : ''} · ${e.altos} cliente${e.altos === 1 ? '' : 's'} alto/altíssimo</div></div>`).join('');
   const ranking = (P.agentes || []).length ? `<div class="card"><h2>Quem mais pontuou</h2>${P.agentes.map((a, i) => `<div class="prow"><div class="prt"><b>${i + 1}º ${esc(a.nome)}</b><span class="sm mut">${esc(eqs.find((e) => e.id === a.equipe_id)?.nome || '')}${a.altos ? ` · ${a.altos} alto` : ''}</span></div><div class="prv"><b>${a.pontos} pts</b></div></div>`).join('')}</div>` : '';
   return `${top}${hero}<div class="grid pgrid mb">${times}</div>${ranking}
-    <p class="sm mut">Meta do dia batida: ${par.ponto_meta} pontos e ${brl0(par.cofre_meta)} no cofre. Cliente alto ou altíssimo: ${par.ponto_alto} pontos e ${brl0(par.cofre_alto)} no cofre (sai se a validação recusar). A meta do dia é a meta de contas do mês ÷ ${par.dias_uteis} dias úteis. Prêmios individuais entram no salário depois de 3 dias úteis.</p>`;
+    <p class="sm mut">Meta do dia batida: ${par.ponto_meta} pontos e ${brl0(par.cofre_meta)} no cofre. Cliente alto ou altíssimo: ${par.ponto_alto} pontos e ${brl0(par.cofre_alto)} no cofre (sai se a validação recusar). A meta do dia (segunda a sábado) é a meta de contas do mês ÷ os dias úteis do mês. <button class="lgh" id="pdu">Dias úteis</button> Prêmios individuais entram no salário depois de 3 dias úteis.</p>`;
 }
 
 export function acoesPote(e, ctx, render) {
   if (ctx.rota !== 'pote') return;
   if (e.type === 'change' && e.target.id === 'psem') { UI.sem = e.target.value; render(); }
+  if (e.type === 'click' && e.target.closest('#pdu')) formDiasUteis(null, render);
 }

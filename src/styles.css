@@ -718,3 +718,9 @@ button.prow.fbr:last-child{border-bottom:0}
 .fnv2 small{font-size:12px;font-weight:500;color:#7a5a00}
 .fnv2 small.neg{color:var(--cot)}
 .fnt>b{display:inline}
+/* configurações da virada de mês */
+.mcfg{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+.mcfg>div{display:flex;align-items:center;gap:10px;background:var(--co2);border-radius:12px;padding:10px 14px;font-size:13.5px}
+.mcfg .dot{width:8px;height:8px;border-radius:50%;background:var(--co);flex:none}
+.mcfg>div>span:nth-child(2){flex:1}
+.mcfg .btn{margin-left:auto}

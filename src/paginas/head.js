@@ -96,7 +96,7 @@ export async function paginaHead(ctx) {
       ${kpi('Auxílios', minhas.length, `${brl0(fatAux)} em faturamento`, 'hl')}
       ${kpi('Impacto na equipe', f1(pc1(minhas.length, todas.length)), `das contas · ${f1(pc1(fatAux, fatEq))} do faturamento`)}
       ${kpi('Ligações assumidas', ass, esp ? `${esp} espelhada${esp > 1 ? 's' : ''}` : 'no mês')}
-      ${kpi('Efetividade', f1(pc1(minhas.length, ass)), ass ? 'auxílios ÷ ligações assumidas' : 'sem ligações assumidas no mês')}</div></div>`;
+      ${kpi('Efetividade', f1(pc1(minhas.length, ass + esp)), ass + esp ? 'auxílios ÷ ligações assumidas e espelhadas' : 'sem ligações assumidas no mês')}</div></div>`;
   }
   C = { P, desc, mt, perfil: ctx.perfil.id };
   if (UI.calc === '') UI.calc = M.fat ? String(Math.round(M.fat)) : '';

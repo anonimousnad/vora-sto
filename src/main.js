@@ -4,6 +4,7 @@ import { sb, configurado, loginDe, emailDe, REGRAS, PERFIS } from './sb.js';
 import { $, esc, ic, LOGO, fixLogos, ini, toast, modal, closeM } from './ui.js';
 import { conferirAvisos } from './avisos.js';
 import { iniciarTour, tourPendente } from './tour.js';
+import { pendenciasMes, faixaPendencias, avisarPendencias, formDiasUteis } from './mesconfig.js';
 import { paginaAcessos, acoesAcessos } from './paginas/acessos.js';
 import { paginaCadastro, acoesCadastro } from './paginas/cadastro.js';
 import { paginaResultados, acoesResultados, desenharPotencial } from './paginas/resultados.js';
@@ -161,9 +162,10 @@ export async function render() {
   const y = window.scrollY, ym = document.querySelector('.main')?.scrollTop || 0;
   if (!mesma) app.innerHTML = shell('<div class="card">Carregando…</div>');   // na mesma tela, mantém o conteúdo até o novo chegar
   if (ctx.perfil.perfil === 'admin') { const { count } = await sb.from('apuracao_pendencias').select('*', { count: 'exact', head: true }); ctx.pendencias = count || 0; }
-  const [corpo, nao, pg] = await Promise.all([pagina(ctx.rota), contarNaoOuvidas(ctx).catch(() => 0), contarPagamentos(ctx).catch(() => 0)]);
-  ctx.naoOuvidas = nao; ctx.pagamentos = pg;
-  app.innerHTML = shell(corpo);
+  const [corpo, nao, pg, pm] = await Promise.all([pagina(ctx.rota), contarNaoOuvidas(ctx).catch(() => 0), contarPagamentos(ctx).catch(() => 0), pendenciasMes(ctx).catch(() => [])]);
+  ctx.naoOuvidas = nao; ctx.pagamentos = pg; ctx.pendMes = pm;
+  app.innerHTML = shell(faixaPendencias(pm) + corpo);
+  if (pm.length && !tourPendente(ctx.perfil)) avisarPendencias(ctx, pm);
   if (mesma) { window.scrollTo(0, y); const m = document.querySelector('.main'); if (m) m.scrollTop = ym; } else window.scrollTo(0, 0);
   AUTO.tela = Date.now();
   if (tourPendente(ctx.perfil) && !document.getElementById('tour')) setTimeout(() => !document.getElementById('tour') && iniciarTour(ctx, rotuloTour), 600);
@@ -281,4 +283,9 @@ setInterval(() => { if (Date.now() - AUTO.tela >= 180e3) atualizarTela(); }, 30e
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - AUTO.tela > 60e3) { atualizarTela(); novidades(); } });
 
 const rotuloTour = (r, a) => a.textContent.trim();
-document.addEventListener('click', (e) => { if (e.target.closest('#vertour')) iniciarTour(ctx, rotuloTour); });
+document.addEventListener('click', (e) => {
+  if (e.target.closest('#vertour')) return iniciarTour(ctx, rotuloTour);
+  const m = e.target.closest('[data-mcfg]'); if (!m) return;
+  const x = ctx.pendMes?.[+m.dataset.mcfg]; if (!x) return;
+  if (x.acao === 'du') formDiasUteis(x.mes, render); else location.hash = x.rota;
+});
