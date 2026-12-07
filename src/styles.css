@@ -571,5 +571,9 @@ html,.scroll,.ov,textarea{scrollbar-width:thin;scrollbar-color:color-mix(in srgb
 .hcal div.tot b{font-size:17px}
 .t td.r,.t th.r{text-align:right;white-space:nowrap}
 .t tr.sel td{background:var(--co2)}
-#hcalc{width:100%;padding:10px 12px;border:1px solid var(--ln);border-radius:10px;font:inherit;font-size:16px;background:var(--bg)}
-#hcalc:focus{outline:2px solid var(--co);outline-offset:0;border-color:transparent}
+#hcalc,.hin{width:100%;padding:10px 12px;border:1px solid var(--ln);border-radius:10px;font:inherit;font-size:16px;background:var(--bg)}
+#hcalc:focus,.hin:focus{outline:2px solid var(--co);outline-offset:0;border-color:transparent}
+.hmt{border:1px solid var(--ln);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.hbar{height:8px;border-radius:6px;background:var(--sf2);overflow:hidden}
+.hbar i{display:block;height:100%;background:var(--mut);border-radius:6px}
+.hbar i.ok{background:var(--co)}
