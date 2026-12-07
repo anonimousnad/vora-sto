@@ -7,6 +7,9 @@ let D = null;
 export const ESCALA = ['Não observado', 'Muito fraco', 'Fraco', 'Regular', 'Bom', 'Excelente'];
 export const ESTAGIOS = ['Não avaliada', 'Em desenvolvimento', 'Em evolução', 'Consolidada'];
 export const REGRA = { dev: 2.5, cons: 4 };
+/* critério extra, igual para todas as habilidades: entra na média e impede "Consolidada" quando fica abaixo de 4 */
+export const CONSTANCIA = 'Constância: aplica a habilidade em todas as ligações, não só de vez em quando';
+export const comConstancia = (h) => ({ ...h, ind: [...(h.criterios || []), CONSTANCIA] });
 const MAXN = ESCALA.length - 1;
 const media = (n) => n.reduce((a, b) => a + +b, 0) / n.length;
 
@@ -19,7 +22,7 @@ async function carregar() {
     sb.from('liderancas').select('*'),
   ]);
   for (const r of [eq, ag, hb, av, ld]) if (r.error) throw r.error;
-  D = { equipes: eq.data, agentes: ag.data, hab: hb.data.map((h) => ({ ...h, ind: h.criterios || [] })), av: av.data, liderancas: ld.data };
+  D = { equipes: eq.data, agentes: ag.data, hab: hb.data.map(comConstancia), av: av.data, liderancas: ld.data };
 }
 
 /* interpretação (mesma regra da prévia) — exportada para Relatórios e Ficha */
@@ -30,14 +33,18 @@ export function interp(avals, agId, sk) {
   if (!av.length) return { est: aj ? aj.estagio : 0, aj, txt: 'Ainda sem pontuação.', av, m: aj ? +aj.nota : null };
   const notas = (a) => (a.indicadores?.length ? a.indicadores.map(Number) : [+a.nota]);
   const L = av[av.length - 1], m = media(notas(L)), P = av.length > 1 ? media(notas(av[av.length - 2])) : null;
-  const est = m < REGRA.dev ? 1 : m < REGRA.cons ? 2 : P != null && P >= REGRA.cons ? 3 : 2;
+  const nL = notas(L), temC = (sk.criterios?.length ?? -1) + 1 === nL.length, cst = temC ? nL[nL.length - 1] : null;
+  let est = m < REGRA.dev ? 1 : m < REGRA.cons ? 2 : P != null && P >= REGRA.cons ? 3 : 2;
+  if (est === 3 && cst != null && cst < REGRA.cons) est = 2;
   let txt = `Média ${n1(m)} de ${MAXN} na última avaliação (${fd(L.data)})`;
   if (P != null) { const df = m - P; txt += df > 0.05 ? `, subindo ${n1(df)} desde ${fd(av[av.length - 2].data)}` : df < -0.05 ? `, caindo ${n1(-df)} desde ${fd(av[av.length - 2].data)}` : ', estável'; }
   txt += '.';
-  if (m >= REGRA.cons && est === 2) txt += ` Precisa de mais uma avaliação a partir de ${n1(REGRA.cons)} para consolidar.`;
+  if (cst != null && cst < REGRA.cons && m >= REGRA.dev) txt += ` Sabe fazer, mas aplica sem constância (${cst} de ${MAXN}).`;
+  else if (m >= REGRA.cons && est === 2) txt += ` Precisa de mais uma avaliação a partir de ${n1(REGRA.cons)} para consolidar.`;
   const n = notas(L);
-  if (sk.ind?.length === n.length && Math.min(...n) < Math.max(...n)) txt += ` Mais forte: ${sk.ind[n.indexOf(Math.max(...n))].toLowerCase()}. A trabalhar: ${sk.ind[n.indexOf(Math.min(...n))].toLowerCase()}.`;
-  return { est, aj, txt, av, m, ult: n };
+  const ind = sk.ind || (temC ? [...sk.criterios, CONSTANCIA] : null);
+  if (ind?.length === n.length && Math.min(...n) < Math.max(...n)) { const nm = (i) => (ind[i] === CONSTANCIA ? 'constância' : ind[i].toLowerCase()); txt += ` Mais forte: ${nm(n.indexOf(Math.max(...n)))}. A trabalhar: ${nm(n.indexOf(Math.min(...n)))}.`; }
+  return { est, aj, txt, av, m, ult: n, cst };
 }
 const notaDe = (r) => (r.aj ? +r.aj.nota : r.m ?? null);
 const cor = (n) => (n == null ? '' : n < REGRA.dev ? 'h1' : n < REGRA.cons ? 'h2' : 'h3');

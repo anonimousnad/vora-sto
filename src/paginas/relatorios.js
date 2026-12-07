@@ -2,7 +2,7 @@
    cadência, gaps de habilidade e o que precisa ser feito. Base: "Avalie o que importa" (OKRs). */
 import { sb } from '../sb.js';
 import { esc, hm, fdy, MES, dow, addD, nf, n1, today } from '../ui.js';
-import { interp, REGRA } from './habilidades.js';
+import { interp, REGRA, comConstancia } from './habilidades.js';
 import { lidStats } from './liderancas.js';
 
 const UI = { tp: 'mes', ref: null, esc: 'geral' };
@@ -88,7 +88,7 @@ export async function paginaRelatorios(ctx) {
   const quad = kind === 'ag' ? '' : `<div class="q4">${Qd.map(([k, n, s, a]) => `<div class="qc ${k}"><div class="qh"><b>${n}</b><span>${s}</span></div><div class="qn">${Q[k].length ? Q[k].map((p) => `<span>${esc(p.a.nome)} <small>${hm(p.esf)} · ${p.contas} contas</small></span>`).join('') : '<span class="mut">ninguém</span>'}</div><div class="qa">${a}</div></div>`).join('')}</div><p class="sm mut" style="margin-top:8px">Esforço: tempo médio falado por dia com atividade, comparado à mediana da operação (${hm(med)}). Resultado: referência de ${refC} conta${refC > 1 ? 's' : ''} no período.${Q.sd.length ? ` Sem produtividade no período: ${nomes(Q.sd)}.` : ''}</p>`;
 
   // gaps de habilidade
-  const hab = (hb.data || []).map((h) => ({ ...h, ind: h.criterios || [] }));
+  const hab = (hb.data || []).map(comConstancia);
   const sk = hab.map((k) => { const v = ags.map((a) => interp(av.data || [], a.id, k)).filter((r) => r.m != null).map((r) => (r.aj ? +r.aj.nota : r.m)); const f = (fb.data || []).filter((x) => ids.has(x.agente_id) && (x.conteudo?.skills || []).includes(k.id)).length; return { k, n: v.length, m: v.length ? v.reduce((a, b) => a + b, 0) / v.length : null, abaixo: v.filter((x) => x < REGRA.dev).length, fb: f }; }).filter((x) => x.n);
   const gaps = sk.slice().sort((a, b) => a.m - b.m || b.fb - a.fb).slice(0, 3);
   const indPior = (k) => { const s = k.ind.map((_, i) => { const v = ags.map((a) => (av.data || []).filter((x) => x.agente_id === a.id && x.habilidade_id === k.id && x.origem === 'rubrica').pop()).filter((x) => x?.indicadores?.length).map((x) => +x.indicadores[i]); return v.length ? v.reduce((p, q) => p + q, 0) / v.length : 9; }); const mn = Math.min(...s); return mn === 9 ? null : k.ind[s.indexOf(mn)]; };
