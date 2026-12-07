@@ -498,3 +498,6 @@ html,.scroll,.ov,textarea{scrollbar-width:thin;scrollbar-color:color-mix(in srgb
 .lvel button{border:0;background:var(--sf);font:inherit;font-size:12.5px;padding:7px 10px;cursor:pointer;color:var(--mut)}
 .lvel button+button{border-left:1px solid var(--ln)}
 .lvel button.on{background:var(--gr);color:var(--cr)}
+.ltr{margin-top:12px;border-top:1px solid var(--ln);padding-top:10px}
+.ltr summary{cursor:pointer;font-weight:600;font-size:13.5px}
+.ltx{white-space:pre-wrap;font-size:13.5px;line-height:1.55;margin-top:8px;max-height:340px;overflow:auto;background:var(--bg);border-radius:10px;padding:10px 12px}

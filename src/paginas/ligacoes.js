@@ -7,6 +7,7 @@ const TIPOS = { boa: ['Ligação boa', 'ok'], ruim: ['Ligação ruim', 'co'], ou
 const UI = { aba: 'rec' };
 let L = [];
 let URLS = {};
+const TR = { ativo: null, msg: '', worker: null };      // uma transcrição por vez
 const vel = () => { try { return +localStorage.getItem('sto_vel') || 1; } catch { return 1; } };
 
 export async function contarNaoOuvidas(ctx) {
@@ -47,7 +48,10 @@ export async function paginaLigacoes(ctx) {
   const VELS = [1, 1.25, 1.5, 2];
   const player = (x) => `<div class="lpl"><audio controls preload="metadata" src="${esc(URLS[x.arquivo] || '')}" data-au="${x.id}"></audio>
     <div class="lvel" role="group" aria-label="Velocidade">${VELS.map((v) => `<button class="${v === vel() ? 'on' : ''}" data-vel="${v}">${String(v).replace('.', ',')}x</button>`).join('')}</div>
-    <button class="btn s" data-baixar="${x.id}">Baixar</button></div>`;
+    <button class="btn s" data-baixar="${x.id}">Baixar</button></div>${trans(x)}`;
+  const trans = (x) => x.transcricao
+    ? `<details class="ltr"><summary>Transcrição</summary><div class="ltx">${esc(x.transcricao)}</div><div class="row" style="gap:8px;margin-top:8px"><button class="btn s" data-copiar="${x.id}">Copiar</button><span class="sm mut">Feita automaticamente; pode ter erros em nomes e termos.</span></div></details>`
+    : `<div class="row" style="gap:8px;margin-top:10px"><button class="btn s" data-trans="${x.id}" ${TR.ativo ? 'disabled' : ''}>Transcrever</button><span class="sm mut" data-trst="${x.id}">${TR.ativo === x.envio ? esc(TR.msg) : ''}</span></div>`;
   const lista = UI.aba === 'rec'
     ? rec.map((x) => `<div class="card mb" ${x.lida_em ? '' : 'style="border-color:var(--co)"'}><div class="row mb" style="gap:8px"><b>De ${esc(x.de_nome)}</b>${x.lida_em ? '' : '<span class="tag co">nova</span>'}</div>${info(x)}${player(x)}${responder(x)}</div>`).join('') || '<div class="card"><div class="empty">Nenhuma ligação recebida.</div></div>'
     : env.map((x) => `<div class="card mb"><div class="row mb" style="gap:8px;flex-wrap:wrap"><b>Para</b>${x.dest.map((d) => `<span class="tag ln">${esc(d.nome)}</span>`).join('')}<span class="sp"></span><button class="btn s" data-apagar="${x.envio}">Apagar envio</button></div>${info(x)}${player(x)}${x.dest.filter((d) => d.resp).map((d) => `<div class="sm" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--ln)"><b>${esc(d.nome)}</b> respondeu${d.nova ? ' <span class="tag co">nova</span>' : ''} <span class="mut">· ${hora(d.em)}</span><div style="white-space:pre-wrap;margin-top:3px">${esc(d.resp)}</div></div>`).join('')}</div>`).join('') || '<div class="card"><div class="empty">Nenhuma ligação enviada.</div></div>';
@@ -96,6 +100,41 @@ async function formEnviar(ctx, render) {
   });
 }
 
+function status(envio, msg) {
+  TR.msg = msg; const x = L.find((y) => y.envio === envio);
+  const el = x && document.querySelector(`[data-trst="${x.id}"]`); if (el) el.textContent = msg;
+}
+const mb = (n) => Math.round(n / 1048576);
+
+async function transcrever(x, render) {
+  if (!x || TR.ativo) return;
+  TR.ativo = x.envio; document.querySelectorAll('[data-trans]').forEach((b) => (b.disabled = true));
+  status(x.envio, 'Preparando o áudio…');
+  let audio;
+  try {
+    const buf = await (await fetch(URLS[x.arquivo])).arrayBuffer();
+    const ac = new AudioContext({ sampleRate: 16000 });
+    const dec = await ac.decodeAudioData(buf); ac.close();
+    audio = dec.getChannelData(0);
+    if (dec.numberOfChannels > 1) { const r = dec.getChannelData(1); audio = audio.map((v, i) => (v + r[i]) / 2); }
+  } catch {
+    TR.ativo = null; render(); return toast('O navegador não conseguiu ler esse áudio. Envie em .mp3 ou .wav.');
+  }
+  TR.worker ||= new Worker(new URL('../transcrever.worker.js', import.meta.url), { type: 'module' });
+  const baixados = {};
+  TR.worker.onmessage = async ({ data: m }) => {
+    if (m.tipo === 'baixando') { baixados[m.arquivo] = m; const v = Object.values(baixados); const c = v.reduce((s, y) => s + y.carregado, 0), t = v.reduce((s, y) => s + y.total, 0); status(x.envio, `Baixando o modelo de transcrição (só na primeira vez): ${mb(c)} de ${mb(t)} MB…`); }
+    else if (m.tipo === 'preparando') status(x.envio, 'Carregando o modelo…');
+    else if (m.tipo === 'transcrevendo') status(x.envio, `Transcrevendo… trecho ${m.parte} de ${m.total}. Pode continuar usando o sistema, só não feche esta aba.`);
+    else if (m.tipo === 'fim') {
+      const { error } = await sb.rpc('salvar_transcricao', { p_envio: x.envio, p_texto: m.texto || '(sem fala reconhecida)' });
+      TR.ativo = null; if (error) toast('A transcrição terminou, mas não foi salva: ' + error.message); else toast('Transcrição pronta.');
+      if (location.hash === '#ligacoes') render();
+    } else if (m.tipo === 'erro') { TR.ativo = null; toast('Não foi possível transcrever: ' + m.msg); if (location.hash === '#ligacoes') render(); }
+  };
+  TR.worker.postMessage({ audio }, [audio.buffer]);
+}
+
 export async function acoesLigacoes(e, ctx, render) {
   if (ctx.rota !== 'ligacoes' || e.type !== 'click') return;
   const b = e.target.closest('button'); if (!b) return;
@@ -113,6 +152,8 @@ export async function acoesLigacoes(e, ctx, render) {
     return responder(b.dataset.renv, t, render);
   }
   const x = L.find((y) => y.id === b.dataset.baixar);
+  if (b.dataset.copiar) { const x = L.find((y) => y.id === b.dataset.copiar); try { await navigator.clipboard.writeText(x.transcricao); toast('Transcrição copiada.'); } catch { toast('Não foi possível copiar.'); } return; }
+  if (b.dataset.trans) return transcrever(L.find((y) => y.id === b.dataset.trans), render);
   if (b.dataset.vel) {
     const v = +b.dataset.vel; try { localStorage.setItem('sto_vel', v); } catch {}
     const box = b.closest('.lpl'); box.querySelector('audio').playbackRate = v;
