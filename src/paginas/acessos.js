@@ -2,7 +2,7 @@
 import { sb, PERFIS, SUPABASE_URL, SUPABASE_KEY } from '../sb.js';
 import { $, esc, toast, modal, closeM } from '../ui.js';
 
-let D = { equipes: [], liderancas: [], closers: [], perfis: [], convites: [], integ: null };
+let D = { equipes: [], liderancas: [], closers: [], agentes: [], perfis: [], convites: [], integ: null };
 
 const fdt = (iso) => iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 const slug = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 12);
@@ -12,20 +12,22 @@ const CL = (id) => D.closers.find((c) => c.id === id);
 const vinculo = (x) =>
   x.perfil === 'lider' ? (LD(x.lideranca_id) ? esc(LD(x.lideranca_id).nome) + ' · ' + esc(EQ(LD(x.lideranca_id).equipe_id)?.nome || '') : '—')
   : x.perfil === 'closer' ? (CL(x.agente_id) ? esc(CL(x.agente_id).nome) : '—')
+  : x.perfil === 'agente' ? (D.agentes.find((a) => a.id === x.agente_id) ? esc(D.agentes.find((a) => a.id === x.agente_id).nome) + ' · ' + esc(EQ(D.agentes.find((a) => a.id === x.agente_id).equipe_id)?.nome || '') : '—')
   : x.reserva ? 'Conta reserva' : '—';
 
 async function carregar() {
-  const [eq, ld, cl, pf, cv] = await Promise.all([
+  const [eq, ld, cl, agl, pf, cv] = await Promise.all([
     sb.from('equipes').select('*').order('ordem'),
     sb.from('liderancas').select('*').order('nome'),
     sb.from('agentes').select('*, agente_ramais(ramal, desde, ate)').eq('papel', 'closer').order('nome'),
+    sb.from('agentes').select('id, nome, equipe_id, ativo').eq('papel', 'agente').order('nome'),
     sb.from('perfis').select('*').order('criado_em'),
     sb.from('convites').select('*').is('usado_em', null).gt('expira_em', new Date().toISOString()).order('criado_em', { ascending: false }),
   ]);
   const ig = await sb.from('integracoes').select('nome, criado_em, ultimo_envio').eq('nome', 'planilha').maybeSingle();
-  const erro = [eq, ld, cl, pf, cv].find((r) => r.error);
+  const erro = [eq, ld, cl, agl, pf, cv].find((r) => r.error);
   if (erro) throw erro.error;
-  D = { equipes: eq.data, liderancas: ld.data, closers: cl.data, perfis: pf.data, convites: cv.data, integ: ig.data || null };
+  D = { equipes: eq.data, liderancas: ld.data, closers: cl.data, agentes: agl.data, perfis: pf.data, convites: cv.data, integ: ig.data || null };
 }
 
 export async function paginaAcessos(ctx) {
@@ -77,11 +79,12 @@ function formLink() {
   <form class="form" id="fnl"><label class="f">Perfil<select id="nlp" required><option value="">Selecione</option>${Object.entries(PERFIS).map(([k, v]) => `<option value="${k}">${v.nome}</option>`).join('')}</select></label>
   <label class="f" id="nlLw" hidden>Liderança<select id="nll"><option value="">Selecione</option>${D.liderancas.filter((l) => l.ativo).map((l) => `<option value="${l.id}">${esc(l.nome)} · ${esc(EQ(l.equipe_id)?.nome || '')}</option>`).join('')}</select></label>
   <label class="f" id="nlCw" hidden>Closer<select id="nlc"><option value="">Selecione</option>${D.closers.filter((c) => c.ativo).map((c) => `<option value="${c.id}">${esc(c.nome)}</option>`).join('')}</select></label>
+  <label class="f" id="nlAw" hidden>Agente<select id="nla"><option value="">Selecione</option>${D.agentes.filter((a) => a.ativo).map((a) => `<option value="${a.id}" ${D.perfis.some((p) => p.agente_id === a.id && p.perfil === 'agente') ? 'disabled' : ''}>${esc(a.nome)} · ${esc(EQ(a.equipe_id)?.nome || '')}${D.perfis.some((p) => p.agente_id === a.id && p.perfil === 'agente') ? ' (já tem conta)' : ''}</option>`).join('')}</select></label>
   <label id="nlRw" hidden style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="nlr"> Conta reserva</label>
   <div class="err" id="nlerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Gerar link</button></div></form>`);
   $('#nlp').onchange = (e) => {
     const v = e.target.value;
-    $('#nlLw').hidden = v !== 'lider'; $('#nlCw').hidden = v !== 'closer'; $('#nlRw').hidden = v !== 'admin';
+    $('#nlLw').hidden = v !== 'lider'; $('#nlCw').hidden = v !== 'closer'; $('#nlAw').hidden = v !== 'agente'; $('#nlRw').hidden = v !== 'admin';
   };
 }
 
@@ -93,12 +96,13 @@ export async function acoesAcessos(e, ctx, render) {
   if (e.type === 'submit') {
     if (t.id === 'fnl') {
       e.preventDefault();
-      const perfil = $('#nlp').value, lid = $('#nll').value || null, ag = $('#nlc').value || null, res = $('#nlr').checked;
+      const perfil = $('#nlp').value, lid = $('#nll').value || null, ag = (perfil === 'agente' ? $('#nla').value : $('#nlc').value) || null, res = $('#nlr').checked;
       if (perfil === 'lider' && !lid) return ($('#nlerr').textContent = 'Selecione a liderança.');
       if (perfil === 'closer' && !ag) return ($('#nlerr').textContent = 'Selecione o closer.');
-      const { data: tk, error } = await sb.rpc('criar_convite', { p_perfil: perfil, p_lideranca: perfil === 'lider' ? lid : null, p_agente: perfil === 'closer' ? ag : null, p_reserva: perfil === 'admin' && res });
+      if (perfil === 'agente' && !ag) return ($('#nlerr').textContent = 'Selecione o agente.');
+      const { data: tk, error } = await sb.rpc('criar_convite', { p_perfil: perfil, p_lideranca: perfil === 'lider' ? lid : null, p_agente: perfil === 'closer' || perfil === 'agente' ? ag : null, p_reserva: perfil === 'admin' && res });
       if (error) return ($('#nlerr').textContent = error.message);
-      const quem = PERFIS[perfil].nome + (perfil === 'lider' ? ' · ' + esc(LD(lid)?.nome || '') : perfil === 'closer' ? ' · ' + esc(CL(ag)?.nome || '') : res ? ' (reserva)' : '');
+      const quem = PERFIS[perfil].nome + (perfil === 'lider' ? ' · ' + esc(LD(lid)?.nome || '') : perfil === 'closer' ? ' · ' + esc(CL(ag)?.nome || '') : perfil === 'agente' ? ' · ' + esc(D.agentes.find((a) => a.id === ag)?.nome || '') : res ? ' (reserva)' : '');
       await render();
       mostrarLink('Link de primeiro acesso', tk, quem);
       return;

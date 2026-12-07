@@ -8,6 +8,7 @@ import { $, esc, fdt, toast, modal, closeM } from '../ui.js';
 const TIPOS = { boa: ['Boa', 'ok'], ruim: ['Ruim', 'co'], outra: ['Outra', 'ln'] };
 const UI = { sec: 'bib', pasta: '', sel: null, q: '' };       // pasta: '' todas · 'raiz' sem pasta · id
 let L = [], PASTAS = [], ITENS = [];
+let SO_OUVE = false;                                            // agente: só recebe e ouve, sem baixar
 const URLS = {};
 const TR = { ativo: null, msg: '', worker: null };             // uma transcrição por vez
 const vel = () => { try { return +localStorage.getItem('sto_vel') || 1; } catch { return 1; } };
@@ -19,7 +20,7 @@ const dia = (iso) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit',
 const largo = () => window.matchMedia('(min-width: 1000px)').matches;
 
 export async function contarNaoOuvidas(ctx) {
-  if (!['admin', 'lider'].includes(ctx.perfil?.perfil) || ctx.rota === 'ligacoes') return 0;   // na própria página tudo fica visto
+  if (!['admin', 'lider', 'agente'].includes(ctx.perfil?.perfil) || ctx.rota === 'ligacoes') return 0;   // na própria página tudo fica visto
   const { data } = await sb.rpc('ligacoes_novas');
   return Number(data) || 0;
 }
@@ -40,10 +41,11 @@ function montar(eu) {
 }
 
 export async function paginaLigacoes(ctx) {
-  const [lg, ps] = await Promise.all([sb.rpc('minhas_ligacoes'), sb.from('ligacoes_pastas').select('*').order('nome')]);
+  const [lg, ps] = await Promise.all([sb.rpc('minhas_ligacoes'), ctx.perfil.perfil === 'agente' ? Promise.resolve({ data: [] }) : sb.from('ligacoes_pastas').select('*').order('nome')]);
   if (lg.error) return `<div class="card">Não foi possível carregar as ligações: ${esc(lg.error.message)}</div>`;
   L = lg.data || []; PASTAS = ps.data || [];
   const eu = ctx.perfil.id;
+  SO_OUVE = ctx.perfil.perfil === 'agente'; if (SO_OUVE) UI.sec = 'rec';
   if (L.some((x) => (x.para === eu && !x.lida_em) || (x.de === eu && x.respondida_em && !x.resposta_vista))) sb.rpc('marcar_ligacoes_vistas').then(() => {});
   if (UI.pasta && UI.pasta !== 'raiz' && !PASTAS.some((p) => p.id === UI.pasta)) UI.pasta = '';
   const S = montar(eu);
@@ -57,7 +59,7 @@ export async function paginaLigacoes(ctx) {
   const it = ITENS.find((x) => x.chave === UI.sel);
 
   const nav = (sec, pasta, icone, nome, n, destaque) => `<button class="lnav ${UI.sec === sec && (sec !== 'bib' || UI.pasta === pasta) ? 'on' : ''}" data-ls="${sec}" data-lp="${pasta}"><i>${icone}</i><span>${esc(nome)}</span>${n ? `<b class="${destaque ? 'nv' : ''}">${n}</b>` : ''}</button>`;
-  const col1 = `<nav class="lcol1"><div class="lgr">Caixa</div>
+  const col1 = SO_OUVE ? '' : `<nav class="lcol1"><div class="lgr">Caixa</div>
     ${nav('rec', '', '↓', 'Recebidas', novasRec, true)}${nav('env', '', '↑', 'Enviadas', novasResp, true)}
     <div class="lgr">Biblioteca</div>
     ${nav('bib', '', '▤', 'Todas', S.bib.length)}${nav('bib', 'raiz', '▢', 'Sem pasta', nP((x) => !x.pasta.pasta_id))}
@@ -74,13 +76,16 @@ export async function paginaLigacoes(ctx) {
     return `<button class="lrow ${x.chave === UI.sel ? 'on' : ''} ${novo ? 'nv' : ''}" data-lsel="${x.chave}" data-busca="${esc(busca)}"><span class="lt"><b>${esc(x.nome)}</b><small>${esc(meta)}</small></span>
       <span class="ld">${dia(x.criado_em)}</span><span class="li">${x.transcricao ? '<i title="Transcrita">T</i>' : ''}${UI.sec === 'bib' && x.dest.length ? '<i title="Enviada">↑</i>' : ''}</span></button>`;
   };
-  const vazio = UI.sec === 'rec' ? 'Nenhuma ligação recebida.' : UI.sec === 'env' ? 'Nenhuma ligação enviada.' : UI.pasta ? 'Esta pasta está vazia. Use Adicionar ou arraste arquivos de áudio para cá.' : 'A biblioteca está vazia. Use Adicionar ou arraste arquivos de áudio para cá.';
+  const vazio = UI.sec === 'rec' ? (SO_OUVE ? 'Nenhuma ligação ainda. Quando o STO ou o seu head enviar, ela aparece aqui.' : 'Nenhuma ligação recebida.') : UI.sec === 'env' ? 'Nenhuma ligação enviada.' : UI.pasta ? 'Esta pasta está vazia. Use Adicionar ou arraste arquivos de áudio para cá.' : 'A biblioteca está vazia. Use Adicionar ou arraste arquivos de áudio para cá.';
   const col2 = `<section class="lcol2 ${UI.sec === 'bib' ? 'ldrop' : ''}"><div class="lhd"><h2>${esc(titulo)}</h2>${pSel ? `<button class="lgh" data-renp="${pSel.id}">Renomear</button><button class="lgh" data-delp="${pSel.id}">Excluir pasta</button>` : ''}</div>
     <div class="ltb"><input id="lbusca" type="search" placeholder="Buscar título, agente ou texto" value="${esc(UI.q)}" autocomplete="off">${UI.sec === 'bib' ? '<button class="btn s" id="addbib">Adicionar</button>' : ''}</div>
     <div class="llist">${ITENS.map(linha).join('') || `<div class="lvz">${vazio}</div>`}<div class="lvz" id="lsemres" hidden>Nada encontrado.</div></div></section>`;
 
   const col3 = `<aside class="lcol3">${it ? detalhe(it) : '<div class="lvz">Escolha uma ligação na lista.</div>'}</aside>`;
-  const html = `<div class="top"><div><h1>Ligações</h1><div class="sub">Gravações avulsas para treinamento e exemplos. Áudio de feedback fica no card do feedback.</div></div><button class="btn p" id="nlig">Nova ligação</button></div>
+  const html = SO_OUVE
+    ? `<div class="top"><div><h1>Ligações</h1><div class="sub">Ligações que o STO e o seu head enviaram para você ouvir.</div></div></div>
+    <div class="lib so ${it && !largo() ? 'det' : ''}">${col2}${col3}</div>`
+    : `<div class="top"><div><h1>Ligações</h1><div class="sub">Gravações avulsas para treinamento e exemplos. Áudio de feedback fica no card do feedback.</div></div><button class="btn p" id="nlig">Nova ligação</button></div>
     <div class="lib ${it && !largo() ? 'det' : ''}">${col1}${col2}${col3}</div>`;
   if (it) setTimeout(() => tocar(it), 0);
   if (UI.q) setTimeout(filtrar, 0);
@@ -92,7 +97,7 @@ function detalhe(x) {
   const bib = UI.sec === 'bib', env = UI.sec === 'env', rec = UI.sec === 'rec';
   const acoes = [
     !rec ? `<button class="btn s" data-encam="${x.envio}">Enviar</button>` : '',
-    `<button class="btn s" data-baixar="${x.chave}">Baixar</button>`,
+    SO_OUVE ? '' : `<button class="btn s" data-baixar="${x.chave}">Baixar</button>`,
     bib ? `<button class="btn s" data-editar="${x.pasta.id}">Editar</button>` : '',
     bib ? `<label class="lmv">Pasta <select data-mover="${x.pasta.id}"><option value="">Sem pasta</option>${PASTAS.map((p) => `<option value="${p.id}" ${p.id === x.pasta.pasta_id ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></label>` : '',
     bib ? `<button class="btn s lgh-d" data-tirar="${x.envio}">${x.dest.length ? 'Tirar da biblioteca' : 'Apagar'}</button>` : '',
@@ -110,13 +115,13 @@ function detalhe(x) {
     <h3 class="ldt">${esc(x.nome)}</h3>
     <div class="sm mut"><span class="tag ${TIPOS[x.tipo][1]}">${TIPOS[x.tipo][0]}</span> ${x.agente_nome ? '· ' + esc(x.agente_nome) + ' ' : ''}· ${hora(x.criado_em)}${x.duracao != null ? ' · ' + dur(x.duracao) : ''}</div>
     <div class="sm" style="margin-top:6px">${quem}</div>
-    <div class="lpl"><audio controls preload="metadata" data-au="${x.chave}"></audio>
+    <div class="lpl"><audio controls preload="metadata" data-au="${x.chave}" ${SO_OUVE ? 'controlslist="nodownload" oncontextmenu="return false"' : ''}></audio>
     <div class="lvel" role="group" aria-label="Velocidade">${VELS.map((v) => `<button class="${v === vel() ? 'on' : ''}" data-vel="${v}">${String(v).replace('.', ',')}x</button>`).join('')}</div></div>
     <div class="lac">${acoes}</div>
     ${x.observacao ? `<div class="lsec">Observação</div><div class="lobs">${esc(x.observacao)}</div>` : ''}
     ${resp ? `<div class="lsec">Respostas</div>${resp}` : ''}${responder}
     <div class="lsec">Transcrição</div>${trans}
-    <div class="sm mut" style="margin-top:14px">${esc(x.nome_arquivo)}</div>`;
+    ${SO_OUVE ? '' : `<div class="sm mut" style="margin-top:14px">${esc(x.nome_arquivo)}</div>`}`;
 }
 
 async function urlDe(x, baixar) {
@@ -149,7 +154,7 @@ async function opcoes() {
 const selTipo = (v = 'boa') => `<select id="ltipo">${Object.entries(TIPOS).map(([k, [n]]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
 const selAg = (ags) => `<select id="lag"><option value="">—</option>${ags.map((a) => `<option value="${a.id}">${esc(a.nome)}</option>`).join('')}</select>`;
 const selPasta = (sel) => `<select id="lpasta"><option value="">Sem pasta</option>${PASTAS.map((p) => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select>`;
-const chipsDest = (dest, nome) => dest.map((d) => `<label class="chip nb" style="cursor:pointer"><input type="checkbox" name="${nome}" value="${d.id}" style="margin:0 6px 0 0">${esc(d.nome)}${d.perfil === 'admin' ? ' · STO' : d.equipe ? ' · ' + esc(d.equipe) : ''}</label>`).join('');
+const chipsDest = (dest, nome) => dest.map((d) => `<label class="chip nb" style="cursor:pointer"><input type="checkbox" name="${nome}" value="${d.id}" style="margin:0 6px 0 0">${esc(d.nome)}${d.perfil === 'admin' ? ' · STO' : d.perfil === 'agente' ? ' · agente' + (d.equipe ? ' · ' + esc(d.equipe) : '') : d.equipe ? ' · head · ' + esc(d.equipe) : ''}</label>`).join('');
 const pastaAtual = () => (UI.sec === 'bib' && UI.pasta && UI.pasta !== 'raiz' ? UI.pasta : '');
 
 function medir(fa) {
@@ -347,6 +352,7 @@ export async function acoesLigacoes(e, ctx, render) {
   }
   if (e.type !== 'click') return;
   const b = e.target.closest('button'); if (!b) return;
+  if (SO_OUVE && (b.id === 'nlig' || b.id === 'addbib' || b.id === 'npasta' || b.dataset.ls || b.dataset.encam || b.dataset.apagar || b.dataset.tirar || b.dataset.editar)) return;
   if (b.id === 'nlig') return formEnviar(ctx, render);
   if (b.id === 'addbib') return formBiblioteca(ctx, render);
   if (b.id === 'npasta') return formPasta(render);
@@ -381,7 +387,7 @@ export async function acoesLigacoes(e, ctx, render) {
     const a = document.querySelector('.lcol3 audio'); if (a) a.playbackRate = v;
     b.parentElement.querySelectorAll('[data-vel]').forEach((y) => y.classList.toggle('on', y === b)); return;
   }
-  if (b.dataset.baixar && x) {
+  if (b.dataset.baixar && x && !SO_OUVE) {
     const u = await urlDe(x, true); if (!u) return;
     const a = Object.assign(document.createElement('a'), { href: u, download: x.nome_arquivo }); document.body.append(a); a.click(); a.remove();
     return;

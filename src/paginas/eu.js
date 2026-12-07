@@ -1,0 +1,117 @@
+/* Perfil do agente: resultado do mês, salário (regra única dos agentes, a definir pela administração),
+   calculadora e os últimos feedbacks já aplicados. O agente vê só o próprio; a administração escolhe o agente para conferir. */
+import { sb } from '../sb.js';
+import { $, esc, ini, hm, MES, today, fdy, toast, modal, closeM } from '../ui.js';
+
+const UI = { ag: null, mes: null, calc: '', fb: null };
+const brl = (v) => (v == null ? '—' : 'R$ ' + (+v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const brl0 = (v) => (v == null ? '—' : 'R$ ' + Math.round(+v).toLocaleString('pt-BR'));
+const pct = (v) => (+v).toLocaleString('pt-BR', { maximumFractionDigits: 3 }) + '%';
+const numBR = (s) => (String(s).trim() === '' ? null : +String(s).trim().replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
+const nomeMes = (m) => `${MES[+m.slice(5) - 1]} de ${m.slice(0, 4)}`;
+let C = null, FBS = [];
+
+function calcular(bruto, desc, regra) {
+  const liq = bruto * (1 - desc / 100), com = regra?.comissao_pct != null ? liq * regra.comissao_pct / 100 : 0;
+  return { liq, com, total: (regra?.salario != null ? +regra.salario : 0) + com };
+}
+
+export async function paginaEu(ctx) {
+  const admin = ctx.perfil.perfil === 'admin';
+  const hoje = today(); UI.mes ||= hoje.slice(0, 7);
+  const meses = [...Array(6)].map((_, i) => { const d = new Date(+hoje.slice(0, 4), +hoje.slice(5, 7) - 1 - i, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; });
+  const [ag, eq, ld, cf, rg] = await Promise.all([
+    admin ? sb.from('agentes').select('id, nome, equipe_id, ativo').eq('papel', 'agente').eq('ativo', true).order('nome') : sb.from('agentes').select('id, nome, equipe_id, ativo').eq('id', ctx.perfil.agente_id),
+    sb.from('equipes').select('id, nome'),
+    sb.from('liderancas').select('id, nome, equipe_id').eq('ativo', true),
+    sb.from('configuracoes').select('*').in('chave', ['head_desconto_liquido_pct', 'meta_individual']),
+    sb.from('remuneracao_agente_regra').select('*').maybeSingle(),
+  ]);
+  const lista = ag.data || [];
+  if (!lista.length) return '<div class="card"><div class="empty">Sua conta não está vinculada a um agente.</div></div>';
+  const a = lista.find((x) => x.id === UI.ag) || lista[0]; UI.ag = a.id;
+  const cfg = Object.fromEntries((cf.data || []).map((x) => [x.chave, +x.valor]));
+  const desc = cfg.head_desconto_liquido_pct ?? 10, ref = cfg.meta_individual ?? 7;
+  const regra = rg.data && (rg.data.salario != null || rg.data.comissao_pct != null) ? { salario: rg.data.salario, comissao_pct: rg.data.comissao_pct != null ? +rg.data.comissao_pct : null } : null;
+  const eqNome = (eq.data || []).find((e) => e.id === a.equipe_id)?.nome || '';
+  const head = (ld.data || []).find((l) => l.equipe_id === a.equipe_id)?.nome;
+
+  const desde = `${meses[meses.length - 1]}-01`, fim = (() => { const [y, m] = UI.mes.split('-').map(Number); return `${UI.mes}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`; })();
+  const [rc, pd, fb] = await Promise.all([
+    sb.from('resultados_contas').select('mes, faturamento').eq('agente_id', a.id).gte('mes', desde).order('id').range(0, 4999),
+    sb.from('produtividade_dia').select('tempo').eq('agente_id', a.id).gte('data', `${UI.mes}-01`).lte('data', fim),
+    sb.from('feedbacks').select('*').eq('agente_id', a.id).eq('status', 'aplicado').order('aplicado_em', { ascending: false }).limit(10),
+  ]);
+  const porMes = Object.fromEntries(meses.map((m) => [m, { fat: 0, n: 0 }]));
+  for (const r of rc.data || []) { const m = String(r.mes).slice(0, 7); if (porMes[m]) { porMes[m].fat += +r.faturamento || 0; porMes[m].n++; } }
+  const M = porMes[UI.mes] || { fat: 0, n: 0 }, R = calcular(M.fat, desc, regra);
+  const P = pd.data || [], tMed = P.length ? P.reduce((s, x) => s + x.tempo, 0) / P.length : null;
+  FBS = fb.data || [];
+  C = { desc, regra };
+  if (UI.calc === '') UI.calc = M.fat ? String(Math.round(M.fat)) : '';
+
+  const kpi = (l2, v, n, cls = '') => `<div class="kpi ${cls}"><div class="l">${l2}</div><div class="v">${v}</div>${n ? `<div class="n">${n}</div>` : ''}</div>`;
+  const top = `<div class="top"><div><h1>${admin ? 'Perfil do agente' : 'Meu perfil'}</h1><div class="sub">Resultado, salário e feedbacks${admin ? ' do jeito que o agente vê' : ''}.</div></div>
+    <div class="ctrls">${admin ? `<select id="eag" aria-label="Agente">${lista.map((x) => `<option value="${x.id}" ${x.id === a.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select>` : ''}<select id="emes" aria-label="Mês">${meses.map((m) => `<option value="${m}" ${m === UI.mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select></div></div>`;
+  const cab = `<div class="card mb"><div class="row" style="gap:14px;flex-wrap:wrap"><span class="av" style="width:52px;height:52px;font-size:17px">${esc(ini(a.nome))}</span><div style="flex:1"><h2 style="margin:0">${esc(a.nome)}</h2><div class="sm mut">Agente · ${esc(eqNome)}${head ? ' · Head ' + esc(head) : ''}</div></div>
+    ${admin ? '<button class="btn s" id="eregra">Regra salarial dos agentes</button>' : ''}</div></div>`;
+  const resultado = `<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">
+    ${kpi('Contas', M.n, `referência ${ref} · ${nomeMes(UI.mes)}`, 'hl')}${kpi('Faturamento', brl0(M.fat))}${kpi('Ticket médio', M.n ? brl0(M.fat / M.n) : '—')}${kpi('Tempo falado médio', hm(tMed), P.length ? `${P.length} dia${P.length > 1 ? 's' : ''} com atividade` : 'sem atividade no mês')}</div>`;
+  const salario = regra ? `<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">
+    ${kpi('Salário fixo', regra.salario != null ? brl(regra.salario) : '—')}${kpi('Comissão', brl(R.com), regra.comissao_pct != null ? `${pct(regra.comissao_pct)} do líquido (bruto − ${pct(desc)})` : '')}${kpi('Valor total', brl(R.total), 'salário + comissão')}</div>`
+    : `<div class="card mb"><div class="row" style="gap:10px"><b>Salário</b><span class="sm mut">A regra salarial dos agentes ainda vai ser definida. Quando estiver pronta, o valor aparece aqui.</span></div></div>`;
+  const calc = regra ? `<div class="card"><h2>Calculadora de salário</h2><p class="sm mut" style="margin-top:0">Digite um faturamento para ver quanto fica.</p>
+    <div class="form" style="max-width:320px"><label class="f">Faturamento (R$)<input id="ecalc" class="hin" inputmode="numeric" value="${esc((+UI.calc || 0) ? (+UI.calc).toLocaleString('pt-BR') : '')}" placeholder="Ex.: 10.000"></label></div>
+    <div class="hcal" id="eres">${linhas()}</div></div>` : '';
+  const fbs = `<div class="card"><h2>Últimos feedbacks</h2>${FBS.length ? `<div class="list">${FBS.map((f) => `<button class="li efb" data-efb="${f.id}"><span class="dot ${f.conteudo?.tipo === 'Positivo' || f.titulo === 'Positivo' ? 'k' : ''}"></span><span class="tx"><b class="sm">${esc(f.conteudo?.tipo || f.titulo)}</b><span class="sm mut"> · ${f.aplicado_em ? fdy(f.aplicado_em) : ''}</span><div class="sm">${esc(f.conteudo?.ideia || '')}</div></span><span class="sm mut">Ver</span></button>`).join('')}</div>` : '<div class="empty">Nenhum feedback aplicado ainda.</div>'}</div>`;
+  return `${top}${cab}${resultado}${salario}<div class="grid g2">${fbs}${calc || '<div></div>'}</div>`;
+}
+
+function linhas() {
+  const { desc, regra } = C; const v = +UI.calc || 0, X = calcular(v, desc, regra);
+  const l = (a, b, f) => `<div class="${f ? 'tot' : ''}"><span>${a}</span><b>${b}</b></div>`;
+  return l('Faturamento', brl(v)) + l(`Desconto (${pct(desc)})`, '− ' + brl(v - X.liq)) + l('Faturamento líquido', brl(X.liq))
+    + l(`Comissão${regra.comissao_pct != null ? ` (${pct(regra.comissao_pct)})` : ''}`, brl(X.com)) + l('Salário fixo', regra.salario != null ? brl(regra.salario) : '—') + l('Total', brl(X.total), true);
+}
+
+function verFeedback(id) {
+  const f = FBS.find((x) => x.id === id); if (!f) return; const c = f.conteudo || {};
+  modal(`<h2>${esc(c.tipo || f.titulo)}</h2><p class="sm mut" style="margin-top:0">Aplicado em ${f.aplicado_em ? fdy(f.aplicado_em) : '—'}</p>
+    ${c.ideia ? `<div class="sec"><div class="lbl">Ideia central</div><p>${esc(c.ideia)}</p></div>` : ''}
+    ${c.pos ? `<div class="sec"><div class="lbl">Pontos positivos</div><p>${esc(c.pos)}</p></div>` : ''}
+    ${(c.mel || []).length ? `<div class="sec"><div class="lbl">Pontos de melhoria</div>${c.mel.map((m) => `<p><b>${esc(m.t)}:</b> ${esc(m.x)}</p>${m.q ? `<div class="quote">“${esc(m.q)}”</div>` : ''}`).join('')}</div>` : ''}
+    ${(c.rec || []).length ? `<div class="sec"><div class="lbl">Recomendações</div><ul style="margin:0;padding-left:20px">${c.rec.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>` : ''}
+    ${f.observacao_aplicacao ? `<div class="sec"><div class="lbl">Observação da aplicação</div><p>${esc(f.observacao_aplicacao)}</p></div>` : ''}
+    <div class="foot"><button class="btn" data-close>Fechar</button></div>`, true);
+}
+
+function formRegra(render) {
+  const r = C.regra || {};
+  modal(`<h2>Regra salarial dos agentes</h2><form class="form" id="freg">
+    <div class="fr"><label class="f">Salário fixo (R$)<input id="rsal" inputmode="decimal" value="${r.salario != null ? String(r.salario).replace('.', ',') : ''}" placeholder="Em branco se ainda não definido"></label>
+    <label class="f">Comissão (% do líquido das próprias contas)<input id="rcom" inputmode="decimal" value="${r.comissao_pct != null ? String(r.comissao_pct).replace('.', ',') : ''}" placeholder="Em branco se não houver"></label></div>
+    <p class="sm mut" style="margin:0">Vale para todos os agentes. Cada agente vê só o próprio cálculo.</p>
+    <div class="err" id="rerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
+  $('#freg').addEventListener('submit', async (ev) => {
+    ev.preventDefault(); const sal = numBR($('#rsal').value), com = numBR($('#rcom').value);
+    if ((sal != null && (isNaN(sal) || sal < 0)) || (com != null && (isNaN(com) || com < 0 || com > 100))) return ($('#rerr').textContent = 'Confira os valores.');
+    const { error } = await sb.from('remuneracao_agente_regra').upsert({ id: 1, salario: sal, comissao_pct: com, atualizado_em: new Date().toISOString() });
+    if (error) return ($('#rerr').textContent = error.message);
+    closeM(); toast('Regra salva.'); UI.calc = ''; render();
+  });
+}
+
+export function acoesEu(e, ctx, render) {
+  if (ctx.rota !== 'eu') return;
+  const t = e.target;
+  if (e.type === 'input' && t.id === 'ecalc') {
+    const v = +t.value.replace(/\D/g, '') || 0; UI.calc = String(v);
+    const pos = t.value.length - t.selectionStart; t.value = v ? v.toLocaleString('pt-BR') : ''; const p = Math.max(0, t.value.length - pos); t.setSelectionRange(p, p);
+    $('#eres').innerHTML = linhas(); return;
+  }
+  if (e.type === 'change') { if (t.id === 'eag') { UI.ag = t.value; UI.calc = ''; render(); } if (t.id === 'emes') { UI.mes = t.value; UI.calc = ''; render(); } return; }
+  if (e.type !== 'click') return;
+  const b = t.closest('button'); if (!b) return;
+  if (b.id === 'eregra') return formRegra(render);
+  if (b.dataset.efb) return verFeedback(b.dataset.efb);
+}
