@@ -27,6 +27,8 @@ export async function calcularMes(mes, opcoes = {}) {
     sb.from('promo_registros').select('*, promocoes(nome, tipo)').eq('mes_pagamento', ini),
     sb.from('promocoes').select('id, nome'),
   ]);
+  const fimMes = new Date(+mes.slice(0, 4), +mes.slice(5, 7), 0).toLocaleDateString('sv');
+  const oc = await sb.from('ocorrencias').select('id, agente_id, data_auditoria, desconto, providencia, descricao, erros_catalogo(curto)').gt('desconto', 0).gte('data_auditoria', ini).lte('data_auditoria', fimMes);
   const contas = await todas(() => sb.from('resultados_contas').select('agente_id, equipe_id, faturamento').eq('mes', ini).order('id'));
   const cfg = Object.fromEntries((cf.data || []).map((x) => [x.chave, +x.valor]));
   const desc = cfg.head_desconto_liquido_pct ?? 10, comH = cfg.head_comissao_pct ?? 20, p1 = cfg.closer_pct_meta1 ?? 2, p2 = cfg.closer_pct_meta2 ?? 2;
@@ -43,7 +45,10 @@ export async function calcularMes(mes, opcoes = {}) {
     const ps = promosDe(benef); x.promos = ps;
     x.promoValidada = ps.filter((p) => p.status === 'validada').reduce((s, p) => s + p.valor, 0);
     x.promoParcial = ps.filter((p) => PENDENTES.includes(p.status)).reduce((s, p) => s + p.valor, 0);
-    x.total = (x.fixo || 0) + (x.comissao || 0) + x.promoValidada;
+    const ag = benef.startsWith('ag:') ? benef.slice(3) : null;
+    x.descontos = ag ? (oc.data || []).filter((o) => o.agente_id === ag).map((o) => ({ id: o.id, data: o.data_auditoria, valor: +o.desconto, nome: o.erros_catalogo?.curto || o.providencia || 'Ocorrência' })) : [];
+    x.desconto = x.descontos.reduce((s, d) => s + d.valor, 0);
+    x.total = (x.fixo || 0) + (x.comissao || 0) + x.promoValidada - x.desconto;
     return x;
   };
   const pessoas = [];

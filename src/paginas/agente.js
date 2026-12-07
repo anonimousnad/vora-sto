@@ -2,8 +2,24 @@
 import { sb } from '../sb.js';
 import { esc, hm, fdy, nf, n1, ini, today, MES, dow } from '../ui.js';
 import { interp, ESTAGIOS, REGRA, abrirAvaliacao } from './habilidades.js';
+import { mostrarFeedback } from './eu.js';
+import { novaOcorrenciaDe, verOcorrencia } from './qualidade.js';
+import { calcularMes } from '../calculo.js';
 
-export const FA = { id: null, mes: null };
+/* abas da ficha por perfil: STO não vê salário; financeiro só números; suporte só ocorrências */
+const ABAS = {
+  lider: ['resumo', 'feedbacks', 'habilidades', 'tarefas', 'ocorrencias', 'salario'],
+  diretoria: ['resumo', 'feedbacks', 'habilidades', 'tarefas', 'ocorrencias', 'salario'],
+  admin: ['resumo', 'feedbacks', 'habilidades', 'tarefas', 'ocorrencias'],
+  financeiro: ['resumo', 'salario'],
+  suporte: ['ocorrencias'],
+  closer: ['resumo', 'feedbacks', 'habilidades'],
+};
+const NOME_ABA = { resumo: 'Resumo', feedbacks: 'Feedbacks', habilidades: 'Habilidades', tarefas: 'Tarefas', ocorrencias: 'Ocorrências', salario: 'Salário' };
+const brl2 = (v) => 'R$ ' + (+v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+let FBL = [], OCL = [];
+
+export const FA = { id: null, mes: null, aba: 'resumo' };
 const N = (v) => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 const brl = (v) => 'R$ ' + Math.round(v || 0).toLocaleString('pt-BR');
 const dias = (a, b) => Math.floor((new Date(b) - new Date(a)) / 864e5);
@@ -40,6 +56,8 @@ export async function paginaAgente(ctx) {
     sb.from('erros_catalogo').select('id, curto, gravidade'),
   ]);
   const P = pd.data || [], MK = mk.data || [], FB = fb.data || [], OC = oc.data || [], AV = av.data || [];
+  FBL = FB; OCL = OC;
+  const abas = ABAS[perfil] || ['resumo']; if (!abas.includes(FA.aba)) FA.aba = abas[0];
   const RES = Object.fromEntries((rr.data || []).map((x) => [x.chave, x.valor]));
   const nomesN = [N(a.nome), ...(a.agente_nomes || []).map((x) => N(x.nome))];
 
@@ -72,7 +90,7 @@ export async function paginaAgente(ctx) {
   const cab = `<div class="card mb"><div class="row" style="gap:14px;flex-wrap:wrap"><span class="av" style="width:52px;height:52px;font-size:17px">${esc(ini(a.nome))}</span>
     <div style="flex:1 1 240px"><div class="row" style="gap:8px;flex-wrap:wrap"><h2 style="margin:0">${esc(a.nome)}</h2>${a.ativo ? '<span class="tag ok">Ativo</span>' : `<span class="tag co">Desligado${desl ? ' em ' + fdy(desl) : ''}</span>`}</div>
     <div class="sm mut" style="margin-top:3px">${esc(eqN)}${lid ? ' · Liderança ' + esc(lid.nome) : ''}${closers.length ? ' · Closer ' + esc(closers.join(', ')) : ''}</div></div>
-    <div class="sm" style="text-align:right">${porEst.length ? porEst.map(([e, n]) => `<div>${n} ${ESTAGIOS[e].toLowerCase()}</div>`).join('') : '<span class="mut">Habilidades não avaliadas</span>'}</div></div></div>`;
+    <div class="sm" style="text-align:right">${!abas.includes('habilidades') ? '' : porEst.length ? porEst.map(([e, n]) => `<div>${n} ${ESTAGIOS[e].toLowerCase()}</div>`).join('') : '<span class="mut">Habilidades não avaliadas</span>'}</div></div></div>`;
 
   // ---- resumo do mês ----
   const kpis = `<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">
@@ -119,9 +137,40 @@ export async function paginaAgente(ctx) {
   // ---- habilidades ----
   const habC = `<div class="card"><h2>Habilidades</h2><div class="list hl2">${hab.map((k) => `<div class="li"><div class="tx"><b class="sm">${esc(k.nome)}</b><div class="sm mut">${est(k) ? ESTAGIOS[est(k)] + ' · nota ' + n1(nota(k)) : 'Não avaliada'}</div></div><div class="ac"><button class="btn s" data-skf="${k.id}">${perfil === 'admin' ? 'Avaliar ou ajustar' : 'Ver'}</button></div></div>`).join('')}</div></div>`;
 
+  // ---- conteúdo da aba ----
+  const stTag = (f) => { const st = stF(f); return `<span class="tag ${st === 'Aplicado' ? 'ok' : st === 'Vencido' ? 'co' : st === 'Cancelado' ? '' : 'yl'}">${st}</span>`; };
+  let corpo = '';
+  if (FA.aba === 'resumo') corpo = perfil === 'financeiro' ? kpis : `${kpis}<div class="grid g2 mb">${cal}${aten}</div>`;
+  else if (FA.aba === 'habilidades') corpo = habC;
+  else if (FA.aba === 'feedbacks') corpo = `<div class="card">${FB.length ? FB.map((f) => `<button class="prow fbr" data-fafb="${f.id}"><span class="prt"><b>${esc(f.conteudo?.tipo || f.titulo)}</b><span class="sm mut">${esc(f.titulo || '')} · ${fdy((f.aplicado_em || f.criado_em).slice(0, 10))}</span></span><span class="prv">${stTag(f)}</span></button>`).join('') : '<div class="empty">Nenhum feedback ainda.</div>'}</div>`;
+  else if (FA.aba === 'tarefas') {
+    const { data: TK } = await sb.from('tarefas').select('*').eq('agente_id', a.id).order('prazo', { nullsFirst: false });
+    const stT = { afazer: ['A fazer', 'ln'], fazendo: ['Fazendo', 'yl'], feito: ['Feito', 'ok'] };
+    corpo = `<div class="card">${(TK || []).length ? TK.map((t) => { const ck = t.checklist || [], ok = ck.filter((c) => c.ok).length, atras = t.status !== 'feito' && t.prazo && t.prazo < hoje;
+      return `<div class="prow"><div class="prt"><b>${esc(t.titulo)}</b><span class="sm mut">${t.prazo ? (atras ? '<span style="color:var(--cot)">atrasada · </span>' : '') + 'prazo ' + fdy(t.prazo) : 'sem prazo'}${ck.length ? ` · checklist ${ok}/${ck.length}` : ''}</span></div><div class="prv"><span class="tag ${stT[t.status]?.[1] || ''}">${stT[t.status]?.[0] || t.status}</span></div></div>`; }).join('') : '<div class="empty">Nenhuma tarefa atribuída.</div>'}
+      ${['lider', 'admin'].includes(perfil) ? '<div class="row" style="margin-top:10px"><a class="btn s" href="#tarefas">Abrir tarefas</a></div>' : ''}</div>`;
+  } else if (FA.aba === 'ocorrencias') {
+    const erN = (id) => (er.data || []).find((x) => x.id === id);
+    const pode = ['admin', 'suporte', 'diretoria', 'lider'].includes(perfil);
+    corpo = `<div class="card">${pode ? '<div class="row mb"><span class="sp"></span><button class="btn p s" id="fanoc">Nova ocorrência</button></div>' : ''}
+      ${OC.length ? OC.map((o) => `<button class="prow fbr" data-faoc="${o.id}"><span class="prt"><b>${esc(erN(o.erro_id)?.curto || 'Ocorrência')}</b><span class="sm mut">${fdy(o.data_auditoria)} · ${esc(o.providencia || 'providência a decidir')}${o.providencia && o.providencia !== 'Sem providência' && !o.aplicada_em ? ' · aguardando aplicação' : ''}</span></span>
+        <span class="prv">${+o.desconto ? `<span class="tag co">desconto ${brl2(o.desconto)}</span>` : '<span class="sm mut">sem desconto</span>'}</span></button>`).join('') : '<div class="empty">Nenhuma ocorrência.</div>'}</div>`;
+  } else if (FA.aba === 'salario') {
+    let X = null; try { X = (await calcularMes(mes)).pessoas.find((x) => x.pessoa === 'ag:' + a.id); } catch (e) { corpo = `<div class="card">${esc(e.message)}</div>`; }
+    if (X && !X.regraOk) corpo = '<div class="card"><div class="empty">A regra salarial dos agentes ainda não foi cadastrada.</div></div>';
+    else if (X) corpo = `<div class="card"><div class="hcal">
+      <div><span>Salário fixo</span><b>${X.fixo != null ? brl2(X.fixo) : '—'}</b></div>
+      <div><span>Comissão <small class="mut">(${esc(String(X.explica || '').replace(/^fixo [^+]*\+ /, ''))})</small></span><b>${brl2(X.comissao)}</b></div>
+      ${X.promos.filter((p) => p.status === 'validada').map((p) => `<div><span>${esc(p.nome)} <small class="mut">${esc(p.detalhe || '')}</small></span><b>${brl2(p.valor)}</b></div>`).join('')}
+      ${X.descontos.map((d) => `<div><span>Ocorrência · ${esc(d.nome)} <small class="mut">${fdy(d.data)}</small></span><b>− ${brl2(d.valor)}</b></div>`).join('')}
+      <div class="tot"><span>Total</span><b>${brl2(X.total)}</b></div></div>
+      ${X.promoParcial ? `<p class="sm mut" style="margin-bottom:0">Em validação, fora do total: ${X.promos.filter((p) => p.status !== 'validada').map((p) => `${esc(p.nome)} (${brl2(p.valor)})`).join(', ')}.</p>` : ''}</div>`;
+    else if (!corpo) corpo = '<div class="card"><div class="empty">Sem cálculo para este agente no mês.</div></div>';
+  }
+
   const meses = [...Array(6)].map((_, i) => { const d = new Date(+hoje.slice(0, 4), +hoje.slice(5, 7) - 1 - i, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; });
   return `<div style="margin-bottom:14px"><button class="btn s" id="fvoltar">‹ Voltar</button></div><div class="top"><div><h1>Ficha do agente</h1><div class="sub">${MES[m - 1]} de ${y}</div></div><div class="ctrls"><select id="fasel" aria-label="Agente">${lista.map((x) => `<option value="${x.id}" ${x.id === a.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select><select id="fames" aria-label="Mês">${meses.map((x) => `<option value="${x}" ${x === mes ? 'selected' : ''}>${MES[+x.slice(5) - 1]} de ${x.slice(0, 4)}</option>`).join('')}</select></div></div>
-  ${cab}${kpis}<div class="grid g2 mb">${cal}${aten}</div>${habC}`;
+  ${cab}${abas.length > 1 ? `<div class="tabs">${abas.map((k) => `<button data-faba="${k}" class="${FA.aba === k ? 'on' : ''}">${NOME_ABA[k]}${k === 'ocorrencias' && OC.length ? ` · ${OC.length}` : ''}</button>`).join('')}</div>` : ''}${corpo}`;
 }
 
 export function acoesAgente(e, ctx, render) {
@@ -129,6 +178,13 @@ export function acoesAgente(e, ctx, render) {
   const fa = t.closest('[data-fa]'); if (e.type === 'click' && fa) { FA.id = fa.dataset.fa; FA.mes = null; return; }
   if (ctx.rota !== 'agente') return;
   const skf = e.type === 'click' && t.closest('[data-skf]'); if (skf) { abrirAvaliacao(ctx, render, FA.id, skf.dataset.skf); return; }
+  if (e.type === 'click') {
+    const b = t.closest('button');
+    if (b?.dataset.faba) { FA.aba = b.dataset.faba; return render(); }
+    if (b?.dataset.fafb) { const f = FBL.find((x) => x.id === b.dataset.fafb); if (f) mostrarFeedback(f); return; }
+    if (b?.dataset.faoc) return verOcorrencia(ctx, render, b.dataset.faoc);
+    if (b?.id === 'fanoc') return novaOcorrenciaDe(ctx, render, FA.id);
+  }
   if (e.type === 'click' && t.closest('#fvoltar')) { if (history.length > 1) history.back(); else location.hash = 'feedbacks'; return; }
   if (e.type === 'change') { if (t.id === 'fasel') { FA.id = t.value; render(); } if (t.id === 'fames') { FA.mes = t.value; render(); } }
 }

@@ -672,3 +672,7 @@ button.efb .dot{margin-top:6px}
 .csem{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px;align-items:center}
 @media(max-width:700px){.csem{grid-template-columns:1fr}}
 .cons:first-child{border-top:0;padding-top:0}
+.fnv small.neg{color:var(--cot)}
+button.prow.fbr{all:unset;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;align-items:center;width:100%;padding:12px 2px;border-bottom:1px solid var(--ln);cursor:pointer}
+button.prow.fbr:hover{background:var(--bg)}
+button.prow.fbr:last-child{border-bottom:0}

@@ -20,7 +20,7 @@ const situacao = (i) => i.status === 'previa' ? (i.perfil_id ? ['prévia', 'ln']
 
 function fotoDe(x) {
   return { fixo: x.fixo, comissao: Math.round((x.comissao || 0) * 100) / 100, explica: x.explica, contas: x.contas, faturamento: Math.round(x.fat * 100) / 100,
-    promos: x.promos.map((p) => ({ nome: p.nome, valor: p.valor, status: p.status, detalhe: p.detalhe })), promoValidada: x.promoValidada, promoParcial: x.promoParcial,
+    promos: x.promos.map((p) => ({ nome: p.nome, valor: p.valor, status: p.status, detalhe: p.detalhe })), promoValidada: x.promoValidada, promoParcial: x.promoParcial, descontos: x.descontos || [],
     total: Math.round(x.total * 100) / 100, regraOk: x.regraOk };
 }
 
@@ -73,6 +73,7 @@ function abrirItem(id, render) {
   modal(`<h2>${esc(i.nome)}</h2><p class="sm mut" style="margin-top:0">${i.papel}${i.equipe ? ' · ' + esc(i.equipe) : ''} · ${nomeMes(UI.mes)}${i.versao > 1 ? ` · versão ${i.versao}` : ''}</p>
     <div class="hcal"><div><span>Salário fixo</span><b>${c.fixo != null ? brl(c.fixo) : '—'}</b></div><div><span>Comissão <small class="mut">(${esc(String(c.explica || '').replace(/^fixo [^+]*\+ /, ''))})</small></span><b>${brl(c.comissao)}</b></div>
     ${(c.promos || []).map((p) => `<div><span>${esc(p.nome)} <small class="mut">${esc(p.detalhe || '')}${p.status === 'validada' ? '' : ' · em validação, fora do total'}</small></span><b>${p.status === 'validada' ? brl(p.valor) : `<span class="mut">${brl(p.valor)}</span>`}</b></div>`).join('')}
+    ${(c.descontos || []).map((d) => `<div><span>Ocorrência · ${esc(d.nome)} <small class="mut">${d.data.slice(8, 10)}/${d.data.slice(5, 7)}</small></span><b>− ${brl(d.valor)}</b></div>`).join('')}
     <div><span>Cálculo</span><b>${brl(c.total)}</b></div></div>
     <div class="lbl" style="margin:14px 0 4px">Ajustes</div><div id="foaj"></div>
     ${edit ? `<form class="form" id="foajf" style="margin-top:10px"><div class="fr"><label class="f">Tipo<select id="ajt"><option value="desconto">Desconto</option><option value="acrescimo">Acréscimo</option></select></label><label class="f">Motivo<select id="ajm">${MOTIVOS.desconto.map((m) => `<option>${m}</option>`).join('')}</select></label><label class="f">Valor (R$)<input id="ajv" inputmode="decimal"></label></div>

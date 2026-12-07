@@ -31,6 +31,9 @@ const EQ = (id) => D.equipes.find((e) => e.id === id);
 const quem = (x) => !x || x === 'sto' ? 'STO' : D.liderancas.find((l) => l.id === x)?.nome || 'Liderança';
 // recorrência: posição da ocorrência no mês do agente (qualquer erro)
 const nMes = (o) => { const mes = o.data_auditoria.slice(0, 7); return D.ocorr.filter((x) => x.agente_id === o.agente_id && x.data_auditoria.slice(0, 7) === mes && (x.data_auditoria < o.data_auditoria || (x.data_auditoria === o.data_auditoria && x.criado_em <= o.criado_em))).length; };
+const CRIA = ['admin', 'suporte', 'diretoria', 'lider'];
+const podeEditar = (ctx, o) => ['admin', 'suporte', 'diretoria'].includes(ctx.perfil.perfil) || (ctx.perfil.perfil === 'lider' && o.criado_por === ctx.perfil.id);
+const brl0 = (v) => 'R$ ' + (+v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
 const podeConfirmar = (ctx, o) => ctx.perfil.perfil === 'admin' || (ctx.perfil.perfil === 'lider' && o.aplicacao_responsavel === ctx.perfil.lideranca_id);
 
 export async function paginaQualidade(ctx) {
@@ -68,7 +71,7 @@ export async function paginaQualidade(ctx) {
     <div class="scroll"><table class="t"><thead><tr><th>Gravidade</th><th>1ª</th><th>2ª</th><th>3ª</th><th>4ª</th><th class="n">Valor da multa</th></tr></thead><tbody>${Object.entries(MATRIZ).map(([g, m]) => `<tr><td>${gtag(g)}</td>${[0, 1, 2, 3].map((i) => `<td class="sm">${m.passos[i] ? esc(m.passos[i]) : '<span class="mut">' + esc(m.passos[m.passos.length - 1]) + '</span>'}</td>`).join('')}<td class="n">R$ ${m.v}</td></tr>`).join('')}</tbody></table></div>
     <p class="sm mut" style="margin-top:10px">* Demissão: somente para o erro "Nome ou localização real".</p></div>`;
   }
-  return `<div class="top"><div><h1>Qualidade e auditorias</h1><div class="sub">O sistema sugere a providência pela matriz. A decisão é da administradora e a aplicação é confirmada por ela ou pela liderança atribuída.</div></div><div class="ctrls">${admin ? '<button class="btn p" id="novaoc">Nova ocorrência</button>' : ''}</div></div>
+  return `<div class="top"><div><h1>Qualidade e auditorias</h1><div class="sub">O sistema sugere a providência pela matriz. A decisão é da administradora e a aplicação é confirmada por ela ou pela liderança atribuída.</div></div><div class="ctrls">${CRIA.includes(ctx.perfil.perfil) ? '<button class="btn p" id="novaoc">Nova ocorrência</button>' : ''}</div></div>
   <div class="tabs" id="tq">${[['oc', 'Ocorrências'], ['cat', 'Catálogo de erros'], ['mat', 'Matriz de recorrência']].map(([k, n]) => `<button data-v="${k}" class="${UI.tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>${body}`;
 }
 
@@ -76,15 +79,15 @@ async function ver(ctx, o) {
   const er = ER(o.erro_id);
   let audio = '';
   if (o.audio_path) { const { data } = await sb.storage.from('audios').createSignedUrl(o.audio_path, 3600); if (data?.signedUrl) audio = /\.(wav|mp3|mp2|ogg|m4a)$/i.test(o.audio_path) ? `<audio controls src="${data.signedUrl}" style="width:100%;margin-top:10px"></audio>` : `<p><a href="${data.signedUrl}" target="_blank" rel="noopener">Abrir evidência</a></p>`; }
-  modal(`<h2>${esc(AG(o.agente_id)?.nome || '')} · ${esc(er?.curto || '')}</h2><dl class="meta"><dt>Gravidade</dt><dd>${er ? gtag(er.gravidade) : '—'}</dd><dt>Ligação</dt><dd>${o.data_ligacao ? fdy(o.data_ligacao) : '—'}</dd><dt>Auditoria</dt><dd>${fdy(o.data_auditoria)}</dd>${o.cliente ? `<dt>Cliente</dt><dd>${esc(o.cliente)}</dd>` : ''}<dt>Providência</dt><dd>${esc(o.providencia || 'A decidir')}</dd><dt>Aplicação</dt><dd>${esc(quem(o.aplicacao_responsavel))}${o.aplicada_em ? ' · confirmada em ' + fdt(o.aplicada_em) : ''}</dd></dl>${o.descricao ? `<div class="quote" style="white-space:pre-line;margin-top:14px">${esc(o.descricao)}</div>` : ''}${o.observacao ? `<p class="sm" style="margin-top:10px">${esc(o.observacao)}</p>` : ''}${audio}
-  <div class="foot">${ctx.perfil.perfil === 'admin' ? `<button class="btn" data-ocedit="${o.id}">Editar</button>` : ''}<button class="btn" data-close>Fechar</button></div>`, true);
+  modal(`<h2>${esc(AG(o.agente_id)?.nome || '')} · ${esc(er?.curto || '')}</h2><dl class="meta"><dt>Gravidade</dt><dd>${er ? gtag(er.gravidade) : '—'}</dd><dt>Ligação</dt><dd>${o.data_ligacao ? fdy(o.data_ligacao) : '—'}</dd><dt>Auditoria</dt><dd>${fdy(o.data_auditoria)}</dd>${o.cliente ? `<dt>Cliente</dt><dd>${esc(o.cliente)}</dd>` : ''}<dt>Providência</dt><dd>${esc(o.providencia || 'A decidir')}${+o.desconto ? ` · desconto de ${brl0(o.desconto)} no salário` : ''}</dd><dt>Aplicação</dt><dd>${esc(quem(o.aplicacao_responsavel))}${o.aplicada_em ? ' · confirmada em ' + fdt(o.aplicada_em) : ''}</dd></dl>${o.descricao ? `<div class="quote" style="white-space:pre-line;margin-top:14px">${esc(o.descricao)}</div>` : ''}${o.observacao ? `<p class="sm" style="margin-top:10px">${esc(o.observacao)}</p>` : ''}${audio}
+  <div class="foot">${podeEditar(ctx, o) ? `<button class="btn" data-ocedit="${o.id}">Editar</button>` : ''}<button class="btn" data-close>Fechar</button></div>`, true);
 }
 
 function form(ctx, render, o) {
   const v = o || { agente_id: '', cliente: '', data_ligacao: '', data_auditoria: today(), erro_id: '', descricao: '', observacao: '', providencia: '', aplicacao_responsavel: 'sto' };
   const cats = [...new Set(D.erros.map((e) => e.categoria))];
   modal(`<h2>${o ? 'Ocorrência' : 'Nova ocorrência'}</h2><form class="form" id="foc">
-  <div class="fr"><label class="f">Agente<select id="oag" required><option value="">Escolher</option>${D.agentes.filter((a) => a.papel === 'agente' && (a.ativo || a.id === v.agente_id)).map((a) => `<option value="${a.id}" ${v.agente_id === a.id ? 'selected' : ''}>${esc(a.nome)} · ${esc(EQ(a.equipe_id)?.nome || '')}</option>`).join('')}</select></label>
+  <div class="fr"><label class="f">Agente<select id="oag" required><option value="">Escolher</option>${D.agentes.filter((a) => a.papel === 'agente' && (a.ativo || a.id === v.agente_id) && (ctx.perfil.perfil !== 'lider' || a.equipe_id === D.liderancas.find((l) => l.id === ctx.perfil.lideranca_id)?.equipe_id)).map((a) => `<option value="${a.id}" ${v.agente_id === a.id ? 'selected' : ''}>${esc(a.nome)} · ${esc(EQ(a.equipe_id)?.nome || '')}</option>`).join('')}</select></label>
   <label class="f">Cliente (se houver)<input type="text" id="ocli" value="${esc(v.cliente || '')}"></label></div>
   <div class="fr"><label class="f">Data da ligação<input type="date" id="olig" value="${v.data_ligacao || ''}"></label><label class="f">Data da auditoria<input type="date" id="oaud" value="${v.data_auditoria}" required></label></div>
   <label class="f">Erro<select id="oerr" required><option value="">Escolher no catálogo</option>${cats.map((c) => `<optgroup label="${esc(c)}">${D.erros.filter((e) => e.categoria === c).map((e) => `<option value="${e.id}" ${+v.erro_id === e.id ? 'selected' : ''}>${esc(e.curto)} · ${e.gravidade}</option>`).join('')}</optgroup>`).join('')}</select></label>
@@ -93,25 +96,27 @@ function form(ctx, render, o) {
   <label class="f">Observações<textarea id="oobs" rows="2">${esc(v.observacao || '')}</textarea></label>
   <div class="fr"><label class="f">Providência decidida<select id="oprov"><option value="">Ainda não decidida</option>${PROV.map((p) => `<option ${v.providencia === p ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
   <label class="f">Quem aplica e confirma<select id="oatr"><option value="sto">STO</option>${D.liderancas.filter((l) => l.ativo).map((l) => `<option value="${l.id}" ${v.aplicacao_responsavel === l.id ? 'selected' : ''}>${esc(l.nome)}</option>`).join('')}</select></label>
-  <label class="f">Áudio ou evidência<input type="file" id="oevi"></label></div>
+  ${ctx.perfil.perfil === 'admin' ? '<label class="f">Áudio ou evidência<input type="file" id="oevi"></label>' : ''}</div>
+  <label class="f" id="odw">Desconto no salário (R$)<input id="odes" inputmode="decimal" value="${v.desconto != null ? String(v.desconto).replace('.', ',') : ''}" placeholder="Sem desconto"><small class="mut">Entra no cálculo salarial do mês da auditoria e sai na folha.</small></label>
   <div class="err" id="oerr2"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`, true);
   const sug = () => {
     const ag = $('#oag').value, er = ER(+$('#oerr').value), aud = $('#oaud').value;
     if (ag && !o && !$('#oatr').dataset.touched) { const l = D.liderancas.find((x) => x.equipe_id === AG(ag)?.equipe_id); if (l) $('#oatr').value = l.id; }
     if (!ag || !er) { $('#osug').innerHTML = 'Escolha agente e erro para ver a gravidade e a sugestão da matriz.'; return; }
     const cnt = D.ocorr.filter((x) => x.agente_id === ag && x.data_auditoria.slice(0, 7) === aud.slice(0, 7) && x.id !== o?.id && x.data_auditoria <= aud).length + 1;
+    if (/multa/i.test($('#oprov').value) && !$('#odes').value && MATRIZ[er.gravidade]) $('#odes').value = MATRIZ[er.gravidade].v;
     $('#osug').innerHTML = `<b>${esc(cap(er.categoria))} · ${er.gravidade}</b>. Esta é a ${cnt}ª ocorrência de ${esc(AG(ag).nome)} no mês. Sugestão da matriz: <b>${esc(sugerir(er, cnt))}</b>. Decida abaixo.`;
   };
-  ['#oag', '#oerr', '#oaud'].forEach((s) => $(s).addEventListener('change', sug)); $('#oatr').addEventListener('change', (e) => (e.target.dataset.touched = 1)); sug();
+  ['#oag', '#oerr', '#oaud', '#oprov'].forEach((s) => $(s).addEventListener('change', sug)); $('#oatr').addEventListener('change', (e) => (e.target.dataset.touched = 1)); sug();
   $('#foc').addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    const x = { agente_id: $('#oag').value, cliente: $('#ocli').value.trim() || null, data_ligacao: $('#olig').value || null, data_auditoria: $('#oaud').value, erro_id: +$('#oerr').value, descricao: $('#odesc').value, observacao: $('#oobs').value, providencia: $('#oprov').value || null, aplicacao_responsavel: $('#oatr').value };
+    const x = { agente_id: $('#oag').value, cliente: $('#ocli').value.trim() || null, data_ligacao: $('#olig').value || null, data_auditoria: $('#oaud').value, erro_id: +$('#oerr').value, descricao: $('#odesc').value, observacao: $('#oobs').value, providencia: $('#oprov').value || null, aplicacao_responsavel: $('#oatr').value, desconto: (() => { const t = $('#odes').value.trim(); if (!t) return null; const n = +t.replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'); return isNaN(n) || n <= 0 ? null : Math.round(n * 100) / 100; })() };
     if (o && o.providencia !== x.providencia) { x.aplicada_em = null; x.aplicada_por = null; }
     const r = o ? await sb.from('ocorrencias').update(x).eq('id', o.id).select('id').single() : await sb.from('ocorrencias').insert({ ...x, criado_por: ctx.perfil.id }).select('id').single();
     if (r.error) return ($('#oerr2').textContent = r.error.message);
-    const fa = $('#oevi').files[0];
+    const fa = $('#oevi')?.files[0];
     if (fa) { const path = `${x.agente_id}/oc-${r.data.id}-${fa.name.replace(/[^\w.\-]+/g, '_')}`; const up = await sb.storage.from('audios').upload(path, fa, { upsert: true }); if (up.error) toast('Ocorrência salva, mas o arquivo não subiu: ' + up.error.message); else await sb.from('ocorrencias').update({ audio_path: path }).eq('id', r.data.id); }
-    closeM(); UI.open[x.agente_id] = true; UI.team = AG(x.agente_id)?.equipe_id || UI.team; await render(); toast('Ocorrência salva.');
+    closeM(); UI.open[x.agente_id] = true; if (ctx.rota === 'qualidade') UI.team = AG(x.agente_id)?.equipe_id || UI.team; await render(); toast('Ocorrência salva.');
   });
 }
 
@@ -130,4 +135,17 @@ export async function acoesQualidade(e, ctx, render) {
     modal(`<h2>Confirmar aplicação</h2><p>Confirmar a aplicação de <b>${esc(o.providencia)}</b> de ${esc(AG(o.agente_id)?.nome || '')}.</p><div class="foot"><button class="btn" data-close>Cancelar</button><button class="btn p" id="okoa">Confirmar</button></div>`);
     $('#okoa').onclick = async () => { const { error } = await sb.from('ocorrencias').update({ aplicada_em: new Date().toISOString(), aplicada_por: ctx.perfil.id }).eq('id', o.id); closeM(); if (error) return toast(error.message); render(); toast('Aplicação confirmada.'); };
   }
+}
+
+/* usado pela ficha do agente */
+export async function novaOcorrenciaDe(ctx, render, agenteId) {
+  await carregar();
+  form(ctx, render, null);
+  $('#oag').value = agenteId; $('#oag').dispatchEvent(new Event('change'));
+}
+export async function verOcorrencia(ctx, render, id) {
+  await carregar();
+  const o = D.ocorr.find((x) => x.id === id); if (!o) return;
+  await ver(ctx, o);
+  document.querySelector('[data-ocedit]')?.addEventListener('click', (ev) => { ev.stopPropagation(); closeM(); form(ctx, render, o); });
 }

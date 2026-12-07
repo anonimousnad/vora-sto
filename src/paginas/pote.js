@@ -42,7 +42,7 @@ export async function paginaPote() {
   const hero = `<div class="card mb phero">${pote(+P.cofre / cofreMax, null, 'c', true)}
     <div class="pht"><div class="lbl">No cofre ${aberta ? '<span class="tag yl">parcial · semana em andamento</span>' : '<span class="tag ok">semana encerrada</span>'}</div>
       <div class="pcv">${brl0(P.cofre)}</div>
-      <div class="sm mut">${venc ? `${aberta ? 'Liderando' : 'Vencedor'}: <b style="color:var(--tx)">${esc(venc.nome)}</b> com ${venc.pontos} pontos` : lider && +lider.pontos > 0 ? `Ninguém chegou aos ${min} pontos ainda. Mais perto: ${esc(lider.nome)} (${lider.pontos})` : `O time precisa de ${min} pontos para levar o pote.`}</div>
+      <div class="sm mut">${venc ? `${aberta ? 'Liderando' : 'Vencedor'}: <b style="color:var(--ink)">${esc(venc.nome)}</b> com ${venc.pontos} pontos` : lider && +lider.pontos > 0 ? `Ninguém chegou aos ${min} pontos ainda. Mais perto: ${esc(lider.nome)} (${lider.pontos})` : `O time precisa de ${min} pontos para levar o pote.`}</div>
       <div class="pdist">
         <div><span>${par.pct_agente}% · quem mais pontuou no time vencedor</span>${quem(P.agente_time)}<b>${brl0(+P.cofre * par.pct_agente / 100)}</b></div>
         <div><span>${par.pct_escritorio}% · quem mais pontuou no escritório</span>${quem(P.agente_escritorio)}<b>${brl0(+P.cofre * par.pct_escritorio / 100)}</b></div>

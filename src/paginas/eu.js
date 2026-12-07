@@ -39,18 +39,20 @@ export async function paginaEu(ctx) {
 
   const desde = `${meses[meses.length - 1]}-01`, fim = (() => { const [y, m] = UI.mes.split('-').map(Number); return `${UI.mes}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`; })();
   await sb.rpc('gerar_promocoes', { p_mes: `${UI.mes}-01` });
-  const [rc, pd, fb, pr] = await Promise.all([
+  const [rc, pd, fb, pr, ocd] = await Promise.all([
     sb.from('resultados_contas').select('mes, faturamento').eq('agente_id', a.id).gte('mes', desde).order('id').range(0, 4999),
     sb.from('produtividade_dia').select('tempo').eq('agente_id', a.id).gte('data', `${UI.mes}-01`).lte('data', fim),
     sb.from('feedbacks').select('*').eq('agente_id', a.id).eq('status', 'aplicado').order('aplicado_em', { ascending: false }).limit(10),
     sb.from('promo_registros').select('*, promocoes(nome)').eq('agente_id', a.id).eq('mes_pagamento', `${UI.mes}-01`).order('referencia'),
+    sb.from('ocorrencias').select('id, data_auditoria, desconto, providencia').eq('agente_id', a.id).gt('desconto', 0).gte('data_auditoria', `${UI.mes}-01`).lte('data_auditoria', new Date(+UI.mes.slice(0, 4), +UI.mes.slice(5, 7), 0).toLocaleDateString('sv')),
   ]);
+  const OCD = ocd.data || [], descOc = OCD.reduce((s, o) => s + +o.desconto, 0);
   const PR = (pr.data || []).filter((x) => !['recusada', 'cancelada'].includes(x.status));
   const promoOk = PR.filter((x) => x.status === 'validada').reduce((s, x) => s + +x.valor, 0), promoParc = PR.filter((x) => x.status !== 'validada').reduce((s, x) => s + +x.valor, 0);
   const porMes = Object.fromEntries(meses.map((m) => [m, { fat: 0, n: 0 }]));
   for (const r of rc.data || []) { const m = String(r.mes).slice(0, 7); if (porMes[m]) { porMes[m].fat += +r.faturamento || 0; porMes[m].n++; } }
   const M = porMes[UI.mes] || { fat: 0, n: 0 }, R = calcular(M.fat, desc, regra);
-  R.total += promoOk;
+  R.total += promoOk - descOc;
   const P = pd.data || [], tMed = P.length ? P.reduce((s, x) => s + x.tempo, 0) / P.length : null;
   FBS = fb.data || [];
   C = { desc, regra, promo: promoOk };
@@ -64,7 +66,7 @@ export async function paginaEu(ctx) {
   const resultado = `<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">
     ${kpi('Contas', M.n, `referência ${ref} · ${nomeMes(UI.mes)}`, 'hl')}${kpi('Faturamento', brl0(M.fat))}${kpi('Ticket médio', M.n ? brl0(M.fat / M.n) : '—')}${kpi('Tempo falado médio', hm(tMed), P.length ? `${P.length} dia${P.length > 1 ? 's' : ''} com atividade` : 'sem atividade no mês')}</div>`;
   const salario = regra ? `<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">
-    ${kpi('Salário fixo', regra.salario != null ? brl(regra.salario) : '—')}${kpi('Comissão', brl(R.com), regra.comissao_pct != null ? `${pct(regra.comissao_pct)} do líquido (bruto − ${pct(desc)})` : '')}${kpi('Promoções', brl(promoOk), promoParc ? `+ ${brl0(promoParc)} em validação` : 'validadas no mês')}${kpi('Valor total', brl(R.total), 'salário + comissão + promoções', 'hl')}</div>`
+    ${kpi('Salário fixo', regra.salario != null ? brl(regra.salario) : '—')}${kpi('Comissão', brl(R.com), regra.comissao_pct != null ? `${pct(regra.comissao_pct)} do líquido (bruto − ${pct(desc)})` : '')}${descOc ? kpi('Descontos', '− ' + brl(descOc), `${OCD.length} ocorrência${OCD.length > 1 ? 's' : ''} no mês`) : ''}${kpi('Promoções', brl(promoOk), promoParc ? `+ ${brl0(promoParc)} em validação` : 'validadas no mês')}${kpi('Valor total', brl(R.total), 'salário + comissão + promoções', 'hl')}</div>`
     : `<div class="card mb"><div class="row" style="gap:10px"><b>Salário</b><span class="sm mut">A regra salarial dos agentes ainda vai ser definida. Quando estiver pronta, o valor aparece aqui.</span></div></div>`;
   const ST = { andamento: ['em andamento', 'ln'], carencia: ['validação em andamento', 'yl'], validacao: ['validação em andamento', 'yl'], revisao: ['em revisão', 'co'], validada: ['validada', 'ok'] };
   const promos = PR.length ? `<div class="card mb"><div class="row mb"><h2 style="margin:0">Promoções de ${nomeMes(UI.mes)}</h2><span class="sp"></span><span class="sm"><b>${brl(promoOk)}</b> validadas${promoParc ? ` · <span class="mut">${brl(promoParc)} em validação (parcial)</span>` : ''}</span></div>
@@ -84,9 +86,10 @@ function linhas() {
     + l(`Comissão${regra.comissao_pct != null ? ` (${pct(regra.comissao_pct)})` : ''}`, brl(X.com)) + l('Salário fixo', regra.salario != null ? brl(regra.salario) : '—') + (C.promo ? l('Promoções validadas', brl(C.promo)) : '') + l('Total', brl(X.total + (C.promo || 0)), true);
 }
 
-function verFeedback(id) {
-  const f = FBS.find((x) => x.id === id); if (!f) return; const c = f.conteudo || {};
-  modal(`<h2>${esc(c.tipo || f.titulo)}</h2><p class="sm mut" style="margin-top:0">Aplicado em ${f.aplicado_em ? fdy(f.aplicado_em) : '—'}</p>
+function verFeedback(id) { const f = FBS.find((x) => x.id === id); if (f) mostrarFeedback(f); }
+export function mostrarFeedback(f) {
+  const c = f.conteudo || {};
+  modal(`<h2>${esc(c.tipo || f.titulo)}</h2><p class="sm mut" style="margin-top:0">${f.aplicado_em ? 'Aplicado em ' + fdy(f.aplicado_em) : 'Ainda não aplicado'}</p>
     ${c.ideia ? `<div class="sec"><div class="lbl">Ideia central</div><p>${esc(c.ideia)}</p></div>` : ''}
     ${c.pos ? `<div class="sec"><div class="lbl">Pontos positivos</div><p>${esc(c.pos)}</p></div>` : ''}
     ${(c.mel || []).length ? `<div class="sec"><div class="lbl">Pontos de melhoria</div>${c.mel.map((m) => `<p><b>${esc(m.t)}:</b> ${esc(m.x)}</p>${m.q ? `<div class="quote">“${esc(m.q)}”</div>` : ''}`).join('')}</div>` : ''}

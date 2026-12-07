@@ -29,7 +29,7 @@ export async function paginaFinanceiro(ctx) {
     const promos = x.promos.length ? `<div class="fnp">${x.promos.map((p) => `<span class="tag ${p.status === 'validada' ? 'ok' : 'yl'}" title="${esc(p.detalhe || '')}">${esc(p.nome)} ${brl0(p.valor)}${p.status === 'validada' ? '' : ' · ' + STAT[p.status]}</span>`).join('')}</div>` : '';
     return `<div class="${destaque ? 'fnh' : 'fnl'}">${destaque ? `<span class="av">${esc(ini(x.nome))}</span>` : ''}<div class="fnt"><b>${esc(x.nome)}</b>${x.desligado ? ' <span class="tag ln">desligado</span>' : ''}
       <span class="sm mut">${destaque ? x.papel + ' · ' : `${x.contas} conta${x.contas !== 1 ? 's' : ''} · ${brl0(x.fat)} · `}${esc(x.explica)}${x.comissao ? ` = ${brl0(x.comissao)} de comissão` : ''}</span>${promos}</div>
-      <div class="fnv">${x.regraOk ? brl(x.total) : '<span class="mut">a definir</span>'}${x.promoParcial ? `<small>+ ${brl0(x.promoParcial)} em validação</small>` : ''}</div></div>`;
+      <div class="fnv">${x.regraOk ? brl(x.total) : '<span class="mut">a definir</span>'}${x.desconto ? `<small class="neg">− ${brl0(x.desconto)} em ocorrências</small>` : ''}${x.promoParcial ? `<small>+ ${brl0(x.promoParcial)} em validação</small>` : ''}</div></div>`;
   };
   const card = (id, titulo, fat, gente, cabeca) => {
     const folha = gente.reduce((s, x) => s + (x.regraOk ? x.total : 0), 0) + (cabeca ? cabeca.total : 0), parcial = gente.reduce((s, x) => s + x.promoParcial, 0) + (cabeca?.promoParcial || 0);
