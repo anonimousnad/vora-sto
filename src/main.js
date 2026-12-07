@@ -192,6 +192,7 @@ document.addEventListener('submit', async (e) => {
 });
 
 document.addEventListener('input', (e) => {
+  acoesLigacoes(e, ctx, render);
   if (e.target.id === 'ps1' || e.target.id === 'ps2') { atualizaRegras($('#pwr1'), $('#ps1').value, $('#ps2').value); if ($('#perr')) $('#perr').textContent = ''; }
 });
 
