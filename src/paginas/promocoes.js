@@ -9,7 +9,7 @@ const brl0 = (v) => 'R$ ' + Math.round(+v || 0).toLocaleString('pt-BR');
 const nomeMes = (m) => `${MES[+m.slice(5) - 1]} de ${m.slice(0, 4)}`;
 const COMO = ['Confirmado na call', 'Confirmado por WhatsApp', 'Confirmado na ligação de desbloqueio', 'Retorno da corretora'];
 const STAT = { andamento: ['em andamento', 'ln'], carencia: ['em carência', 'yl'], validacao: ['a validar', 'co'], revisao: ['conta saiu', 'co'], validada: ['validada', 'ok'], recusada: ['recusada', 'ln'], cancelada: ['cancelada', 'ln'] };
-const TIPO = { alto: 'Perfil alto ou altíssimo', rei: 'Rei da semana', imparavel: 'Agente imparável', ultima: 'Última do dia', faixas: 'Faixa de contas no período' };
+const TIPO = { alto: 'Perfil alto ou altíssimo', rei: 'Rei da semana', imparavel: 'Agente imparável', ultima: 'Última do dia', faixas: 'Faixa de contas no período', pote: 'Pote de ouro' };
 let R = [], PROMOS = [], EQS = [], CAN = {};
 
 export async function paginaPromocoes(ctx) {
@@ -28,7 +28,7 @@ export async function paginaPromocoes(ctx) {
   R = rg.data || []; PROMOS = pr.data || []; EQS = eq.data || [];
   const quem = (r) => (r.agente_id ? (ag.data || []).find((a) => a.id === r.agente_id)?.nome : (ld.data || []).find((l) => l.id === r.lideranca_id)?.nome + ' (head)') || '';
   const promo = (r) => PROMOS.find((p) => p.id === r.promocao_id) || {};
-  const quando = (r) => (/^\d{4}-\d{2}-\d{2}$/.test(r.referencia) ? (promo(r).tipo === 'rei' || promo(r).tipo === 'imparavel' ? 'semana de ' + fdy(r.referencia) : fdy(r.referencia)) : r.referencia.split('..').map(fdy).join(' a '));
+  const quando = (r) => (/^\d{4}-\d{2}-\d{2}$/.test(r.referencia) ? (['rei', 'imparavel', 'pote'].includes(promo(r).tipo) ? 'semana de ' + fdy(r.referencia) : fdy(r.referencia)) : r.referencia.split('..').map(fdy).join(' a '));
   const grupos = {
     validar: R.filter((r) => r.status === 'validacao'),
     revisao: R.filter((r) => r.status === 'revisao'),
@@ -49,10 +49,11 @@ export async function paginaPromocoes(ctx) {
       : p.tipo === 'rei' ? `a partir de ${p.parametros.minimo} contas na semana (seg a dom); quem fechar mais ganha ${brl0(p.parametros.valor)}; empate pelo faturamento`
       : p.tipo === 'imparavel' ? `dias seguidos com conta na semana: 2 dias ${brl0(p.parametros.dois)}, 3 ou mais ${brl0(p.parametros.tres)}`
       : p.tipo === 'ultima' ? `última conta do dia depois das ${p.parametros.apos}: ${brl0(p.parametros.valor)}`
+      : p.tipo === 'pote' ? `equipes; meta do dia ${p.parametros.ponto_meta} pts e alto ${p.parametros.ponto_alto} pts (${brl0(p.parametros.cofre_meta)} e ${brl0(p.parametros.cofre_alto)} no cofre); mínimo ${p.parametros.minimo} pts; ${p.parametros.pct_agente}% / ${p.parametros.pct_escritorio}% / ${p.parametros.pct_time}% happy hour`
       : (p.parametros.faixas || []).map((f) => `${f.min} contas: ${brl0(f.valor)}`).join(' · ') + (p.alvo === 'heads' ? ' (para os heads, contas da equipe)' : '');
     corpo = `<div class="card">${CAN.cria ? '<div class="row mb"><span class="sp"></span><button class="btn p s" id="pnova">Nova promoção esporádica</button></div>' : ''}
       ${PROMOS.map((p) => `<div class="prow"><div class="prt"><b>${esc(p.nome)}</b>${p.ativo ? '' : ' <span class="tag ln">encerrada</span>'}<span class="sm">${esc(desc(p))}</span>
-        <span class="sm mut">${p.inicio || p.fim ? `${p.inicio ? fdy(p.inicio) : '…'} a ${p.fim ? fdy(p.fim) : 'sem fim'}` : 'contínua'} · ${p.equipes ? p.equipes.map((e) => esc(EQS.find((x) => x.id === e)?.nome || e)).join(', ') : 'todas as equipes'}${['imparavel', 'ultima', 'rei', 'faixas'].includes(p.tipo) ? ' · 3 dias úteis de carência' : ''}</span></div>
+        <span class="sm mut">${p.inicio || p.fim ? `${p.inicio ? fdy(p.inicio) : '…'} a ${p.fim ? fdy(p.fim) : 'sem fim'}` : 'contínua'} · ${p.equipes ? p.equipes.map((e) => esc(EQS.find((x) => x.id === e)?.nome || e)).join(', ') : 'todas as equipes'}${['imparavel', 'ultima', 'rei', 'faixas', 'pote'].includes(p.tipo) ? ' · 3 dias úteis de carência' : ''}</span></div>
         ${CAN.cria ? `<div class="pra"><button class="btn s" data-pedit="${p.id}">Editar</button>${p.ativo ? `<button class="btn s" data-pfim="${p.id}">Encerrar</button>` : ''}</div>` : ''}</div>`).join('')}</div>`;
   } else {
     const l = grupos[UI.aba];
@@ -100,6 +101,10 @@ function formPromo(render, p) {
   const campos = !fixa ? '' : p.tipo === 'alto' ? `<label class="f">Valor por cliente (R$)<input id="pp_valor" inputmode="decimal" value="${p.parametros.valor}"></label>`
     : p.tipo === 'rei' ? `<div class="fr"><label class="f">Mínimo de contas na semana<input id="pp_minimo" inputmode="numeric" value="${p.parametros.minimo}"></label><label class="f">Prêmio (R$)<input id="pp_valor" inputmode="decimal" value="${p.parametros.valor}"></label></div>`
     : p.tipo === 'imparavel' ? `<div class="fr"><label class="f">2 dias seguidos (R$)<input id="pp_dois" inputmode="decimal" value="${p.parametros.dois}"></label><label class="f">3 dias ou mais (R$)<input id="pp_tres" inputmode="decimal" value="${p.parametros.tres}"></label></div>`
+    : p.tipo === 'pote' ? `<div class="fr"><label class="f">Meta do dia (pontos)<input id="pp_ponto_meta" inputmode="numeric" value="${p.parametros.ponto_meta}"></label><label class="f">Meta do dia (R$ no cofre)<input id="pp_cofre_meta" inputmode="decimal" value="${p.parametros.cofre_meta}"></label></div>
+      <div class="fr"><label class="f">Cliente alto (pontos)<input id="pp_ponto_alto" inputmode="numeric" value="${p.parametros.ponto_alto}"></label><label class="f">Cliente alto (R$ no cofre)<input id="pp_cofre_alto" inputmode="decimal" value="${p.parametros.cofre_alto}"></label></div>
+      <div class="fr"><label class="f">Mínimo de pontos<input id="pp_minimo" inputmode="numeric" value="${p.parametros.minimo}"></label><label class="f">Dias úteis do mês<input id="pp_dias_uteis" inputmode="numeric" value="${p.parametros.dias_uteis}"></label></div>
+      <div class="fr"><label class="f">% agente do time<input id="pp_pct_agente" inputmode="decimal" value="${p.parametros.pct_agente}"></label><label class="f">% escritório<input id="pp_pct_escritorio" inputmode="decimal" value="${p.parametros.pct_escritorio}"></label><label class="f">% happy hour<input id="pp_pct_time" inputmode="decimal" value="${p.parametros.pct_time}"></label></div>`
     : `<div class="fr"><label class="f">Depois das<input id="pp_apos" type="time" value="${p.parametros.apos}"></label><label class="f">Prêmio (R$)<input id="pp_valor" inputmode="decimal" value="${p.parametros.valor}"></label></div>`;
   modal(`<h2>${p ? 'Editar promoção' : 'Nova promoção esporádica'}</h2><form class="form" id="fpr">
     <label class="f">Nome<input id="ppn" required maxlength="80" value="${esc(p?.nome || '')}" placeholder="Ex.: Início do mês"></label>
@@ -116,8 +121,9 @@ function formPromo(render, p) {
     let dados;
     if (fixa) {
       const par = { ...p.parametros };
-      for (const k of ['valor', 'minimo', 'dois', 'tres']) if ($('#pp_' + k)) { const v = num($('#pp_' + k).value); if (isNaN(v) || v < 0) return (err.textContent = 'Confira os valores.'); par[k] = v; }
+      for (const k of ['valor', 'minimo', 'dois', 'tres', 'ponto_meta', 'ponto_alto', 'cofre_meta', 'cofre_alto', 'dias_uteis', 'pct_agente', 'pct_escritorio', 'pct_time']) if ($('#pp_' + k)) { const v = num($('#pp_' + k).value); if (isNaN(v) || v < 0) return (err.textContent = 'Confira os valores.'); par[k] = v; }
       if ($('#pp_apos')) par.apos = $('#pp_apos').value || '19:00';
+      if (p.tipo === 'pote' && Math.abs(par.pct_agente + par.pct_escritorio + par.pct_time - 100) > 0.01) return (err.textContent = 'Os percentuais precisam somar 100%.');
       dados = { nome, parametros: par };
     } else {
       const ini = $('#ppi').value, fim = $('#ppf').value; if (!ini || !fim || fim < ini) return (err.textContent = 'Confira o período.');

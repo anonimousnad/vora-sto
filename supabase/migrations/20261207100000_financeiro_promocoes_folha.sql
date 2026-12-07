@@ -106,7 +106,7 @@ end $$;
 create table if not exists public.promocoes (
   id uuid primary key default gen_random_uuid(),
   nome text not null,
-  tipo text not null check (tipo in ('alto','rei','imparavel','ultima','faixas')),
+  tipo text not null check (tipo in ('alto','rei','imparavel','ultima','faixas','pote')),
   alvo text not null default 'agentes' check (alvo in ('agentes','heads')),
   equipes text[],                                   -- null = todas
   inicio date,                                      -- null = desde sempre
@@ -134,6 +134,13 @@ insert into public.promocoes (id, nome, tipo, parametros, criado_por) values
 on conflict (id) do nothing;
 insert into public.promocoes (id, nome, tipo, inicio, fim, parametros, criado_por) values
   ('00000000-0000-0000-0000-0000000000b5', 'Início do mês', 'faixas', '2026-12-01', '2026-12-09', '{"faixas":[{"min":5,"valor":500},{"min":7,"valor":800}]}', null)
+on conflict (id) do nothing;
+
+alter table public.promocoes drop constraint if exists promocoes_tipo_check;
+alter table public.promocoes add constraint promocoes_tipo_check check (tipo in ('alto','rei','imparavel','ultima','faixas','pote'));
+insert into public.promocoes (id, nome, tipo, parametros, criado_por) values
+  ('00000000-0000-0000-0000-0000000000b6', 'Pote de ouro', 'pote',
+   '{"ponto_meta":10,"ponto_alto":14,"cofre_meta":50,"cofre_alto":50,"minimo":50,"dias_uteis":23,"pct_agente":30,"pct_escritorio":10,"pct_time":60}', null)
 on conflict (id) do nothing;
 
 create table if not exists public.promo_registros (
@@ -188,6 +195,10 @@ begin
     values (p_promo, p_ag, p_lid, b, p_ref, p_mes, p_valor, p_qtd, p_contas, p_status, p_libera, p_detalhe);
     return;
   end if;
+  -- voltou a ser o ganhador da semana (rei ou pote): sai da revisão automática
+  if r.status = 'revisao' and r.motivo in ('O resultado da semana mudou', 'O resultado do pote mudou') then
+    update promo_registros set status = coalesce(status_antes, p_status), status_antes = null, motivo = null, atualizado_em = now() where id = r.id returning * into r;
+  end if;
   if r.status in ('recusada','cancelada','revisao') then return; end if;
   -- mudou para melhor (mais contas, sequência maior): atualiza e, se precisar, volta para carência ou validação
   if p_valor <> r.valor or coalesce(p_qtd, -1) <> coalesce(r.qtd, -1) or p_contas <> r.contas then
@@ -202,6 +213,97 @@ begin
     update promo_registros set status = 'carencia', libera_em = p_libera, atualizado_em = now() where id = r.id;
   end if;
 end $$;
+
+/* POTE DE OURO: pontos e cofre de uma semana (segunda a domingo).
+   Meta do dia da equipe = meta de contas do mês (planilha) ÷ dias úteis; cliente alto/altíssimo conta ao lançar e sai se a validação recusar. */
+create or replace function public.pote_semana(p_seg date) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  w date := date_trunc('week', p_seg)::date; pr promocoes; par jsonb; res jsonb; venc record; top1 record; top2 record; cofre numeric;
+begin
+  if auth.uid() is not null and public.meu_perfil() is null then raise exception 'Sem permissão.'; end if;
+  select * into pr from promocoes where tipo = 'pote' order by ativo desc, criado_em limit 1;
+  if not found then return null; end if;
+  par := pr.parametros;
+  create temp table if not exists _pc (agente_id uuid, equipe_id text, data date, faturamento numeric, alto int) on commit drop;
+  create temp table if not exists _pd (equipe_id text, data date, contas int, meta_dia int, bateu boolean) on commit drop;
+  delete from _pc; delete from _pd;
+  -- contas da semana; alto vale 1, a menos que a validação tenha recusado ou reduzido
+  insert into _pc
+  select rc.agente_id, rc.equipe_id, rc.data, coalesce(rc.faturamento, 0),
+         case when norm_nome(rc.potencial) in ('alto','altissimo') then 1 else 0 end
+    from resultados_contas rc
+   where rc.agente_id is not null and rc.data between w and w + 6 and (pr.equipes is null or rc.equipe_id = any(pr.equipes));
+  update _pc c set alto = 0 where c.alto = 1 and exists (
+    select 1 from promo_registros g join promocoes a on a.id = g.promocao_id and a.tipo = 'alto'
+     where g.agente_id = c.agente_id and g.referencia = c.data::text and g.status in ('recusada','cancelada'));
+  -- validação parcial: mantém só a quantidade validada (as primeiras da lista)
+  update _pc c set alto = 0 from (
+    select c2.ctid t, row_number() over (partition by c2.agente_id, c2.data order by c2.faturamento desc) rn, g.qtd_validada q
+      from _pc c2 join promo_registros g on g.agente_id = c2.agente_id and g.referencia = c2.data::text and g.status = 'validada' and g.qtd_validada is not null
+      join promocoes a on a.id = g.promocao_id and a.tipo = 'alto' where c2.alto = 1) v
+   where c.ctid = v.t and v.rn > v.q;
+  -- meta do dia por equipe
+  insert into _pd
+  select e.id, d::date, (select count(*) from _pc where equipe_id = e.id and data = d::date),
+         ceil(m.meta / greatest(coalesce((par->>'dias_uteis')::numeric, 23), 1))::int, false
+    from equipes e cross join generate_series(w, w + 6, '1 day') d
+    join lateral (select (r.valor #>> '{}')::numeric meta from resultados_resumo r
+                   where r.mes = date_trunc('month', d)::date and r.chave like 'meta_equipe:%'
+                     and split_part(norm_nome(substr(r.chave, 13)), ' ', 1) = split_part(norm_nome(e.nome), ' ', 1)
+                     and jsonb_typeof(r.valor) in ('number','string') limit 1) m on m.meta > 0
+   where e.ativo and (pr.equipes is null or e.id = any(pr.equipes));
+  update _pd set bateu = contas >= meta_dia and contas > 0;
+
+  with eq as (
+    select e.id, e.nome, e.ordem,
+      coalesce((select count(*) from _pd where equipe_id = e.id and bateu), 0) dias_meta,
+      coalesce((select sum(alto) from _pc where equipe_id = e.id), 0) altos,
+      coalesce((select sum(faturamento) from _pc where equipe_id = e.id), 0) fat,
+      (select max(meta_dia) from _pd where equipe_id = e.id) meta_dia
+    from equipes e where e.ativo and (pr.equipes is null or e.id = any(pr.equipes))),
+  eqp as (select *, dias_meta * (par->>'ponto_meta')::numeric + altos * (par->>'ponto_alto')::numeric pontos from eq),
+  ag as (
+    select c.agente_id id, a.nome, c.equipe_id,
+      sum(c.alto) * (par->>'ponto_alto')::numeric
+        + (select count(distinct d.data) from _pd d where d.equipe_id = c.equipe_id and d.bateu and exists (select 1 from _pc c3 where c3.agente_id = c.agente_id and c3.data = d.data)) * (par->>'ponto_meta')::numeric pontos,
+      sum(c.faturamento) fat, sum(c.alto) altos
+    from _pc c join agentes a on a.id = c.agente_id group by c.agente_id, a.nome, c.equipe_id)
+  select jsonb_build_object(
+    'semana', w, 'fim', w + 6, 'parametros', par, 'nome', pr.nome,
+    'cofre', (select coalesce(sum(dias_meta), 0) * (par->>'cofre_meta')::numeric + coalesce(sum(altos), 0) * (par->>'cofre_alto')::numeric from eq),
+    'equipes', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'nome', nome, 'pontos', pontos, 'dias_meta', dias_meta, 'altos', altos, 'meta_dia', meta_dia, 'fat', fat,
+                  'dias', (select coalesce(jsonb_agg(jsonb_build_object('data', d.data, 'contas', d.contas, 'bateu', d.bateu,
+                                 'altos', (select coalesce(sum(alto), 0) from _pc where equipe_id = eqp.id and data = d.data)) order by d.data), '[]') from _pd d where d.equipe_id = eqp.id)
+                ) order by pontos desc, fat desc, ordem), '[]') from eqp),
+    'agentes', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'nome', nome, 'equipe_id', equipe_id, 'pontos', pontos, 'altos', altos) order by pontos desc, fat desc), '[]')
+                  from (select * from ag where pontos > 0 order by pontos desc, fat desc limit 10) t)
+  ) into res;
+
+  cofre := (res->>'cofre')::numeric;
+  select * into venc from jsonb_to_recordset(res->'equipes') as x(id text, nome text, pontos numeric, fat numeric)
+   where pontos >= coalesce((par->>'minimo')::numeric, 50) order by pontos desc, fat desc limit 1;
+  if venc.id is not null then
+    select c.agente_id id, a.nome, sum(c.alto) * (par->>'ponto_alto')::numeric
+        + (select count(distinct d.data) from _pd d where d.equipe_id = venc.id and d.bateu and exists (select 1 from _pc c3 where c3.agente_id = c.agente_id and c3.data = d.data)) * (par->>'ponto_meta')::numeric pontos,
+        sum(c.faturamento) fat
+      into top1 from _pc c join agentes a on a.id = c.agente_id where c.equipe_id = venc.id
+     group by c.agente_id, a.nome order by 3 desc, 4 desc limit 1;
+    select c.agente_id id, a.nome, sum(c.alto) * (par->>'ponto_alto')::numeric
+        + (select count(distinct d.data) from _pd d where d.equipe_id = c.equipe_id and d.bateu and exists (select 1 from _pc c3 where c3.agente_id = c.agente_id and c3.data = d.data)) * (par->>'ponto_meta')::numeric pontos,
+        sum(c.faturamento) fat
+      into top2 from _pc c join agentes a on a.id = c.agente_id where c.agente_id is distinct from top1.id
+     group by c.agente_id, a.nome, c.equipe_id order by 3 desc, 4 desc limit 1;
+    res := res || jsonb_build_object(
+      'vencedor', jsonb_build_object('id', venc.id, 'nome', venc.nome, 'pontos', venc.pontos),
+      'agente_time', case when top1.id is not null and top1.pontos > 0 then jsonb_build_object('id', top1.id, 'nome', top1.nome, 'pontos', top1.pontos, 'valor', round(cofre * (par->>'pct_agente')::numeric / 100, 2)) end,
+      'agente_escritorio', case when top2.id is not null and top2.pontos > 0 then jsonb_build_object('id', top2.id, 'nome', top2.nome, 'pontos', top2.pontos, 'valor', round(cofre * (par->>'pct_escritorio')::numeric / 100, 2)) end,
+      'happy_hour', round(cofre * (par->>'pct_time')::numeric / 100, 2));
+  end if;
+  return res;
+end $$;
+revoke all on function public.pote_semana(date) from public, anon;
+grant execute on function public.pote_semana(date) to authenticated;
 
 /* recalcula as promoções do mês (chamada pela sincronização da planilha e pelas telas de promoções) */
 create or replace function public.gerar_promocoes(p_mes date) returns jsonb
@@ -277,6 +379,25 @@ begin
             case when array_length(quem, 1) > 1 then 'validacao' else 'carencia' end, mais_dias_uteis(r.data, 3),
             'Última conta do dia às ' || to_char(r.h, 'HH24:MI') || case when array_length(quem, 1) > 1 then ' (empate de horário: confira)' else '' end);
           n_gerados := n_gerados + 1;
+        end;
+      end loop;
+
+    -- POTE DE OURO (equipes): semana de segunda a domingo; paga 30% ao agente que mais pontuou no time vencedor
+    -- e 10% a quem mais pontuou no escritório (outra pessoa); os 60% do happy hour aparecem na tela do pote
+    elsif p.tipo = 'pote' then
+      for w in select generate_series(date_trunc('week', m_ini)::date, m_fim, '7 days')::date loop
+        continue when w + 6 < m_ini or w + 6 > m_fim or w + 6 >= hoje;
+        declare j jsonb := public.pote_semana(w); ganhadores text[] := '{}'; x jsonb; rot text; begin
+          for x, rot in select j->'agente_time', 'maior pontuação do time vencedor (' || (j->'vencedor'->>'nome') || ')' union all select j->'agente_escritorio', 'maior pontuação do escritório' loop
+            continue when x is null or jsonb_typeof(x) <> 'object';
+            perform promo_upsert(p.id, (x->>'id')::uuid, null, w::text, m_ini, (x->>'valor')::numeric, (x->>'pontos')::int,
+              (select coalesce(jsonb_object_agg(d::text, k), '{}'::jsonb) from (select data d, count(*) k from _c where agente_id = (x->>'id')::uuid and data between w and w + 6 group by 1) z),
+              'carencia', mais_dias_uteis(w + 6, 3), (x->>'pontos') || ' pontos, ' || rot || ' na semana de ' || to_char(w, 'DD/MM'));
+            ganhadores := ganhadores || ('ag:' || (x->>'id'));
+            n_gerados := n_gerados + 1;
+          end loop;
+          update promo_registros set status_antes = status, status = 'revisao', motivo = 'O resultado do pote mudou', atualizado_em = now()
+           where promocao_id = p.id and referencia = w::text and not (benef = any(ganhadores)) and status not in ('recusada','cancelada','revisao');
         end;
       end loop;
 

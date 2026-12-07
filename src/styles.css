@@ -641,3 +641,25 @@ button.efb .dot{margin-top:6px}
 .fos{text-align:right}
 .hcal small{font-weight:400}
 @media(max-width:800px){.folh{display:none}.folr{grid-template-columns:minmax(0,1fr) auto}.folr .fon:not(:nth-child(4)){display:none}.fos{grid-column:1/-1;text-align:left}}
+/* pote de ouro */
+.pote{width:150px;height:auto;display:block;margin:10px auto 4px}
+.pote.g{width:170px;margin:0}
+.pfill{transition:y .6s ease,height .6s ease}
+.phero{display:flex;gap:28px;align-items:center;flex-wrap:wrap}
+.pht{flex:1;min-width:260px}
+.pcv{font-size:40px;font-weight:700;letter-spacing:-.02em;margin:4px 0 2px;color:#B7790A}
+.pdist{margin-top:14px;border-top:1px solid var(--ln)}
+.pdist>div{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--ln);font-size:13.5px}
+.pdist>div>span:first-child{color:var(--mut);font-size:12.5px}
+.pgrid{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.pteam.win{box-shadow:inset 0 0 0 2px var(--co)}
+.ppts{text-align:center;font-size:14px;margin-bottom:10px}
+.ppts b{font-size:26px;letter-spacing:-.02em}
+.pdias{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:8px}
+.pdias>div{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;border-radius:8px;background:var(--bg);font-size:11px;color:var(--mut)}
+.pdias>div b{font-size:13px;color:var(--tx);min-height:16px}
+.pdias>div.ok{background:#FFF4D6}
+.pdias>div.ok b{color:#B7790A}
+.pdias>div.fut{opacity:.45}
+.pdias i{font-style:normal;color:#D99A0E;font-size:10px;min-height:12px}
+@media(max-width:700px){.pdist>div{grid-template-columns:1fr auto}.pdist>div>span:first-child{grid-column:1/-1}}
