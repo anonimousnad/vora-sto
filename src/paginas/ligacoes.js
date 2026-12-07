@@ -3,12 +3,16 @@
    Não é feedback: o áudio de feedback fica no próprio card.
    Na biblioteca, a ligação é a linha sem destinatário (para = null); enviar cria as linhas dos destinatários e ela continua lá. */
 import { sb } from '../sb.js';
-import { $, esc, fdt, toast, modal, closeM } from '../ui.js';
+import { $, esc, fdt, fdy, toast, modal, closeM } from '../ui.js';
 
 const TIPOS = { boa: ['Boa', 'ok'], ruim: ['Ruim', 'co'], outra: ['Outra', 'ln'] };
 const UI = { sec: 'bib', pasta: '', sel: null, q: '' };       // pasta: '' todas · 'raiz' sem pasta · id
 let L = [], PASTAS = [], ITENS = [];
-let SO_OUVE = false;                                            // agente: só recebe e ouve, sem baixar
+let SO_OUVE = false;
+let AGP = new Set();                                            // destinatários que são agentes (a ligação some para eles em 7 dias)
+const DIAS_AGENTE = 7;
+const expira = (iso) => new Date(new Date(iso).getTime() + DIAS_AGENTE * 864e5);
+const restam = (iso) => Math.max(0, Math.ceil((expira(iso) - Date.now()) / 864e5));                                            // agente: só recebe e ouve, sem baixar
 const URLS = {};
 const TR = { ativo: null, msg: '', worker: null };             // uma transcrição por vez
 const vel = () => { try { return +localStorage.getItem('sto_vel') || 1; } catch { return 1; } };
@@ -34,7 +38,7 @@ function montar(eu) {
   for (const x of L.filter((y) => y.de === eu)) {
     if (!v[x.envio]) { v[x.envio] = { ...x, chave: x.envio, nome: x.titulo || semExt(x.nome_arquivo), dest: [], pasta: null }; meus.push(v[x.envio]); }
     const it = v[x.envio];
-    if (x.para) it.dest.push({ nome: x.para_nome, resp: x.resposta, em: x.respondida_em, nova: !!x.respondida_em && !x.resposta_vista });
+    if (x.para) it.dest.push({ nome: x.para_nome, agente: AGP.has(x.para), resp: x.resposta, em: x.respondida_em, nova: !!x.respondida_em && !x.resposta_vista });
     else { it.pasta = { id: x.id, pasta_id: x.pasta_id }; it.titulo = x.titulo; it.tipo = x.tipo; it.observacao = x.observacao; it.nome = x.titulo || semExt(x.nome_arquivo); }
   }
   return { rec, env: meus.filter((x) => x.dest.length), bib: meus.filter((x) => x.pasta) };
@@ -48,6 +52,8 @@ export async function paginaLigacoes(ctx) {
   SO_OUVE = ctx.perfil.perfil === 'agente'; if (SO_OUVE) UI.sec = 'rec';
   if (L.some((x) => (x.para === eu && !x.lida_em) || (x.de === eu && x.respondida_em && !x.resposta_vista))) sb.rpc('marcar_ligacoes_vistas').then(() => {});
   if (UI.pasta && UI.pasta !== 'raiz' && !PASTAS.some((p) => p.id === UI.pasta)) UI.pasta = '';
+  const paras = [...new Set(L.filter((x) => x.de === eu && x.para).map((x) => x.para))];
+  AGP = new Set(paras.length && !SO_OUVE ? ((await sb.rpc('destinatarios_agentes', { p_ids: paras })).data || []).map((x) => x.destinatarios_agentes || x) : []);
   const S = montar(eu);
   const novasRec = S.rec.filter((x) => !x.lida_em).length, novasResp = S.env.reduce((n, x) => n + x.dest.filter((d) => d.nova).length, 0);
   const nP = (f) => S.bib.filter(f).length;
@@ -74,7 +80,7 @@ export async function paginaLigacoes(ctx) {
     const busca = [x.nome, x.agente_nome, x.observacao, x.transcricao, x.de_nome, ...x.dest.map((d) => d.nome)].filter(Boolean).join(' ').toLowerCase();
     const novo = (UI.sec === 'rec' && !x.lida_em) || (UI.sec === 'env' && x.dest.some((d) => d.nova));
     return `<button class="lrow ${x.chave === UI.sel ? 'on' : ''} ${novo ? 'nv' : ''}" data-lsel="${x.chave}" data-busca="${esc(busca)}"><span class="lt"><b>${esc(x.nome)}</b><small>${esc(meta)}</small></span>
-      <span class="ld">${dia(x.criado_em)}</span><span class="li">${x.transcricao ? '<i title="Transcrita">T</i>' : ''}${UI.sec === 'bib' && x.dest.length ? '<i title="Enviada">↑</i>' : ''}</span></button>`;
+      <span class="ld">${SO_OUVE ? `<span class="tag ${restam(x.criado_em) <= 2 ? 'co' : 'ln'}">some em ${restam(x.criado_em)} dia${restam(x.criado_em) !== 1 ? 's' : ''}</span>` : dia(x.criado_em)}</span><span class="li">${x.transcricao ? '<i title="Transcrita">T</i>' : ''}${UI.sec === 'bib' && x.dest.length ? '<i title="Enviada">↑</i>' : ''}</span></button>`;
   };
   const vazio = UI.sec === 'rec' ? (SO_OUVE ? 'Nenhuma ligação ainda. Quando o STO ou o seu head enviar, ela aparece aqui.' : 'Nenhuma ligação recebida.') : UI.sec === 'env' ? 'Nenhuma ligação enviada.' : UI.pasta ? 'Esta pasta está vazia. Use Adicionar ou arraste arquivos de áudio para cá.' : 'A biblioteca está vazia. Use Adicionar ou arraste arquivos de áudio para cá.';
   const col2 = `<section class="lcol2 ${UI.sec === 'bib' ? 'ldrop' : ''}"><div class="lhd"><h2>${esc(titulo)}</h2>${pSel ? `<button class="lgh" data-renp="${pSel.id}">Renomear</button><button class="lgh" data-delp="${pSel.id}">Excluir pasta</button>` : ''}</div>
@@ -83,7 +89,7 @@ export async function paginaLigacoes(ctx) {
 
   const col3 = `<aside class="lcol3">${it ? detalhe(it) : '<div class="lvz">Escolha uma ligação na lista.</div>'}</aside>`;
   const html = SO_OUVE
-    ? `<div class="top"><div><h1>Ligações</h1><div class="sub">Ligações que o STO e o seu head enviaram para você ouvir.</div></div></div>
+    ? `<div class="top"><div><h1>Ligações</h1><div class="sub">Ligações que o STO e o seu head enviaram para você ouvir. Cada uma fica disponível por ${DIAS_AGENTE} dias.</div></div></div>
     <div class="lib so ${it && !largo() ? 'det' : ''}">${col2}${col3}</div>`
     : `<div class="top"><div><h1>Ligações</h1><div class="sub">Gravações avulsas para treinamento e exemplos. Áudio de feedback fica no card do feedback.</div></div><button class="btn p" id="nlig">Nova ligação</button></div>
     <div class="lib ${it && !largo() ? 'det' : ''}">${col1}${col2}${col3}</div>`;
@@ -103,7 +109,9 @@ function detalhe(x) {
     bib ? `<button class="btn s lgh-d" data-tirar="${x.envio}">${x.dest.length ? 'Tirar da biblioteca' : 'Apagar'}</button>` : '',
     env ? `<button class="btn s lgh-d" data-apagar="${x.envio}">Apagar envio</button>` : '',
   ].join('');
-  const quem = rec ? `De <b>${esc(x.de_nome)}</b>` : x.dest.length ? `Enviada para <b>${x.dest.map((d) => esc(d.nome)).join(', ')}</b>` : 'Só na biblioteca';
+  const ate = fdy(expira(x.criado_em).toISOString().slice(0, 10)), exp = restam(x.criado_em) === 0;
+  const quem = rec ? `De <b>${esc(x.de_nome)}</b>${SO_OUVE ? ` · <span class="tag ${restam(x.criado_em) <= 2 ? 'co' : 'ln'}">disponível até ${ate}</span>` : ''}`
+    : x.dest.length ? `Enviada para ${x.dest.map((d) => `<b>${esc(d.nome)}</b>${d.agente ? ` <span class="tag ${exp ? 'ln' : 'yl'}">${exp ? 'já sumiu para o agente' : 'agente vê até ' + ate}</span>` : ''}`).join(', ')}` : 'Só na biblioteca';
   const resp = env ? x.dest.filter((d) => d.resp).map((d) => `<div class="lres"><b>${esc(d.nome)}</b> respondeu${d.nova ? ' <span class="tag co">nova</span>' : ''} <span class="mut">· ${hora(d.em)}</span><div>${esc(d.resp)}</div></div>`).join('') : '';
   const responder = !rec ? '' : x.resposta
     ? `<div class="lsec">Sua resposta</div><div class="lres"><span class="mut">${hora(x.respondida_em)}</span><div>${esc(x.resposta)}</div></div>`

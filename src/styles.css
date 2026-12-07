@@ -601,3 +601,19 @@ button.efb{all:unset;box-sizing:border-box;display:flex;align-items:flex-start;g
 button.efb:hover{background:var(--bg)}
 button.efb .tx{flex:1;min-width:0}
 button.efb .dot{margin-top:6px}
+
+/* financeiro */
+.fnhd{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:18px;flex-wrap:wrap;width:100%;cursor:pointer}
+.fnk{display:flex;flex-direction:column;align-items:flex-end;gap:1px}
+.fnk small{font-size:11.5px;color:var(--mut)}
+.fnk b{font-size:16px}
+.fnc{color:var(--mut);font-size:14px;width:14px;text-align:center}
+.fnb{margin-top:14px;border-top:1px solid var(--ln)}
+.fnh,.fnl{display:flex;align-items:center;gap:12px;padding:10px 2px;border-bottom:1px solid var(--ln)}
+.fnh{padding:14px 2px}
+.fnt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.fnt b{font-size:14px}
+.fnv{font-weight:600;white-space:nowrap}
+.fng{font-size:11.5px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;padding:14px 2px 4px}
+.fnf{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;margin-top:10px;border-radius:10px;background:var(--co2);font-size:14px}
+.fnf b{font-size:16px}

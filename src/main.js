@@ -16,16 +16,17 @@ import { paginaLigacoes, acoesLigacoes, contarNaoOuvidas } from './paginas/ligac
 import { paginaHead, acoesHead } from './paginas/head.js';
 import { paginaEu, acoesEu } from './paginas/eu.js';
 import { paginaTarefas, acoesTarefas } from './paginas/tarefas.js';
+import { paginaFinanceiro, acoesFinanceiro } from './paginas/financeiro.js';
 import { paginaProdutividade, paginaImportacoes, paginaPendencias, acoesProdutividade, ligarArrastar } from './paginas/produtividade.js';
 
 const ROTAS = [
-  ['eu', 'Meu perfil', 'lid'], ['resultados', 'Dashboard', 'star'], ['head', 'Meu perfil', 'lid'], ['painel', 'Resumo', 'painel'], ['produtividade', 'Produtividade', 'prod'],
+  ['eu', 'Meu perfil', 'lid'], ['resultados', 'Dashboard', 'star'], ['financeiro', 'Financeiro', 'rel'], ['head', 'Meu perfil', 'lid'], ['painel', 'Resumo', 'painel'], ['produtividade', 'Produtividade', 'prod'],
   ['importacoes', 'Importações', 'imp'], ['feedbacks', 'Feedbacks', 'fb'], ['habilidades', 'Habilidades', 'hab'],
   ['ligacoes', 'Ligações', 'audio'], ['tarefas', 'Tarefas', 'check'], ['qualidade', 'Qualidade e auditorias', 'qual'],
   ['relatorios', 'Relatórios', 'rel'], ['configuracoes', 'Configurações', 'cfg'],
 ];
 const GRUPOS = [
-  ['Resultado', ['eu', 'resultados', 'head', 'painel', 'produtividade']],
+  ['Resultado', ['eu', 'resultados', 'financeiro', 'head', 'painel', 'produtividade']],
   ['Pessoas', ['feedbacks', 'eu', 'tarefas', 'ligacoes', 'habilidades', 'qualidade']],
   ['Gestão', ['importacoes', 'relatorios', 'configuracoes']],
 ];
@@ -101,6 +102,7 @@ async function pagina(r) {
   if (r === 'head') return paginaHead(ctx);
   if (r === 'eu') return paginaEu(ctx);
   if (r === 'tarefas') return paginaTarefas(ctx);
+  if (r === 'financeiro') return paginaFinanceiro(ctx);
   if (r === 'produtividade') return paginaProdutividade(ctx);
   if (r === 'importacoes' || r === 'alertas') {
     const abas = `<div class="itabs"><a href="#importacoes" class="${r === 'importacoes' ? 'on' : ''}">Importações</a><a href="#alertas" class="${r === 'alertas' ? 'on' : ''}">Pendências${ctx.pendencias ? ` · ${ctx.pendencias}` : ''}</a></div>`;
@@ -228,8 +230,9 @@ document.addEventListener('click', async (e) => {
   acoesHead(e, ctx, render);
   acoesEu(e, ctx, render);
   acoesTarefas(e, ctx, render);
+  acoesFinanceiro(e, ctx, render);
 });
-document.addEventListener('change', (e) => { acoesLigacoes(e, ctx, render); acoesHead(e, ctx, render); acoesEu(e, ctx, render); acoesTarefas(e, ctx, render); acoesProdutividade(e, ctx, render); acoesResultados(e, ctx, render); acoesResumo(e, ctx, render); acoesHabilidades(e, ctx, render); acoesAgente(e, ctx, render); acoesRelatorios(e, ctx, render); });
+document.addEventListener('change', (e) => { acoesLigacoes(e, ctx, render); acoesHead(e, ctx, render); acoesEu(e, ctx, render); acoesTarefas(e, ctx, render); acoesFinanceiro(e, ctx, render); acoesProdutividade(e, ctx, render); acoesResultados(e, ctx, render); acoesResumo(e, ctx, render); acoesHabilidades(e, ctx, render); acoesAgente(e, ctx, render); acoesRelatorios(e, ctx, render); });
 $('#ov').addEventListener('click', (e) => { if (e.target.id === 'ov') closeM(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeM(); else if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.fq[data-ficha]')) { e.preventDefault(); acoesEquipes(e); } });
 window.addEventListener('hashchange', render);
