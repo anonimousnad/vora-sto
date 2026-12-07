@@ -6,6 +6,8 @@ import { $, esc, fdt, toast, modal, closeM } from '../ui.js';
 const TIPOS = { boa: ['Ligação boa', 'ok'], ruim: ['Ligação ruim', 'co'], outra: ['Outra', 'ln'] };
 const UI = { aba: 'rec' };
 let L = [];
+let URLS = {};
+const vel = () => { try { return +localStorage.getItem('sto_vel') || 1; } catch { return 1; } };
 
 export async function contarNaoOuvidas(ctx) {
   if (!['admin', 'lider'].includes(ctx.perfil?.perfil) || ctx.rota === 'ligacoes') return 0;   // na própria página tudo fica visto
@@ -13,11 +15,19 @@ export async function contarNaoOuvidas(ctx) {
   return Number(data) || 0;
 }
 
+// cada áudio começa na velocidade escolhida por último
+document.addEventListener('loadedmetadata', (e) => { if (e.target.matches?.('audio[data-au]')) e.target.playbackRate = vel(); }, true);
+// tocar um áudio pausa os outros
+document.addEventListener('play', (e) => { if (e.target.matches?.('audio[data-au]')) document.querySelectorAll('audio[data-au]').forEach((a) => a !== e.target && a.pause()); }, true);
+
 export async function paginaLigacoes(ctx) {
   const { data, error } = await sb.rpc('minhas_ligacoes');
   if (error) return `<div class="card">Não foi possível carregar as ligações: ${esc(error.message)}</div>`;
   L = data || [];
   const eu = ctx.perfil.id;
+  const arqs = [...new Set(L.map((x) => x.arquivo))];       // links temporários para tocar direto na página
+  URLS = {};
+  if (arqs.length) { const { data: us } = await sb.storage.from('ligacoes').createSignedUrls(arqs, 4 * 3600); for (const u of us || []) if (u.signedUrl) URLS[u.path] = u.signedUrl; }
   if (L.some((x) => (x.para === eu && !x.lida_em) || (x.de === eu && x.respondida_em && !x.resposta_vista))) sb.rpc('marcar_ligacoes_vistas').then(() => {});
   const rec = L.filter((x) => x.para === eu);
   const env = []; const vistos = {};          // enviados: um item por envio, com todos os destinatários
@@ -34,7 +44,10 @@ export async function paginaLigacoes(ctx) {
   const responder = (x) => x.resposta
     ? `<div class="sm" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--ln)"><span class="mut">Sua resposta · ${hora(x.respondida_em)}</span><div style="white-space:pre-wrap;margin-top:3px">${esc(x.resposta)}</div></div>`
     : `<div class="row" style="gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid var(--ln);flex-wrap:wrap"><button class="btn s" data-rok="${x.id}">Recebido, obrigado(a)!</button><button class="btn s" data-rmsg="${x.id}">Responder</button><span class="sm mut">Opcional</span></div><div data-rbox="${x.id}"></div>`;
-  const player = (x) => `<div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn s" data-ouvir="${x.id}">Ouvir</button><button class="btn s" data-baixar="${x.id}">Baixar</button><span data-pl="${x.id}" style="flex:1 1 260px"></span></div>`;
+  const VELS = [1, 1.25, 1.5, 2];
+  const player = (x) => `<div class="lpl"><audio controls preload="metadata" src="${esc(URLS[x.arquivo] || '')}" data-au="${x.id}"></audio>
+    <div class="lvel" role="group" aria-label="Velocidade">${VELS.map((v) => `<button class="${v === vel() ? 'on' : ''}" data-vel="${v}">${String(v).replace('.', ',')}x</button>`).join('')}</div>
+    <button class="btn s" data-baixar="${x.id}">Baixar</button></div>`;
   const lista = UI.aba === 'rec'
     ? rec.map((x) => `<div class="card mb" ${x.lida_em ? '' : 'style="border-color:var(--co)"'}><div class="row mb" style="gap:8px"><b>De ${esc(x.de_nome)}</b>${x.lida_em ? '' : '<span class="tag co">nova</span>'}</div>${info(x)}${player(x)}${responder(x)}</div>`).join('') || '<div class="card"><div class="empty">Nenhuma ligação recebida.</div></div>'
     : env.map((x) => `<div class="card mb"><div class="row mb" style="gap:8px;flex-wrap:wrap"><b>Para</b>${x.dest.map((d) => `<span class="tag ln">${esc(d.nome)}</span>`).join('')}<span class="sp"></span><button class="btn s" data-apagar="${x.envio}">Apagar envio</button></div>${info(x)}${player(x)}${x.dest.filter((d) => d.resp).map((d) => `<div class="sm" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--ln)"><b>${esc(d.nome)}</b> respondeu${d.nova ? ' <span class="tag co">nova</span>' : ''} <span class="mut">· ${hora(d.em)}</span><div style="white-space:pre-wrap;margin-top:3px">${esc(d.resp)}</div></div>`).join('')}</div>`).join('') || '<div class="card"><div class="empty">Nenhuma ligação enviada.</div></div>';
@@ -99,12 +112,11 @@ export async function acoesLigacoes(e, ctx, render) {
     if (!t) return toast('Escreva a resposta.');
     return responder(b.dataset.renv, t, render);
   }
-  const x = L.find((y) => y.id === (b.dataset.ouvir || b.dataset.baixar));
-  if (b.dataset.ouvir && x) {
-    const u = await url(x); if (!u) return;
-    const pl = document.querySelector(`[data-pl="${x.id}"]`);
-    pl.innerHTML = `<audio controls autoplay src="${esc(u)}" style="width:100%;max-width:520px;vertical-align:middle"></audio>`;
-    b.remove(); return;
+  const x = L.find((y) => y.id === b.dataset.baixar);
+  if (b.dataset.vel) {
+    const v = +b.dataset.vel; try { localStorage.setItem('sto_vel', v); } catch {}
+    const box = b.closest('.lpl'); box.querySelector('audio').playbackRate = v;
+    box.querySelectorAll('[data-vel]').forEach((y) => y.classList.toggle('on', y === b)); return;
   }
   if (b.dataset.baixar && x) {
     const u = await url(x, true); if (!u) return;

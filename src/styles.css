@@ -490,3 +490,11 @@ html,.scroll,.ov,textarea{scrollbar-width:thin;scrollbar-color:color-mix(in srgb
 .itabs{display:flex;gap:4px;border-bottom:1px solid var(--ln);margin-bottom:18px}
 .itabs a{padding:10px 14px;color:var(--mut);font-weight:500;border-bottom:2px solid transparent;text-decoration:none;white-space:nowrap}
 .itabs a.on{color:var(--ink);border-bottom-color:var(--co)}
+
+/* ligações: player com velocidade */
+.lpl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}
+.lpl audio{flex:1 1 300px;min-width:0;height:40px}
+.lvel{display:inline-flex;border:1px solid var(--ln);border-radius:9px;overflow:hidden}
+.lvel button{border:0;background:var(--sf);font:inherit;font-size:12.5px;padding:7px 10px;cursor:pointer;color:var(--mut)}
+.lvel button+button{border-left:1px solid var(--ln)}
+.lvel button.on{background:var(--gr);color:var(--cr)}
