@@ -35,7 +35,8 @@ export async function paginaPromocoes(ctx) {
   const quem = (r) => (r.agente_id ? (ag.data || []).find((a) => a.id === r.agente_id)?.nome : (ld.data || []).find((l) => l.id === r.lideranca_id)?.nome + ' (head)') || '';
   const promo = (r) => PROMOS.find((p) => p.id === r.promocao_id) || {};
   const quando = (r) => (/^\d{4}-\d{2}-\d{2}$/.test(r.referencia) ? (['rei', 'imparavel', 'pote'].includes(promo(r).tipo) ? 'semana de ' + fdy(r.referencia) : fdy(r.referencia)) : r.referencia.split('..').map(fdy).join(' a '));
-  const poteCard = poteResumo(pa.data) + consolidado(semanas, pws.map((x) => x.data), quem, hoje, mIni, mFim);
+  const ok = (j) => (j && j.semana ? j : null);
+  const poteCard = poteResumo(ok(pa.data)) + consolidado(semanas, pws.map((x) => ok(x.data)), quem, hoje, mIni, mFim);
   const grupos = {
     validar: R.filter((r) => r.status === 'validacao'),
     revisao: R.filter((r) => r.status === 'revisao'),
@@ -75,7 +76,7 @@ export async function paginaPromocoes(ctx) {
     ${poteCard}<div class="tabs">${abas.map(([k, n]) => `<button data-paba="${k}" class="${UI.aba === k ? 'on' : ''}">${n}${k !== 'promos' && grupos[k].length ? ` · ${grupos[k].length}` : ''}</button>`).join('')}</div>${corpo}`;
 }
 
-/* consolidado do mês: quem ganhou cada promoção e quanto; aviso quando a promoção vigente não foi atingida */
+/* quem ganhou cada promoção e quanto; aviso quando a promoção vigente não foi atingida */
 function consolidado(semanas, potes, quem, hoje, mIni, mFim) {
   const dm = (d) => d.slice(8, 10) + '/' + d.slice(5, 7), fimSem = (w) => new Date(new Date(w + 'T12:00:00').getTime() + 6 * 864e5).toLocaleDateString('sv');
   const vivos = R.filter((r) => !['recusada', 'cancelada'].includes(r.status));
@@ -103,8 +104,7 @@ function consolidado(semanas, potes, quem, hoje, mIni, mFim) {
     }
     linhas.push(`<div class="cons"><div class="row" style="gap:8px"><b>${esc(p.nome)}</b><span class="sp"></span><b>${brl0(tot)}</b></div>${corpo}</div>`);
   }
-  const tv = vivos.filter((r) => r.status === 'validada').reduce((a, r) => a + +r.valor, 0), tp = vivos.filter((r) => r.status !== 'validada').reduce((a, r) => a + +r.valor, 0);
-  return `<div class="card mb"><div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:6px"><h2 style="margin:0">Consolidado de ${nomeMes(UI.mes)}</h2><span class="sp"></span><span class="sm"><b>${brl0(tv)}</b> validado${tp ? ` · <span class="mut">${brl0(tp)} em validação</span>` : ''}</span></div>${linhas.join('')}</div>`;
+  return linhas.length ? `<div class="card mb">${linhas.join('')}</div>` : '';
 }
 
 /* pote de ouro da semana em andamento (parcial) */
