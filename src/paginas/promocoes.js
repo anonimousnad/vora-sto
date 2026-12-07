@@ -9,7 +9,8 @@ const brl0 = (v) => 'R$ ' + Math.round(+v || 0).toLocaleString('pt-BR');
 const nomeMes = (m) => `${MES[+m.slice(5) - 1]} de ${m.slice(0, 4)}`;
 const COMO = ['Confirmado na call', 'Confirmado por WhatsApp', 'Confirmado na ligação de desbloqueio', 'Retorno da corretora'];
 const STAT = { andamento: ['em andamento', 'ln'], carencia: ['em carência', 'yl'], validacao: ['a validar', 'co'], revisao: ['conta saiu', 'co'], validada: ['validada', 'ok'], recusada: ['recusada', 'ln'], cancelada: ['cancelada', 'ln'] };
-const TIPO = { alto: 'Perfil alto ou altíssimo', rei: 'Rei da semana', imparavel: 'Agente imparável', ultima: 'Última do dia', faixas: 'Faixa de contas no período', pote: 'Pote de ouro' };
+const TIPO = { alto: 'Perfil alto ou altíssimo', rei: 'Rei da semana', imparavel: 'Agente imparável', ultima: 'Última do dia', faixas: 'Faixa de contas no período', pote: 'Pote de ouro', percentual: 'Percentual sobre o valor das contas', goal: 'Bônus a cada N contas' };
+const PERIODO = ['faixas', 'percentual', 'goal'];
 let R = [], PROMOS = [], EQS = [], CAN = {};
 
 export async function paginaPromocoes(ctx) {
@@ -56,10 +57,12 @@ export async function paginaPromocoes(ctx) {
       : p.tipo === 'imparavel' ? `dias seguidos com conta na semana: 2 dias ${brl0(p.parametros.dois)}, 3 ou mais ${brl0(p.parametros.tres)}`
       : p.tipo === 'ultima' ? `última conta do dia depois das ${p.parametros.apos}: ${brl0(p.parametros.valor)}`
       : p.tipo === 'pote' ? `equipes; meta do dia ${p.parametros.ponto_meta} pts e alto ${p.parametros.ponto_alto} pts (${brl0(p.parametros.cofre_meta)} e ${brl0(p.parametros.cofre_alto)} no cofre); mínimo ${p.parametros.minimo} pts; ${p.parametros.pct_agente}% / ${p.parametros.pct_escritorio}% / ${p.parametros.pct_time}% happy hour`
-      : (p.parametros.faixas || []).map((f) => `${f.min} contas: ${brl0(f.valor)}`).join(' · ') + (p.alvo === 'heads' ? ' (para os heads, contas da equipe)' : '');
+      : (p.tipo === 'percentual' ? `${String(p.parametros.pct).replace('.', ',')}% sobre o valor de cada conta do período`
+        : p.tipo === 'goal' ? `${brl0(p.parametros.valor)} a cada ${p.parametros.a_cada} contas (acumula)`
+        : (p.parametros.faixas || []).map((f) => `${f.min} contas: ${brl0(f.valor)}`).join(' · ')) + (p.alvo === 'heads' ? ' (para os heads, contas da equipe)' : '');
     corpo = `<div class="card">${CAN.cria ? '<div class="row mb"><span class="sp"></span><button class="btn p s" id="pnova">Nova promoção esporádica</button></div>' : ''}
       ${PROMOS.map((p) => `<div class="prow"><div class="prt"><b>${esc(p.nome)}</b>${p.ativo ? '' : ' <span class="tag ln">encerrada</span>'}<span class="sm">${esc(desc(p))}</span>
-        <span class="sm mut">${p.inicio || p.fim ? `${p.inicio ? fdy(p.inicio) : '…'} a ${p.fim ? fdy(p.fim) : 'sem fim'}` : 'contínua'} · ${p.equipes ? p.equipes.map((e) => esc(EQS.find((x) => x.id === e)?.nome || e)).join(', ') : 'todas as equipes'}${['imparavel', 'ultima', 'rei', 'faixas', 'pote'].includes(p.tipo) ? ' · 3 dias úteis de carência' : ''}</span></div>
+        <span class="sm mut">${p.inicio || p.fim ? `${p.inicio ? fdy(p.inicio) : '…'} a ${p.fim ? fdy(p.fim) : 'sem fim'}` : 'contínua'} · ${p.equipes ? p.equipes.map((e) => esc(EQS.find((x) => x.id === e)?.nome || e)).join(', ') : 'todas as equipes'}${['imparavel', 'ultima', 'rei', 'pote', ...PERIODO].includes(p.tipo) ? ' · 3 dias úteis de carência' : ''}</span></div>
         ${CAN.cria ? `<div class="pra"><button class="btn s" data-pedit="${p.id}">Editar</button>${p.ativo ? `<button class="btn s" data-pfim="${p.id}">Encerrar</button>` : ''}</div>` : ''}</div>`).join('')}</div>`;
   } else {
     const l = grupos[UI.aba];
@@ -115,7 +118,7 @@ function formMotivo(id, acao, titulo, rotulo, render) {
 }
 
 function formPromo(render, p) {
-  const fixa = p && p.tipo !== 'faixas';
+  const fixa = p && !PERIODO.includes(p.tipo), tp0 = p?.tipo || 'faixas';
   const faixas = p?.parametros?.faixas || [{ min: '', valor: '' }, { min: '', valor: '' }];
   const campos = !fixa ? '' : p.tipo === 'alto' ? `<label class="f">Valor por cliente (R$)<input id="pp_valor" inputmode="decimal" value="${p.parametros.valor}"></label>`
     : p.tipo === 'rei' ? `<div class="fr"><label class="f">Mínimo de contas na semana<input id="pp_minimo" inputmode="numeric" value="${p.parametros.minimo}"></label><label class="f">Prêmio (R$)<input id="pp_valor" inputmode="decimal" value="${p.parametros.valor}"></label></div>`
@@ -130,9 +133,15 @@ function formPromo(render, p) {
     ${fixa ? campos : `<div class="fr"><label class="f">De<input type="date" id="ppi" required value="${p?.inicio || ''}"></label><label class="f">Até<input type="date" id="ppf" required value="${p?.fim || ''}"></label></div>
     <div class="f"><span>Para</span><div class="row" style="gap:16px;margin-top:6px"><label class="row" style="gap:6px"><input type="radio" name="ppa" value="agentes" ${p?.alvo !== 'heads' ? 'checked' : ''} style="width:auto"> Agentes</label><label class="row" style="gap:6px"><input type="radio" name="ppa" value="heads" ${p?.alvo === 'heads' ? 'checked' : ''} style="width:auto"> Heads (contas da equipe)</label></div></div>
     <div class="f"><span>Equipes</span><div class="chips" style="margin-top:6px">${EQS.map((e) => `<label class="chip nb" style="cursor:pointer"><input type="checkbox" name="ppe" value="${e.id}" ${!p?.equipes || p.equipes.includes(e.id) ? 'checked' : ''} style="margin:0 6px 0 0">${esc(e.nome)}</label>`).join('')}</div></div>
-    <div class="f"><span>Faixas (vale a mais alta que a pessoa alcançar)</span><div id="ppfx">${faixas.map((f) => `<div class="row ppf" style="gap:8px;margin-top:6px"><input class="fmin" inputmode="numeric" placeholder="contas" value="${f.min}" style="width:110px"><span class="sm mut">contas =</span><input class="fval" inputmode="decimal" placeholder="R$" value="${f.valor}" style="width:140px"></div>`).join('')}</div><button type="button" class="lgh" id="ppmais" style="margin-top:6px">+ faixa</button></div>`}
+    ${p ? '' : `<label class="f">Tipo<select id="ppt"><option value="faixas">Faixas de contas (vale a mais alta)</option><option value="percentual">Percentual sobre o valor das contas</option><option value="goal">Bônus a cada N contas</option></select></label>`}
+    <div class="fr ppk" data-k="percentual"><label class="f">Percentual (%)<input id="pp_pct" inputmode="decimal" value="${p?.parametros?.pct != null ? String(p.parametros.pct).replace('.', ',') : ''}" placeholder="Ex.: 5"></label><span></span></div>
+    <div class="fr ppk" data-k="goal"><label class="f">A cada quantas contas<input id="pp_a_cada" inputmode="numeric" value="${p?.parametros?.a_cada ?? ''}" placeholder="Ex.: 3"></label><label class="f">Bônus (R$)<input id="pp_gval" inputmode="decimal" value="${p?.parametros?.valor ?? ''}" placeholder="Ex.: 100"></label></div>
+    <div class="f ppk" data-k="faixas"><span>Faixas (vale a mais alta que a pessoa alcançar)</span><div id="ppfx">${faixas.map((f) => `<div class="row ppf" style="gap:8px;margin-top:6px"><input class="fmin" inputmode="numeric" placeholder="contas" value="${f.min}" style="width:110px"><span class="sm mut">contas =</span><input class="fval" inputmode="decimal" placeholder="R$" value="${f.valor}" style="width:140px"></div>`).join('')}</div><button type="button" class="lgh" id="ppmais" style="margin-top:6px">+ faixa</button></div>`}
     <p class="sm mut" style="margin:0">${fixa ? 'A mudança vale para o cálculo a partir de agora; o que já foi validado não muda.' : 'Entra no mês em que o período termina, depois de 3 dias úteis de carência.'}</p>
     <div class="err" id="pperr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
+  const tipoAtual = () => $('#ppt')?.value || tp0;
+  const mostra = () => document.querySelectorAll('.ppk').forEach((d) => { d.style.display = d.dataset.k === tipoAtual() ? '' : 'none'; });
+  if (!fixa) { mostra(); $('#ppt')?.addEventListener('change', mostra); }
   $('#ppmais')?.addEventListener('click', () => $('#ppfx').insertAdjacentHTML('beforeend', '<div class="row ppf" style="gap:8px;margin-top:6px"><input class="fmin" inputmode="numeric" placeholder="contas" style="width:110px"><span class="sm mut">contas =</span><input class="fval" inputmode="decimal" placeholder="R$" style="width:140px"></div>'));
   $('#fpr').addEventListener('submit', async (ev) => {
     ev.preventDefault(); const err = $('#pperr'); const num = (s) => +String(s).trim().replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.');
@@ -147,9 +156,15 @@ function formPromo(render, p) {
     } else {
       const ini = $('#ppi').value, fim = $('#ppf').value; if (!ini || !fim || fim < ini) return (err.textContent = 'Confira o período.');
       const eqs = [...document.querySelectorAll('[name=ppe]:checked')].map((x) => x.value); if (!eqs.length) return (err.textContent = 'Escolha ao menos uma equipe.');
+      const tp = tipoAtual(); let par;
+      if (tp === 'percentual') { const v = num($('#pp_pct').value); if (!(v > 0 && v <= 100)) return (err.textContent = 'Informe o percentual.'); par = { pct: v }; }
+      else if (tp === 'goal') { const a = Math.round(num($('#pp_a_cada').value)), v = num($('#pp_gval').value); if (!(a >= 1) || !(v > 0)) return (err.textContent = 'Informe a quantidade de contas e o bônus.'); par = { a_cada: a, valor: v }; }
+      else {
       const fx = [...document.querySelectorAll('.ppf')].map((d) => ({ min: num(d.querySelector('.fmin').value), valor: num(d.querySelector('.fval').value) })).filter((f) => f.min > 0 && f.valor > 0).sort((a, b) => a.min - b.min);
       if (!fx.length) return (err.textContent = 'Informe ao menos uma faixa (contas e valor).');
-      dados = { nome, tipo: 'faixas', inicio: ini, fim, alvo: document.querySelector('[name=ppa]:checked').value, equipes: eqs.length === EQS.length ? null : eqs, parametros: { faixas: fx } };
+      par = { faixas: fx };
+      }
+      dados = { nome, tipo: tp, inicio: ini, fim, alvo: document.querySelector('[name=ppa]:checked').value, equipes: eqs.length === EQS.length ? null : eqs, parametros: par };
     }
     const r = p ? await sb.from('promocoes').update(dados).eq('id', p.id) : await sb.from('promocoes').insert(dados);
     if (r.error) return (err.textContent = r.error.message);
