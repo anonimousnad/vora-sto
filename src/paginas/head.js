@@ -93,7 +93,7 @@ export async function paginaHead(ctx) {
   const nComissao = P.tipo !== 'closer' ? `${pct(pc.p)} do líquido`
     : pc.nivel === 'sem' ? 'defina as metas' : pc.nivel === 0 ? 'meta 1 ainda não batida' : `${pct(pc.p)} do líquido · meta ${pc.nivel} batida`;
   const blocos = `<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(11em,1fr))">
-    ${kpi('Faturamento bruto', brl0(M.fat), nomeMes(UI.mes))}${kpi('Faturamento líquido', brl0(R.liq), `bruto − ${pct(desc)}`)}${kpi('Volume de contas', M.n)}${kpi('Ticket médio', M.n ? brl0(M.fat / M.n) : '—')}</div>
+    ${kpi('Faturamento bruto', brl0(M.fat), nomeMes(UI.mes))}${kpi('Faturamento líquido', brl0(R.liq), `bruto − ${pct(desc)}`)}${P.tipo === 'sto' ? '' : kpi('Volume de contas', M.n) + kpi('Ticket médio', M.n ? brl0(M.fat / M.n) : '—')}</div>
     <div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(11em,1fr))">
     ${kpi('Salário fixo', P.sal == null ? '—' : brl(P.sal), P.sal == null ? 'ainda não definido' : '')}${kpi('Comissão', brl(R.comissao), nComissao)}${PRm.length ? kpi('Promoções', brl(promoOk), promoParc ? `+ ${brl0(promoParc)} em validação` : 'validadas') : ''}${kpi('Valor total', brl(R.total), P.sal == null ? 'só a comissão, sem o salário' : 'salário + comissão' + (promoOk ? ' + promoções' : ''), 'hl')}</div>`;
   const STp = { andamento: ['em andamento', 'ln'], carencia: ['validação em andamento', 'yl'], validacao: ['validação em andamento', 'yl'], revisao: ['em revisão', 'co'], validada: ['validada', 'ok'] };
@@ -116,8 +116,8 @@ export async function paginaHead(ctx) {
     ${P.tipo === 'closer' && mt?.unidade === 'contas' ? `<label class="f">Contas<input id="hcalcn" class="hin" inputmode="numeric" value="${esc(UI.calcN)}" placeholder="Ex.: 40"></label>` : ''}</div></div>
     <div class="hcal" id="hres">${linhasCalc()}</div></div>`;
 
-  const hist = `<div class="card"><h2>Últimos 6 meses</h2><div class="scroll"><table class="t"><thead><tr><th>Mês</th><th class="r">Faturamento</th><th class="r">Contas</th><th class="r">Comissão</th><th class="r">Total</th></tr></thead><tbody>
-    ${meses.map((m) => { const p = porMes[m], pp = pctDe(P, p.fat, p.n, metaDoMes(metas, m)), r = calcular(p.fat, desc, pp.p, P.sal); return `<tr ${m === UI.mes ? 'class="sel"' : ''}><td>${MES[+m.slice(5) - 1].slice(0, 3)}/${m.slice(2, 4)}</td><td class="r">${brl0(p.fat)}</td><td class="r">${p.n}</td><td class="r">${p.n ? brl0(r.comissao) + (P.tipo === 'closer' ? ` <span class="mut">(${pct(pp.p)})</span>` : '') : '—'}</td><td class="r"><b>${p.n ? brl0(r.total) : '—'}</b></td></tr>`; }).join('')}
+  const hist = `<div class="card"><h2>Últimos 6 meses</h2><div class="scroll"><table class="t"><thead><tr><th>Mês</th><th class="r">Faturamento</th>${P.tipo === 'sto' ? '' : '<th class="r">Contas</th>'}<th class="r">Comissão</th><th class="r">Total</th></tr></thead><tbody>
+    ${meses.map((m) => { const p = porMes[m], pp = pctDe(P, p.fat, p.n, metaDoMes(metas, m)), r = calcular(p.fat, desc, pp.p, P.sal); return `<tr ${m === UI.mes ? 'class="sel"' : ''}><td>${MES[+m.slice(5) - 1].slice(0, 3)}/${m.slice(2, 4)}</td><td class="r">${brl0(p.fat)}</td>${P.tipo === 'sto' ? '' : `<td class="r">${p.n}</td>`}<td class="r">${p.n || p.fat ? brl0(r.comissao) + (P.tipo === 'closer' ? ` <span class="mut">(${pct(pp.p)})</span>` : '') : '—'}</td><td class="r"><b>${p.n ? brl0(r.total) : '—'}</b></td></tr>`; }).join('')}
     </tbody></table></div></div>`;
 
   const pag = P.tipo === 'sto' || perfil !== 'admin' ? await blocoPagamento(ctx) : '';
