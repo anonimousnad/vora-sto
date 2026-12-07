@@ -691,3 +691,12 @@ button.prow.fbr:last-child{border-bottom:0}
 .mst b{font-size:17px;color:#fff}
 .mpo .pote{width:110px;margin:0}
 .mpo{display:flex;flex-direction:column;gap:10px}
+/* avisos em pop-up */
+#avisos{position:fixed;top:16px;right:16px;z-index:80;display:flex;flex-direction:column;gap:8px;width:min(340px,calc(100vw - 32px))}
+.aviso{position:relative;background:var(--sf);border:1px solid var(--ln);border-left:4px solid var(--gr);border-radius:12px;padding:12px 34px 12px 14px;box-shadow:0 8px 24px rgba(0,0,0,.12);display:flex;flex-direction:column;gap:2px;cursor:pointer;animation:avin .25s ease;transition:opacity .5s,transform .5s}
+.aviso.venda{border-left-color:var(--co)}
+.aviso b{font-size:14px}
+.aviso span{font-size:13px;color:var(--mut)}
+.aviso .ax{position:absolute;top:6px;right:8px;border:0;background:none;font-size:18px;color:var(--mut);cursor:pointer}
+.aviso.sai{opacity:0;transform:translateX(20px)}
+@keyframes avin{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}

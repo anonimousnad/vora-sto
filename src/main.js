@@ -2,6 +2,7 @@
 import './styles.css';
 import { sb, configurado, loginDe, emailDe, REGRAS, PERFIS } from './sb.js';
 import { $, esc, ic, LOGO, fixLogos, ini, toast, modal, closeM } from './ui.js';
+import { conferirAvisos } from './avisos.js';
 import { paginaAcessos, acoesAcessos } from './paginas/acessos.js';
 import { paginaCadastro, acoesCadastro } from './paginas/cadastro.js';
 import { paginaResultados, acoesResultados, desenharPotencial } from './paginas/resultados.js';
@@ -35,6 +36,7 @@ const GRUPOS = [
   ['Gestão', ['folha', 'promocoes', 'importacoes', 'relatorios', 'configuracoes']],
 ];
 
+const AUTO = { tela: Date.now(), rodando: false };   // atualização automática (fim do arquivo)
 export const ctx = { sessao: null, perfil: null, escopo: null, rota: 'login', col: localStorage.getItem('sto.col') === '1' };
 const pode = (r) => !!ctx.perfil && PERFIS[ctx.perfil.perfil]?.rotas.includes(r);
 
@@ -162,6 +164,7 @@ export async function render() {
   ctx.naoOuvidas = nao; ctx.pagamentos = pg;
   app.innerHTML = shell(corpo);
   if (mesma) { window.scrollTo(0, y); const m = document.querySelector('.main'); if (m) m.scrollTop = ym; } else window.scrollTo(0, 0);
+  AUTO.tela = Date.now();
   if (ctx.rota === 'resultados') desenharPotencial();
   if (ctx.rota === 'painel') desenharHoras();
   fixLogos();
@@ -257,3 +260,20 @@ window.addEventListener('hashchange', render);
   }
   render();
 })();
+
+/* ---------------- atualização automática ----------------
+   A cada minuto confere se chegou algo novo (avisos.js) e mostra em pop-up.
+   A cada 3 minutos a tela aberta busca os dados de novo, sem atrapalhar quem está digitando ou com uma janela aberta. */
+const ocupado = () => !ctx.perfil || ['login', 'primeiro-acesso'].includes(ctx.rota) || document.hidden
+  || $('#ov')?.classList.contains('on') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+async function novidades() {
+  if (!ctx.perfil || document.hidden || AUTO.rodando) return;
+  try { await conferirAvisos(ctx, contarPagamentos); } catch { /* sem rede: tenta no próximo minuto */ }
+}
+async function atualizarTela() {
+  if (AUTO.rodando || ocupado()) return;
+  AUTO.rodando = true; try { await render(); AUTO.tela = Date.now(); } finally { AUTO.rodando = false; }
+}
+setInterval(novidades, 60e3);
+setInterval(() => { if (Date.now() - AUTO.tela >= 180e3) atualizarTela(); }, 30e3);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - AUTO.tela > 60e3) { atualizarTela(); novidades(); } });

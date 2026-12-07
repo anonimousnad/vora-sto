@@ -14,7 +14,8 @@ function abasDe(pf) {
   if (pf === 'agente') return [['minhas', 'Minhas tarefas']];
   if (pf === 'lider') return [['agentes', 'Equipe'], ['minhas', 'Minhas tarefas']];
   if (pf === 'admin') return [['agentes', 'Agentes'], ['minhas', 'Minhas tarefas']];
-  return [['agentes', 'Agentes'], ['gestao', 'STO e heads']];               // diretoria
+  if (pf === 'diretoria') return [['agentes', 'Agentes'], ['gestao', 'STO e heads'], ['minhas', 'Minhas tarefas']];
+  return [['minhas', 'Minhas tarefas']];                                    // closer, financeiro, suporte
 }
 
 export async function paginaTarefas(ctx) {
@@ -33,7 +34,7 @@ export async function paginaTarefas(ctx) {
   const hoje = today();
 
   // modo da aba: quem cria, quem só move, quem só olha
-  MODO = UI.aba === 'minhas' ? { lista: T.filter((t) => (pf === 'agente' ? t.agente_id : t.para_perfil === eu)), cria: false, move: true, rpc: true, quem: null }
+  MODO = UI.aba === 'minhas' ? { lista: T.filter((t) => (pf === 'agente' ? t.agente_id : t.para_perfil === eu)), cria: true, proprio: { eu, agente: pf === 'agente' ? ctx.perfil.agente_id : null }, move: true, rpc: true, quem: null }
     : UI.aba === 'gestao' ? { lista: T.filter((t) => t.para_perfil), cria: true, move: true, rpc: false, quem: 'conta' }
     : { lista: T.filter((t) => t.agente_id), cria: pf !== 'diretoria', move: pf !== 'diretoria', rpc: false, quem: 'agente' };
   const nomeDe = (t) => (t.agente_id ? AGS.find((a) => a.id === t.agente_id)?.nome : CONTAS.find((c) => c.id === t.para_perfil)?.nome) || '';
@@ -70,9 +71,9 @@ export async function paginaTarefas(ctx) {
     : MODO.quem === 'conta' ? `<select id="tpara" aria-label="Para"><option value="">Todos</option>${CONTAS.map((c) => `<option value="${c.id}" ${UI.para === c.id ? 'selected' : ''}>${esc(c.nome)} · ${c.perfil === 'admin' ? 'STO' : 'head' + (c.equipe ? ' · ' + esc(c.equipe) : '')}</option>`).join('')}</select>` : '';
   const abasH = abas.length > 1 ? `<div class="tabs">${abas.map(([k, n]) => { const q = k === 'minhas' ? T.filter((t) => (pf === 'agente' ? t.agente_id : t.para_perfil === eu) && t.status !== 'feito').length : 0; return `<button data-taba="${k}" class="${UI.aba === k ? 'on' : ''}">${n}${q ? ` · ${q}` : ''}</button>`; }).join('')}</div>` : '';
   const quadro = `<div class="kb">${COLS.map(([k, n]) => { const l = vis.filter((t) => t.status === k); return `<section class="kbc"><div class="kbh"><b>${n}</b><span>${l.length}</span></div>${l.map(card).join('') || '<div class="kbv">Nada aqui.</div>'}</section>`; }).join('')}</div>`;
-  const sub = UI.aba === 'minhas' ? (pf === 'agente' ? 'Tarefas que o seu head passou para você. Mova o card conforme for fazendo e marque o checklist.' : 'Tarefas que a diretoria passou para você.')
+  const sub = UI.aba === 'minhas' ? 'As que passaram para você e as que você criou para si. Mova o card conforme for fazendo e marque o checklist.'
     : UI.aba === 'gestao' ? 'Tarefas que a diretoria passa para o STO e os heads.' : pf === 'diretoria' ? 'Tarefas que os heads e o STO passaram para os agentes.' : 'Tarefas com prazo e checklist para os agentes.';
-  return `<div class="top"><div><h1>${pf === 'agente' ? 'Minhas tarefas' : 'Tarefas'}</h1><div class="sub">${sub}</div></div><div class="ctrls">${filtros}${MODO.cria ? '<button class="btn p" id="tnova">Nova tarefa</button>' : ''}</div></div>${abasH}${acomp}${quadro}`;
+  return `<div class="top"><div><h1>${abas.length === 1 ? 'Minhas tarefas' : 'Tarefas'}</h1><div class="sub">${sub}</div></div><div class="ctrls">${filtros}${MODO.cria ? '<button class="btn p" id="tnova">Nova tarefa</button>' : ''}</div></div>${abasH}${acomp}${quadro}`;
 }
 
 function abrir(id) {
@@ -83,15 +84,16 @@ function abrir(id) {
     <p class="sm mut" style="margin-top:0">${MODO.quem && quem ? esc(quem) + ' · ' : ''}${t.prazo ? 'Prazo ' + fdy(t.prazo) : 'Sem prazo'} · ${COLS.find(([k]) => k === t.status)[1]}</p>
     ${t.descricao ? `<p style="white-space:pre-wrap">${esc(t.descricao)}</p>` : ''}
     ${it.length ? `<div class="lbl" style="margin:14px 0 6px">Checklist</div><div class="tcl">${it.map((x, i) => `<label><input type="checkbox" data-tchk="${t.id}|${i}" ${x.ok ? 'checked' : ''} ${MODO.move ? '' : 'disabled'}> <span>${esc(x.t)}</span></label>`).join('')}</div>` : ''}
-    <div class="foot">${MODO.cria ? `<button class="btn" data-tdel="${t.id}">Excluir</button><button class="btn" data-tedit="${t.id}">Editar</button>` : ''}<button class="btn p" data-close>Fechar</button></div>`);
+    ${MODO.proprio && t.criado_por !== MODO.proprio.eu ? '<p class="sm mut">Tarefa atribuída a você.</p>' : ''}
+    <div class="foot">${MODO.cria && (!MODO.proprio || t.criado_por === MODO.proprio.eu) ? `<button class="btn" data-tdel="${t.id}">Excluir</button><button class="btn" data-tedit="${t.id}">Editar</button>` : ''}<button class="btn p" data-close>Fechar</button></div>`);
 }
 
 function form(render, t) {
-  const it = t?.checklist || [], conta = MODO.quem === 'conta';
+  const it = t?.checklist || [], conta = MODO.quem === 'conta', proprio = MODO.proprio;
   const opts = conta ? CONTAS.map((c) => [c.id, `${c.nome} · ${c.perfil === 'admin' ? 'STO' : 'head' + (c.equipe ? ' · ' + c.equipe : '')}`]) : AGS.map((a) => [a.id, a.nome]);
   const atual = t ? (t.agente_id || t.para_perfil) : conta ? UI.para : UI.ag;
-  modal(`<h2>${t ? 'Editar tarefa' : 'Nova tarefa'}</h2><form class="form" id="ftar">
-    <label class="f">${conta ? 'Para' : 'Agente'}<select id="tfag" required ${t ? 'disabled' : ''}><option value="">Selecione</option>${opts.map(([id, n]) => `<option value="${id}" ${atual === id ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+  modal(`<h2>${t ? 'Editar tarefa' : proprio ? 'Nova tarefa para mim' : 'Nova tarefa'}</h2><form class="form" id="ftar">
+${proprio ? '' : `    <label class="f">${conta ? 'Para' : 'Agente'}<select id="tfag" required ${t ? 'disabled' : ''}><option value="">Selecione</option>${opts.map(([id, n]) => `<option value="${id}" ${atual === id ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`}
     <label class="f">Título<input id="tftit" maxlength="140" required value="${esc(t?.titulo || '')}" placeholder="${conta ? 'Ex.: Enviar o relatório do mês' : 'Ex.: Ouvir 3 ligações de fechamento'}"></label>
     <div class="fr"><label class="f">Prazo<input type="date" id="tfpr" value="${t?.prazo || ''}"></label><span></span></div>
     <label class="f">Descrição (opcional)<textarea id="tfdes" rows="3">${esc(t?.descricao || '')}</textarea></label>
@@ -100,13 +102,13 @@ function form(render, t) {
   $('#tftit').focus();
   $('#ftar').addEventListener('submit', async (ev) => {
     ev.preventDefault(); const err = $('#tferr');
-    const dest = t ? (t.agente_id || t.para_perfil) : $('#tfag').value, tit = $('#tftit').value.trim();
+    const dest = t ? (t.agente_id || t.para_perfil) : proprio ? (proprio.agente || proprio.eu) : $('#tfag').value, tit = $('#tftit').value.trim();
     if (!dest) return (err.textContent = conta ? 'Escolha para quem é a tarefa.' : 'Escolha o agente.');
     if (!tit) return (err.textContent = 'Dê um título.');
     const antes = Object.fromEntries(it.map((x) => [x.t, x.ok]));
     const checklist = $('#tfcl').value.split('\n').map((x) => x.trim()).filter(Boolean).map((x) => ({ t: x, ok: !!antes[x] }));
     const dados = { titulo: tit, prazo: $('#tfpr').value || null, descricao: $('#tfdes').value.trim() || null, checklist, atualizado_em: new Date().toISOString() };
-    const r = t ? await sb.from('tarefas').update(dados).eq('id', t.id) : await sb.from('tarefas').insert({ ...dados, ...(conta ? { para_perfil: dest } : { agente_id: dest }) });
+    const r = t ? await sb.from('tarefas').update(dados).eq('id', t.id) : await sb.from('tarefas').insert({ ...dados, ...(proprio ? (proprio.agente ? { agente_id: proprio.agente } : { para_perfil: proprio.eu }) : conta ? { para_perfil: dest } : { agente_id: dest }) });
     if (r.error) return (err.textContent = r.error.message);
     closeM(); toast(t ? 'Tarefa atualizada.' : 'Tarefa criada.'); render();
   });

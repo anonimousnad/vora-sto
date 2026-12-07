@@ -27,7 +27,7 @@ export const PERFIS = {
   lider: { nome: 'Liderança', rotas: ['resultados', 'pote', 'head', 'painel', 'produtividade', 'feedbacks', 'habilidades', 'qualidade', 'relatorios', 'agente', 'equipes', 'ligacoes', 'tarefas'] },
   diretoria: { nome: 'Diretoria', rotas: ['resultados', 'financeiro', 'promocoes', 'painel', 'produtividade', 'feedbacks', 'habilidades', 'qualidade', 'relatorios', 'agente', 'equipes', 'tarefas'] },
   agente: { nome: 'Agente', rotas: ['eu', 'tarefas', 'ligacoes'] },
-  financeiro: { nome: 'Financeiro', rotas: ['financeiro', 'folha', 'promocoes', 'agente'] },
-  suporte: { nome: 'Suporte', rotas: ['promocoes', 'qualidade', 'agente'] },
-  closer: { nome: 'Closer', rotas: ['resultados', 'head', 'painel', 'produtividade', 'feedbacks', 'habilidades', 'agente', 'equipes'] },
+  financeiro: { nome: 'Financeiro', rotas: ['financeiro', 'folha', 'promocoes', 'agente', 'tarefas'] },
+  suporte: { nome: 'Suporte', rotas: ['promocoes', 'qualidade', 'agente', 'tarefas'] },
+  closer: { nome: 'Closer', rotas: ['resultados', 'head', 'painel', 'produtividade', 'feedbacks', 'habilidades', 'agente', 'equipes', 'tarefas'] },
 };
