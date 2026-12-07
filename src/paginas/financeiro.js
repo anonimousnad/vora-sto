@@ -21,15 +21,16 @@ export async function paginaFinanceiro(ctx) {
   const meses = [...Array(6)].map((_, i) => { const d = new Date(+hoje.slice(0, 4), +hoje.slice(5, 7) - 1 - i, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; });
   sb.rpc('gerar_promocoes', { p_mes: `${UI.mes}-01` }).then(() => {});
   let C;
-  try { C = await calcularMes(UI.mes, { sto: tudo, closers: tudo }); } catch (e) { return `<div class="card">Não foi possível calcular: ${esc(e.message)}</div>`; }
+  try { C = await calcularMes(UI.mes, { sto: tudo, closers: tudo, contas: tudo }); } catch (e) { return `<div class="card">Não foi possível calcular: ${esc(e.message)}</div>`; }
   D = { C, edita };
   const P = C.pessoas;
   const soma = (f, k) => P.filter(f).reduce((s, x) => s + (x[k] || 0), 0);
   const linha = (x, destaque) => {
     const promos = x.promos.length ? `<div class="fnp">${x.promos.map((p) => `<span class="tag ${p.status === 'validada' ? 'ok' : 'yl'}" title="${esc(p.detalhe || '')}">${esc(p.nome)} ${brl0(p.valor)}${p.status === 'validada' ? '' : ' · ' + STAT[p.status]}</span>`).join('')}</div>` : '';
-    return `<div class="${destaque ? 'fnh' : 'fnl'}">${destaque ? `<span class="av">${esc(ini(x.nome))}</span>` : ''}<div class="fnt"><b>${esc(x.nome)}</b>${x.desligado ? ' <span class="tag ln">desligado</span>' : ''}
-      <span class="sm mut">${destaque ? x.papel + ' · ' : `${x.contas} conta${x.contas !== 1 ? 's' : ''} · ${brl0(x.fat)} · `}${esc(x.explica)}${x.comissao ? ` = ${brl0(x.comissao)} de comissão` : ''}</span>${promos}</div>
-      <div class="fnv">${x.regraOk ? brl(x.total) : '<span class="mut">a definir</span>'}${x.desconto ? `<small class="neg">− ${brl0(x.desconto)} em ocorrências</small>` : ''}${x.promoParcial ? `<small>+ ${brl0(x.promoParcial)} em validação</small>` : ''}</div></div>`;
+    const extra = (x.desconto ? `<small class="neg">− ${brl0(x.desconto)} em ocorrências</small>` : '') + (x.promoParcial ? `<small>+ ${brl0(x.promoParcial)} em validação</small>` : '');
+    return `<div class="fnl ${destaque ? 'fnh' : ''}" data-fnp>${destaque ? `<span class="av">${esc(ini(x.nome))}</span>` : ''}<div class="fnt"><b>${esc(x.nome)}</b>${x.desligado ? ' <span class="tag ln">desligado</span>' : ''}${destaque ? ` <span class="sm mut">${x.papel}</span>` : ''}
+      <div class="fdet"><span class="sm mut">${destaque ? '' : `${x.contas} conta${x.contas !== 1 ? 's' : ''} · ${brl0(x.fat)} · `}${esc(x.explica)}${x.comissao ? ` = ${brl0(x.comissao)} de comissão` : ''}</span>${promos}${extra ? `<div class="fnv2">${extra}</div>` : ''}</div></div>
+      <div class="fnv">${x.regraOk ? brl(x.total) : '<span class="mut">a definir</span>'}</div></div>`;
   };
   const card = (id, titulo, fat, gente, cabeca) => {
     const folha = gente.reduce((s, x) => s + (x.regraOk ? x.total : 0), 0) + (cabeca ? cabeca.total : 0), parcial = gente.reduce((s, x) => s + x.promoParcial, 0) + (cabeca?.promoParcial || 0);
@@ -118,6 +119,7 @@ export function acoesFinanceiro(e, ctx, render) {
   if (ctx.rota !== 'financeiro') return;
   if (e.type === 'change' && e.target.id === 'fnmes') { UI.mes = e.target.value; return render(); }
   if (e.type !== 'click') return;
+  const pl = e.target.closest('[data-fnp]'); if (pl) { pl.classList.toggle('on'); return; }
   const b = e.target.closest('[data-fneq]');
   if (b) { const id = b.dataset.fneq; UI.aberto[id] = UI.aberto[id] === false; return render(); }
   if (e.target.closest('#fnreg') && D?.edita) return formRegras(render);
