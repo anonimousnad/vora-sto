@@ -5,6 +5,7 @@
      meta 1 → % da meta 1; meta 2 → soma o % da meta 2. As metas podem ser em contas ou em faturamento.
    Líquido = bruto − desconto. Percentuais em configurações; salários sigilosos (só a administração e o dono). Diretoria não tem este módulo. */
 import { sb } from '../sb.js';
+import { vigentes, comissoesExtras } from '../calculo.js';
 import { blocoPagamento } from './pagamento.js';
 import { $, esc, ini, MES, today, toast, modal, closeM } from '../ui.js';
 
@@ -77,6 +78,9 @@ export async function paginaHead(ctx) {
   }
   const promoOk = PRm.filter((x) => x.status === 'validada').reduce((s2, x) => s2 + +x.valor, 0), promoParc = PRm.filter((x) => x.status !== 'validada').reduce((s2, x) => s2 + +x.valor, 0);
   R.total += promoOk;
+  const { data: CRG } = await sb.from('comissoes_regras').select('*');
+  const EXT = P.tipo === 'sto' ? [] : comissoesExtras(vigentes(CRG, UI.mes, P.tipo === 'head' ? 'heads' : 'closers', P.equipe_id), M.n, M.fat);
+  const extT = EXT.reduce((s2, x) => s2 + x.valor, 0); R.comissao += extT; R.total += extT;
   const kpi = (l2, v, n, cls = '') => `<div class="kpi ${cls}"><div class="l">${l2}</div><div class="v">${v}</div>${n ? `<div class="n">${n}</div>` : ''}</div>`;
   // closer: auxílios, impacto na equipe e efetividade no mês
   let prodCl = '';
@@ -111,7 +115,7 @@ export async function paginaHead(ctx) {
   const blocos = `<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(11em,1fr))">
     ${kpi('Faturamento bruto', brl0(M.fat), nomeMes(UI.mes))}${kpi('Faturamento líquido', brl0(R.liq), `bruto − ${pct(desc)}`)}${P.tipo === 'sto' ? '' : kpi('Volume de contas', M.n) + kpi('Ticket médio', M.n ? brl0(M.fat / M.n) : '—')}</div>
     <div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(11em,1fr))">
-    ${kpi('Salário fixo', P.sal == null ? '—' : brl(P.sal), P.sal == null ? 'ainda não definido' : '')}${kpi('Comissão', brl(R.comissao), nComissao)}${PRm.length ? kpi('Promoções', brl(promoOk), promoParc ? `+ ${brl0(promoParc)} em validação` : 'validadas') : ''}${kpi('Valor total', brl(R.total), P.sal == null ? 'só a comissão, sem o salário' : 'salário + comissão' + (promoOk ? ' + promoções' : ''), 'hl')}</div>`;
+    ${kpi('Salário fixo', P.sal == null ? '—' : brl(P.sal), P.sal == null ? 'ainda não definido' : '')}${kpi('Comissão', brl(R.comissao), nComissao + (extT ? ` · inclui ${EXT.map((x) => esc(x.nome) + ' ' + brl0(x.valor)).join(', ')}` : ''))}${PRm.length ? kpi('Promoções', brl(promoOk), promoParc ? `+ ${brl0(promoParc)} em validação` : 'validadas') : ''}${kpi('Valor total', brl(R.total), P.sal == null ? 'só a comissão, sem o salário' : 'salário + comissão' + (promoOk ? ' + promoções' : ''), 'hl')}</div>`;
   const STp = { andamento: ['em andamento', 'ln'], carencia: ['validação em andamento', 'yl'], validacao: ['validação em andamento', 'yl'], revisao: ['em revisão', 'co'], validada: ['validada', 'ok'] };
   const eqPromos = P.tipo === 'head' && PReq.length ? `<div class="card mb"><div class="row mb"><h2 style="margin:0">Promoções da equipe</h2><span class="sp"></span><span class="sm"><b>${brl0(PReq.filter((x) => x.status === 'validada').reduce((s2, x) => s2 + +x.valor, 0))}</b> validadas · <span class="mut">${brl0(PReq.filter((x) => x.status !== 'validada').reduce((s2, x) => s2 + +x.valor, 0))} em validação</span></span></div>
     ${PReq.map((x) => `<div class="prow"><div class="prt"><b>${esc(x.nome)}</b><span class="sm">${esc(x.promocoes?.nome || '')}</span><span class="sm mut">${esc(x.detalhe || '')}</span></div><div class="prv"><b>${brl0(x.valor)}</b><span class="tag ${STp[x.status][1]}">${STp[x.status][0]}</span></div></div>`).join('')}</div>` : '';

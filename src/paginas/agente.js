@@ -163,7 +163,8 @@ export async function paginaAgente(ctx) {
     if (X && !X.regraOk) corpo = '<div class="card"><div class="empty">A regra salarial dos agentes ainda não foi cadastrada.</div></div>';
     else if (X) corpo = `<div class="card"><div class="hcal">
       <div><span>Salário fixo</span><b>${X.fixo != null ? brl2(X.fixo) : '—'}</b></div>
-      <div><span>Comissão <small class="mut">(${esc(String(X.explica || '').replace(/^fixo [^+]*\+ /, ''))})</small></span><b>${brl2(X.comissao)}</b></div>
+      <div><span>Comissão <small class="mut">(${esc(String(X.explica || '').replace(/^fixo [^+]*\+ /, ''))})</small></span><b>${brl2(X.comissao - X.extras.reduce((s, e) => s + e.valor, 0))}</b></div>
+      ${X.extras.map((e) => `<div><span>${esc(e.nome)} <small class="mut">${esc(e.como)}</small></span><b>${brl2(e.valor)}</b></div>`).join('')}
       ${X.promos.filter((p) => p.status === 'validada').map((p) => `<div><span>${esc(p.nome)} <small class="mut">${esc(p.detalhe || '')}</small></span><b>${brl2(p.valor)}</b></div>`).join('')}
       ${X.descontos.map((d) => `<div><span>Ocorrência · ${esc(d.nome)} <small class="mut">${fdy(d.data)}</small></span><b>− ${brl2(d.valor)}</b></div>`).join('')}
       <div class="tot"><span>Total</span><b>${brl2(X.total)}</b></div></div>

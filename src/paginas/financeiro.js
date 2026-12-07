@@ -29,7 +29,7 @@ export async function paginaFinanceiro(ctx) {
     const promos = x.promos.length ? `<div class="fnp">${x.promos.map((p) => `<span class="tag ${p.status === 'validada' ? 'ok' : 'yl'}" title="${esc(p.detalhe || '')}">${esc(p.nome)} ${brl0(p.valor)}${p.status === 'validada' ? '' : ' · ' + STAT[p.status]}</span>`).join('')}</div>` : '';
     const extra = (x.desconto ? `<small class="neg">− ${brl0(x.desconto)} em ocorrências</small>` : '') + (x.promoParcial ? `<small>+ ${brl0(x.promoParcial)} em validação</small>` : '');
     return `<div class="fnl ${destaque ? 'fnh' : ''}" data-fnp>${destaque ? `<span class="av">${esc(ini(x.nome))}</span>` : ''}<div class="fnt"><b>${esc(x.nome)}</b>${x.desligado ? ' <span class="tag ln">desligado</span>' : ''}${destaque ? ` <span class="sm mut">${x.papel}</span>` : ''}
-      <div class="fdet"><span class="sm mut">${destaque ? '' : `${x.contas} conta${x.contas !== 1 ? 's' : ''} · ${brl0(x.fat)} · `}${esc(x.explica)}${x.comissao ? ` = ${brl0(x.comissao)} de comissão` : ''}</span>${promos}${extra ? `<div class="fnv2">${extra}</div>` : ''}</div></div>
+      <div class="fdet"><span class="sm mut">${destaque ? '' : `${x.contas} conta${x.contas !== 1 ? 's' : ''} · ${brl0(x.fat)} · `}${esc(x.explica)}${x.comissao ? ` = ${brl0(x.comissao - (x.extras || []).reduce((s, e) => s + e.valor, 0))} de comissão` : ''}${(x.extras || []).map((e) => ` + ${esc(e.nome)} ${brl0(e.valor)}`).join('')}</span>${promos}${extra ? `<div class="fnv2">${extra}</div>` : ''}</div></div>
       <div class="fnv">${x.regraOk ? brl(x.total) : '<span class="mut">a definir</span>'}</div></div>`;
   };
   const card = (id, titulo, fat, gente, cabeca) => {
@@ -49,7 +49,7 @@ export async function paginaFinanceiro(ctx) {
   const totFolha = P.reduce((s, x) => s + (x.regraOk ? x.total : 0), 0);
   const kpi = (l, v, n, cls = '') => `<div class="kpi ${cls}"><div class="l">${l}</div><div class="v">${v}</div>${n ? `<div class="n">${n}</div>` : ''}</div>`;
   return `<div class="top"><div><h1>Financeiro</h1><div class="sub">Salário final por pessoa${tudo ? '' : ' (heads e agentes)'}. Líquido = faturamento − ${pct(C.desc)}. Promoções em validação ficam à parte, fora do total.</div></div>
-    <div class="ctrls"><select id="fnmes" aria-label="Mês">${meses.map((m) => `<option value="${m}" ${m === UI.mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select>${edita ? '<button class="btn s" id="fnhist">Histórico</button><button class="btn p" id="fnreg">Regras de remuneração</button>' : ''}</div></div>
+    <div class="ctrls"><select id="fnmes" aria-label="Mês">${meses.map((m) => `<option value="${m}" ${m === UI.mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select>${edita ? '<button class="btn s" id="fnhist">Histórico</button><button class="btn s" id="fncom">Comissões</button><button class="btn p" id="fnreg">Regras de remuneração</button>' : ''}</div></div>
     <div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">${kpi('Faturamento', brl0(C.fatTotal), nomeMes(UI.mes))}${kpi('Promoções validadas', brl0(soma(() => true, 'promoValidada')))}${kpi('Em validação', brl0(soma(() => true, 'promoParcial')), 'parcial, fora do total')}${kpi('Folha total', brl0(totFolha), C.fatTotal ? `${pct(Math.round(totFolha / C.fatTotal * 1000) / 10)} do faturamento` : '', 'hl')}</div>
     ${C.regraOk ? '' : '<div class="note mb">A regra salarial dos agentes ainda não foi cadastrada: os agentes aparecem como "a definir" e ficam fora da folha.</div>'}
     ${blocos}${closers.length ? card('closers', 'Closers', null, closers) : ''}${sto.length ? card('sto', 'STO', null, sto) : ''}`;
@@ -124,4 +124,54 @@ export function acoesFinanceiro(e, ctx, render) {
   if (b) { const id = b.dataset.fneq; UI.aberto[id] = UI.aberto[id] === false; return render(); }
   if (e.target.closest('#fnreg') && D?.edita) return formRegras(render);
   if (e.target.closest('#fnhist') && D?.edita) return verHistorico();
+  if (e.target.closest('#fncom') && D?.edita) return verComissoes(render);
+}
+
+/* comissões adicionais fixas: valem todo mês (desde o mês de início) até serem encerradas */
+const ALVO = { agentes: 'Agentes', heads: 'Heads (contas da equipe)', closers: 'Closers (contas das equipes que atendem)' };
+async function verComissoes(render) {
+  const [cr, eq] = await Promise.all([sb.from('comissoes_regras').select('*').order('criado_em'), sb.from('equipes').select('id, nome').eq('ativo', true).order('ordem')]);
+  const L = cr.data || [], EQ = eq.data || [], mesAtual = new Date().toLocaleDateString('sv').slice(0, 7) + '-01';
+  const desc = (r) => (r.tipo === 'percentual' ? `${String(r.parametros.pct).replace('.', ',')}% sobre o valor das contas do mês` : `${brl0(r.parametros.valor)} a cada ${r.parametros.a_cada} contas no mês`);
+  const vig = (r) => !r.fim || r.fim >= mesAtual;
+  modal(`<h2>Comissões</h2><p class="sm mut" style="margin-top:0">Comissões fixas que se somam à comissão de cada pessoa todo mês. Promoções com período (só do mês) ficam em Promoções.</p>
+    <div id="crl">${L.map((r) => `<div class="prow"><div class="prt"><b>${esc(r.nome)}</b>${vig(r) ? '' : ' <span class="tag ln">encerrada</span>'}<span class="sm">${desc(r)}</span>
+      <span class="sm mut">${ALVO[r.alvo]} · ${r.equipes ? r.equipes.map((x) => esc(EQ.find((e) => e.id === x)?.nome || x)).join(', ') : 'todas as equipes'} · desde ${nomeMes(String(r.inicio).slice(0, 7))}${r.fim ? ' até ' + nomeMes(String(r.fim).slice(0, 7)) : ''}</span></div>
+      ${vig(r) ? `<div class="pra"><button class="btn s" data-cred="${r.id}">Editar</button><button class="btn s" data-crfim="${r.id}">Encerrar</button></div>` : ''}</div>`).join('') || '<div class="empty">Nenhuma comissão adicional ainda.</div>'}</div>
+    <div class="foot"><button class="btn" data-close>Fechar</button><button class="btn p" id="crnova">Nova comissão</button></div>`, true);
+  const form = (r) => {
+    modal(`<h2>${r ? 'Editar comissão' : 'Nova comissão'}</h2><form class="form" id="fcr">
+      <label class="f">Nome<input id="crn" maxlength="80" required value="${esc(r?.nome || '')}" placeholder="Ex.: Bônus por volume"></label>
+      <label class="f">Tipo<select id="crt" ${r ? 'disabled' : ''}><option value="percentual" ${r?.tipo === 'percentual' ? 'selected' : ''}>Percentual sobre o valor das contas</option><option value="goal" ${r?.tipo === 'goal' ? 'selected' : ''}>Bônus a cada N contas</option></select></label>
+      <div class="fr crk" data-k="percentual"><label class="f">Percentual (%)<input id="crp" inputmode="decimal" value="${r?.parametros?.pct != null ? String(r.parametros.pct).replace('.', ',') : ''}" placeholder="Ex.: 1"></label><span></span></div>
+      <div class="fr crk" data-k="goal"><label class="f">A cada quantas contas<input id="cra" inputmode="numeric" value="${r?.parametros?.a_cada ?? ''}" placeholder="Ex.: 3"></label><label class="f">Bônus (R$)<input id="crv" inputmode="decimal" value="${r?.parametros?.valor ?? ''}" placeholder="Ex.: 100"></label></div>
+      <div class="fr"><label class="f">Para<select id="cral">${Object.entries(ALVO).map(([k, n]) => `<option value="${k}" ${r?.alvo === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <label class="f">Vale a partir de<input type="month" id="cri" value="${String(r?.inicio || mesAtual).slice(0, 7)}"></label></div>
+      <div class="f"><span>Equipes</span><div class="chips" style="margin-top:6px">${EQ.map((e) => `<label class="chip nb" style="cursor:pointer"><input type="checkbox" name="cre" value="${e.id}" ${!r?.equipes || r.equipes.includes(e.id) ? 'checked' : ''} style="margin:0 6px 0 0">${esc(e.nome)}</label>`).join('')}</div></div>
+      <div class="err" id="crerr"></div><div class="foot"><button type="button" class="btn" id="crvolta">Voltar</button><button class="btn p">Salvar</button></div></form>`);
+    const mostra = () => document.querySelectorAll('.crk').forEach((d) => { d.style.display = d.dataset.k === $('#crt').value ? '' : 'none'; });
+    mostra(); $('#crt').onchange = mostra; $('#crvolta').onclick = () => verComissoes(render);
+    $('#fcr').addEventListener('submit', async (ev) => {
+      ev.preventDefault(); const err = $('#crerr'), num = (x) => +String(x).trim().replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.');
+      const tp = $('#crt').value; let par;
+      if (tp === 'percentual') { const v = num($('#crp').value); if (!(v > 0 && v <= 100)) return (err.textContent = 'Informe o percentual.'); par = { pct: v }; }
+      else { const a2 = Math.round(num($('#cra').value)), v = num($('#crv').value); if (!(a2 >= 1) || !(v > 0)) return (err.textContent = 'Informe a quantidade de contas e o bônus.'); par = { a_cada: a2, valor: v }; }
+      const eqs = [...document.querySelectorAll('[name=cre]:checked')].map((x) => x.value); if (!eqs.length) return (err.textContent = 'Escolha ao menos uma equipe.');
+      const nome = $('#crn').value.trim(); if (!nome) return (err.textContent = 'Dê um nome.');
+      const dados = { nome, alvo: $('#cral').value, equipes: eqs.length === EQ.length ? null : eqs, parametros: par, inicio: ($('#cri').value || mesAtual.slice(0, 7)) + '-01', ...(r ? {} : { tipo: tp }) };
+      const q = r ? await sb.from('comissoes_regras').update(dados).eq('id', r.id) : await sb.from('comissoes_regras').insert(dados);
+      if (q.error) return (err.textContent = q.error.message);
+      toast('Comissão salva.'); render(); verComissoes(render);
+    });
+  };
+  $('#crnova').onclick = () => form();
+  $('#crl').onclick = async (ev) => {
+    const b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.cred) return form(L.find((x) => x.id === b.dataset.cred));
+    if (b.dataset.crfim) {
+      if (!confirm('Encerrar esta comissão? Ela vale até o fim deste mês e não entra mais a partir do próximo.')) return;
+      const { error } = await sb.from('comissoes_regras').update({ fim: mesAtual }).eq('id', b.dataset.crfim); if (error) return toast(error.message);
+      toast('Comissão encerrada.'); render(); verComissoes(render);
+    }
+  };
 }

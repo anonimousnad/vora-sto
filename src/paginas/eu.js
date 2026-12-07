@@ -1,6 +1,7 @@
 /* Perfil do agente: resultado do mês, salário (regra única dos agentes, a definir pela administração),
    calculadora e os últimos feedbacks já aplicados. O agente vê só o próprio; a administração escolhe o agente para conferir. */
 import { sb } from '../sb.js';
+import { vigentes, comissoesExtras } from '../calculo.js';
 import { blocoPagamento } from './pagamento.js';
 import { pote } from './pote.js';
 import { $, esc, ini, hm, MES, today, fdy, toast, modal, closeM } from '../ui.js';
@@ -54,6 +55,9 @@ export async function paginaEu(ctx) {
   for (const r of rc.data || []) { const m = String(r.mes).slice(0, 7); if (porMes[m]) { porMes[m].fat += +r.faturamento || 0; porMes[m].n++; } }
   const M = porMes[UI.mes] || { fat: 0, n: 0 }, R = calcular(M.fat, desc, regra);
   R.total += promoOk - descOc;
+  const { data: CRG } = await sb.from('comissoes_regras').select('*');
+  const EXT = regra ? comissoesExtras(vigentes(CRG, UI.mes, 'agentes', a.equipe_id), M.n, M.fat) : [];
+  const extT = EXT.reduce((s2, x) => s2 + x.valor, 0); R.com += extT; R.total += extT;
   const P = pd.data || [], tMed = P.length ? P.reduce((s, x) => s + x.tempo, 0) / P.length : null;
   FBS = fb.data || [];
   C = { desc, regra, promo: promoOk };
@@ -67,7 +71,7 @@ export async function paginaEu(ctx) {
   const resultado = `<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">
     ${kpi('Contas', M.n, `referência ${ref} · ${nomeMes(UI.mes)}`, 'hl')}${kpi('Faturamento', brl0(M.fat))}${kpi('Ticket médio', M.n ? brl0(M.fat / M.n) : '—')}${kpi('Tempo falado médio', hm(tMed), P.length ? `${P.length} dia${P.length > 1 ? 's' : ''} com atividade` : 'sem atividade no mês')}</div>`;
   const salario = regra ? `<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">
-    ${kpi('Salário fixo', regra.salario != null ? brl(regra.salario) : '—')}${kpi('Comissão', brl(R.com), regra.comissao_pct != null ? `${pct(regra.comissao_pct)} do líquido (bruto − ${pct(desc)})` : '')}${descOc ? kpi('Descontos', '− ' + brl(descOc), `${OCD.length} ocorrência${OCD.length > 1 ? 's' : ''} no mês`) : ''}${kpi('Promoções', brl(promoOk), promoParc ? `+ ${brl0(promoParc)} em validação` : 'validadas no mês')}${kpi('Valor total', brl(R.total), 'salário + comissão + promoções', 'hl')}</div>`
+    ${kpi('Salário fixo', regra.salario != null ? brl(regra.salario) : '—')}${kpi('Comissão', brl(R.com), (regra.comissao_pct != null ? `${pct(regra.comissao_pct)} do líquido (bruto − ${pct(desc)})` : '') + (extT ? ` · inclui ${EXT.map((x) => esc(x.nome) + ' ' + brl0(x.valor)).join(', ')}` : ''))}${descOc ? kpi('Descontos', '− ' + brl(descOc), `${OCD.length} ocorrência${OCD.length > 1 ? 's' : ''} no mês`) : ''}${kpi('Promoções', brl(promoOk), promoParc ? `+ ${brl0(promoParc)} em validação` : 'validadas no mês')}${kpi('Valor total', brl(R.total), 'salário + comissão + promoções', 'hl')}</div>`
     : `<div class="card mb"><div class="row" style="gap:10px"><b>Salário</b><span class="sm mut">A regra salarial dos agentes ainda vai ser definida. Quando estiver pronta, o valor aparece aqui.</span></div></div>`;
   const ST = { andamento: ['em andamento', 'ln'], carencia: ['validação em andamento', 'yl'], validacao: ['validação em andamento', 'yl'], revisao: ['em revisão', 'co'], validada: ['validada', 'ok'] };
   const promos = PR.length ? `<div class="card mb"><div class="row mb"><h2 style="margin:0">Promoções de ${nomeMes(UI.mes)}</h2><span class="sp"></span><span class="sm"><b>${brl(promoOk)}</b> validadas${promoParc ? ` · <span class="mut">${brl(promoParc)} em validação (parcial)</span>` : ''}</span></div>

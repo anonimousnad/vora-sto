@@ -5,6 +5,20 @@
 import { sb } from './sb.js';
 
 export const PENDENTES = ['andamento', 'carencia', 'validacao', 'revisao'];
+
+/* comissões adicionais fixas que valem no mês para o alvo (agentes, heads ou closers) da equipe */
+export function vigentes(regras, mes, alvo, equipe) {
+  const m = `${mes}-01`;
+  return (regras || []).filter((r) => r.alvo === alvo && String(r.inicio) <= m && (!r.fim || String(r.fim) >= m) && (!r.equipes || !equipe || r.equipes.includes(equipe)));
+}
+export function comissoesExtras(regras, n, fat) {
+  return regras.map((r) => {
+    const v = r.tipo === 'percentual' ? Math.round((fat || 0) * (+r.parametros.pct || 0)) / 100
+      : Math.floor((n || 0) / Math.max(1, +r.parametros.a_cada || 1)) * (+r.parametros.valor || 0);
+    const como = r.tipo === 'percentual' ? `${String(r.parametros.pct).replace('.', ',')}% do valor das contas` : `R$ ${(+r.parametros.valor).toLocaleString('pt-BR')} a cada ${r.parametros.a_cada} contas`;
+    return { id: r.id, nome: r.nome, como, valor: v };
+  }).filter((x) => x.valor > 0);
+}
 const pct = (v) => (+v).toLocaleString('pt-BR', { maximumFractionDigits: 3 }) + '%';
 const r0 = (v) => 'R$ ' + Math.round(+v).toLocaleString('pt-BR');
 
@@ -13,7 +27,7 @@ async function todas(q) { let out = []; for (let i = 0; ; i += 1000) { const { d
 /* opcoes: { sto: bool, closers: bool } — quem não pode ver salário do STO/closers simplesmente não recebe essas linhas */
 export async function calcularMes(mes, opcoes = {}) {
   const ini = `${mes}-01`;
-  const [eq, ld, ag, cf, rl, rc, rg, mc, st, pf, pr, pg] = await Promise.all([
+  const [eq, ld, ag, cf, rl, rc, rg, mc, st, pf, pr, pg, cr] = await Promise.all([
     sb.from('equipes').select('id, nome, ordem').eq('ativo', true).order('ordem'),
     sb.from('liderancas').select('id, nome, equipe_id').eq('ativo', true),
     sb.from('agentes').select('id, nome, papel, equipe_id, escopo_equipe_id, rotulo, ativo').in('papel', ['agente', 'closer']).order('nome'),
@@ -26,6 +40,7 @@ export async function calcularMes(mes, opcoes = {}) {
     opcoes.contas ? sb.from('perfis').select('id, nome, perfil, lideranca_id, agente_id, ativo') : Promise.resolve({ data: [] }),
     sb.from('promo_registros').select('*, promocoes(nome, tipo)').eq('mes_pagamento', ini),
     sb.from('promocoes').select('id, nome'),
+    sb.from('comissoes_regras').select('*'),
   ]);
   const fimMes = new Date(+mes.slice(0, 4), +mes.slice(5, 7), 0).toLocaleDateString('sv');
   const oc = await sb.from('ocorrencias').select('id, agente_id, data_auditoria, desconto, providencia, descricao, erros_catalogo(curto)').gt('desconto', 0).gte('data_auditoria', ini).lte('data_auditoria', fimMes);
@@ -41,7 +56,11 @@ export async function calcularMes(mes, opcoes = {}) {
   const contaDe = (f) => (pf.data || []).find((p) => p.ativo && f(p))?.id || null;
   const promosDe = (benef) => (pr.data || []).filter((r) => r.benef === benef && r.status !== 'recusada' && r.status !== 'cancelada')
     .map((r) => ({ id: r.id, nome: r.promocoes?.nome || '', tipo: r.promocoes?.tipo, valor: +r.valor, status: r.status, detalhe: r.detalhe }));
+  const alvoDe = { 'lid:': 'heads', 'clo:': 'closers', 'ag:': 'agentes' };
   const comPromos = (x, benef) => {
+    const alvo = alvoDe[benef.slice(0, benef.indexOf(':') + 1)];
+    x.extras = alvo ? comissoesExtras(vigentes(cr.data, mes, alvo, x.equipe_id), x.contas, x.fat) : [];
+    x.comissao = (x.comissao || 0) + x.extras.reduce((s, e) => s + e.valor, 0);
     const ps = promosDe(benef); x.promos = ps;
     x.promoValidada = ps.filter((p) => p.status === 'validada').reduce((s, p) => s + p.valor, 0);
     x.promoParcial = ps.filter((p) => PENDENTES.includes(p.status)).reduce((s, p) => s + p.valor, 0);

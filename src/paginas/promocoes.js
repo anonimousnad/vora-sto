@@ -1,5 +1,5 @@
 /* Promoções: o que precisa de validação, o que está em carência, o que saiu da planilha e o que já entrou no salário.
-   STO, financeiro e suporte validam; financeiro, STO, diretoria e suporte criam promoções esporádicas (por faixa de contas)
+   STO, financeiro e suporte validam; financeiro, STO, diretoria e suporte criam campanhas do mês (por faixa de contas)
    e mudam os valores das promoções. */
 import { sb } from '../sb.js';
 import { $, esc, MES, today, toast, modal, closeM, fdy } from '../ui.js';
@@ -60,7 +60,7 @@ export async function paginaPromocoes(ctx) {
       : (p.tipo === 'percentual' ? `${String(p.parametros.pct).replace('.', ',')}% sobre o valor de cada conta do período`
         : p.tipo === 'goal' ? `${brl0(p.parametros.valor)} a cada ${p.parametros.a_cada} contas (acumula)`
         : (p.parametros.faixas || []).map((f) => `${f.min} contas: ${brl0(f.valor)}`).join(' · ')) + (p.alvo === 'heads' ? ' (para os heads, contas da equipe)' : '');
-    corpo = `<div class="card">${CAN.cria ? '<div class="row mb"><span class="sp"></span><button class="btn p s" id="pnova">Nova promoção esporádica</button></div>' : ''}
+    corpo = `<div class="card">${CAN.cria ? '<div class="row mb"><span class="sp"></span><button class="btn p s" id="pnova">Nova campanha do mês</button></div>' : ''}
       ${PROMOS.map((p) => `<div class="prow"><div class="prt"><b>${esc(p.nome)}</b>${p.ativo ? '' : ' <span class="tag ln">encerrada</span>'}<span class="sm">${esc(desc(p))}</span>
         <span class="sm mut">${p.inicio || p.fim ? `${p.inicio ? fdy(p.inicio) : '…'} a ${p.fim ? fdy(p.fim) : 'sem fim'}` : 'contínua'} · ${p.equipes ? p.equipes.map((e) => esc(EQS.find((x) => x.id === e)?.nome || e)).join(', ') : 'todas as equipes'}${['imparavel', 'ultima', 'rei', 'pote', ...PERIODO].includes(p.tipo) ? ' · 3 dias úteis de carência' : ''}</span></div>
         ${CAN.cria ? `<div class="pra"><button class="btn s" data-pedit="${p.id}">Editar</button>${p.ativo ? `<button class="btn s" data-pfim="${p.id}">Encerrar</button>` : ''}</div>` : ''}</div>`).join('')}</div>`;
@@ -128,14 +128,11 @@ function formPromo(render, p) {
       <div class="fr"><label class="f">Mínimo de pontos<input id="pp_minimo" inputmode="numeric" value="${p.parametros.minimo}"></label><label class="f">Dias úteis do mês<input id="pp_dias_uteis" inputmode="numeric" value="${p.parametros.dias_uteis}"></label></div>
       <div class="fr"><label class="f">% agente do time<input id="pp_pct_agente" inputmode="decimal" value="${p.parametros.pct_agente}"></label><label class="f">% escritório<input id="pp_pct_escritorio" inputmode="decimal" value="${p.parametros.pct_escritorio}"></label><label class="f">% happy hour<input id="pp_pct_time" inputmode="decimal" value="${p.parametros.pct_time}"></label></div>`
     : `<div class="fr"><label class="f">Depois das<input id="pp_apos" type="time" value="${p.parametros.apos}"></label><label class="f">Prêmio (R$)<input id="pp_valor" inputmode="decimal" value="${p.parametros.valor}"></label></div>`;
-  modal(`<h2>${p ? 'Editar promoção' : 'Nova promoção esporádica'}</h2><form class="form" id="fpr">
-    <label class="f">Nome<input id="ppn" required maxlength="80" value="${esc(p?.nome || '')}" placeholder="Ex.: Início do mês"></label>
+  modal(`<h2>${p ? 'Editar promoção' : 'Nova campanha do mês'}</h2><p class="sm mut" style="margin-top:0">${p ? '' : 'Promoção com período definido, só para este mês. Comissões fixas ficam em Financeiro → Comissões.'}</p><form class="form" id="fpr">
+    <label class="f">Nome<input id="ppn" required maxlength="80" value="${esc(p?.nome || '')}" placeholder="Ex.: Campanha de Natal"></label>
     ${fixa ? campos : `<div class="fr"><label class="f">De<input type="date" id="ppi" required value="${p?.inicio || ''}"></label><label class="f">Até<input type="date" id="ppf" required value="${p?.fim || ''}"></label></div>
     <div class="f"><span>Para</span><div class="row" style="gap:16px;margin-top:6px"><label class="row" style="gap:6px"><input type="radio" name="ppa" value="agentes" ${p?.alvo !== 'heads' ? 'checked' : ''} style="width:auto"> Agentes</label><label class="row" style="gap:6px"><input type="radio" name="ppa" value="heads" ${p?.alvo === 'heads' ? 'checked' : ''} style="width:auto"> Heads (contas da equipe)</label></div></div>
     <div class="f"><span>Equipes</span><div class="chips" style="margin-top:6px">${EQS.map((e) => `<label class="chip nb" style="cursor:pointer"><input type="checkbox" name="ppe" value="${e.id}" ${!p?.equipes || p.equipes.includes(e.id) ? 'checked' : ''} style="margin:0 6px 0 0">${esc(e.nome)}</label>`).join('')}</div></div>
-    ${p ? '' : `<label class="f">Tipo<select id="ppt"><option value="faixas">Faixas de contas (vale a mais alta)</option><option value="percentual">Percentual sobre o valor das contas</option><option value="goal">Bônus a cada N contas</option></select></label>`}
-    <div class="fr ppk" data-k="percentual"><label class="f">Percentual (%)<input id="pp_pct" inputmode="decimal" value="${p?.parametros?.pct != null ? String(p.parametros.pct).replace('.', ',') : ''}" placeholder="Ex.: 5"></label><span></span></div>
-    <div class="fr ppk" data-k="goal"><label class="f">A cada quantas contas<input id="pp_a_cada" inputmode="numeric" value="${p?.parametros?.a_cada ?? ''}" placeholder="Ex.: 3"></label><label class="f">Bônus (R$)<input id="pp_gval" inputmode="decimal" value="${p?.parametros?.valor ?? ''}" placeholder="Ex.: 100"></label></div>
     <div class="f ppk" data-k="faixas"><span>Faixas (vale a mais alta que a pessoa alcançar)</span><div id="ppfx">${faixas.map((f) => `<div class="row ppf" style="gap:8px;margin-top:6px"><input class="fmin" inputmode="numeric" placeholder="contas" value="${f.min}" style="width:110px"><span class="sm mut">contas =</span><input class="fval" inputmode="decimal" placeholder="R$" value="${f.valor}" style="width:140px"></div>`).join('')}</div><button type="button" class="lgh" id="ppmais" style="margin-top:6px">+ faixa</button></div>`}
     <p class="sm mut" style="margin:0">${fixa ? 'A mudança vale para o cálculo a partir de agora; o que já foi validado não muda.' : 'Entra no mês em que o período termina, depois de 3 dias úteis de carência.'}</p>
     <div class="err" id="pperr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
