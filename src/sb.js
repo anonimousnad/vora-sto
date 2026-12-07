@@ -23,11 +23,11 @@ export const REGRAS = [
 ];
 
 export const PERFIS = {
-  admin: { nome: 'Administradora', rotas: ['resultados', 'pote', 'head', 'painel', 'produtividade', 'importacoes', 'feedbacks', 'habilidades', 'qualidade', 'alertas', 'relatorios', 'configuracoes', 'agente', 'equipes', 'ligacoes', 'tarefas', 'eu', 'promocoes', 'pagamento'] },
-  lider: { nome: 'Liderança', rotas: ['resultados', 'pote', 'head', 'painel', 'produtividade', 'feedbacks', 'habilidades', 'qualidade', 'relatorios', 'agente', 'equipes', 'ligacoes', 'tarefas', 'pagamento'] },
+  admin: { nome: 'Administradora', rotas: ['resultados', 'pote', 'head', 'painel', 'produtividade', 'importacoes', 'feedbacks', 'habilidades', 'qualidade', 'alertas', 'relatorios', 'configuracoes', 'agente', 'equipes', 'ligacoes', 'tarefas', 'eu', 'promocoes'] },
+  lider: { nome: 'Liderança', rotas: ['resultados', 'pote', 'head', 'painel', 'produtividade', 'feedbacks', 'habilidades', 'qualidade', 'relatorios', 'agente', 'equipes', 'ligacoes', 'tarefas'] },
   diretoria: { nome: 'Diretoria', rotas: ['resultados', 'financeiro', 'promocoes', 'painel', 'produtividade', 'feedbacks', 'habilidades', 'qualidade', 'relatorios', 'agente', 'equipes', 'tarefas'] },
-  agente: { nome: 'Agente', rotas: ['eu', 'pagamento', 'tarefas', 'ligacoes'] },
+  agente: { nome: 'Agente', rotas: ['eu', 'tarefas', 'ligacoes'] },
   financeiro: { nome: 'Financeiro', rotas: ['financeiro', 'folha', 'promocoes'] },
   suporte: { nome: 'Suporte', rotas: ['promocoes'] },
-  closer: { nome: 'Closer', rotas: ['resultados', 'head', 'pagamento', 'painel', 'produtividade', 'feedbacks', 'habilidades', 'agente', 'equipes'] },
+  closer: { nome: 'Closer', rotas: ['resultados', 'head', 'painel', 'produtividade', 'feedbacks', 'habilidades', 'agente', 'equipes'] },
 };

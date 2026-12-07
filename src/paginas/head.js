@@ -5,6 +5,7 @@
      meta 1 → % da meta 1; meta 2 → soma o % da meta 2. As metas podem ser em contas ou em faturamento.
    Líquido = bruto − desconto. Percentuais em configurações; salários sigilosos (só a administração e o dono). Diretoria não tem este módulo. */
 import { sb } from '../sb.js';
+import { blocoPagamento } from './pagamento.js';
 import { $, esc, ini, MES, today, toast, modal, closeM } from '../ui.js';
 
 const UI = { lid: null, mes: null, calc: '', calcN: '' };
@@ -119,7 +120,8 @@ export async function paginaHead(ctx) {
     ${meses.map((m) => { const p = porMes[m], pp = pctDe(P, p.fat, p.n, metaDoMes(metas, m)), r = calcular(p.fat, desc, pp.p, P.sal); return `<tr ${m === UI.mes ? 'class="sel"' : ''}><td>${MES[+m.slice(5) - 1].slice(0, 3)}/${m.slice(2, 4)}</td><td class="r">${brl0(p.fat)}</td><td class="r">${p.n}</td><td class="r">${p.n ? brl0(r.comissao) + (P.tipo === 'closer' ? ` <span class="mut">(${pct(pp.p)})</span>` : '') : '—'}</td><td class="r"><b>${p.n ? brl0(r.total) : '—'}</b></td></tr>`; }).join('')}
     </tbody></table></div></div>`;
 
-  return `${top}${cab}${blocos}${metasCard}${eqPromos}<div class="grid g2">${calc}${hist}</div>`;
+  const pag = P.tipo === 'sto' || perfil !== 'admin' ? await blocoPagamento(ctx) : '';
+  return `${top}${pag}${cab}${blocos}${metasCard}${eqPromos}<div class="grid g2">${calc}${hist}</div>`;
 }
 
 function linhasCalc() {

@@ -1,6 +1,7 @@
 /* Perfil do agente: resultado do mês, salário (regra única dos agentes, a definir pela administração),
    calculadora e os últimos feedbacks já aplicados. O agente vê só o próprio; a administração escolhe o agente para conferir. */
 import { sb } from '../sb.js';
+import { blocoPagamento } from './pagamento.js';
 import { $, esc, ini, hm, MES, today, fdy, toast, modal, closeM } from '../ui.js';
 
 const UI = { ag: null, mes: null, calc: '', fb: null };
@@ -72,7 +73,8 @@ export async function paginaEu(ctx) {
     <div class="form" style="max-width:320px"><label class="f">Faturamento (R$)<input id="ecalc" class="hin" inputmode="numeric" value="${esc((+UI.calc || 0) ? (+UI.calc).toLocaleString('pt-BR') : '')}" placeholder="Ex.: 10.000"></label></div>
     <div class="hcal" id="eres">${linhas()}</div></div>` : '';
   const fbs = `<div class="card"><h2>Últimos feedbacks</h2>${FBS.length ? `<div class="list">${FBS.map((f) => `<button class="li efb" data-efb="${f.id}"><span class="dot ${f.conteudo?.tipo === 'Positivo' || f.titulo === 'Positivo' ? 'k' : ''}"></span><span class="tx"><b class="sm">${esc(f.conteudo?.tipo || f.titulo)}</b><span class="sm mut"> · ${f.aplicado_em ? fdy(f.aplicado_em) : ''}</span><div class="sm">${esc(f.conteudo?.ideia || '')}</div></span><span class="sm mut">Ver</span></button>`).join('')}</div>` : '<div class="empty">Nenhum feedback aplicado ainda.</div>'}</div>`;
-  return `${top}${cab}${resultado}${salario}${promos}<div class="grid g2">${fbs}${calc || '<div></div>'}</div>`;
+  const pag = admin ? '' : await blocoPagamento(ctx);
+  return `${top}${pag}${cab}${resultado}${salario}${promos}<div class="grid g2">${fbs}${calc || '<div></div>'}</div>`;
 }
 
 function linhas() {
