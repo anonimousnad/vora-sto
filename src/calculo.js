@@ -1,0 +1,88 @@
+/* Cálculo salarial do mês para todos (STO, heads, closers e agentes), usado no Financeiro e na folha.
+   Líquido = faturamento − desconto. Head: fixo + % do líquido da equipe. Closer: fixo + % por meta batida sobre o líquido
+   do escopo. Agente: fixo + % do líquido das próprias contas. STO: fixo + % do líquido de todas as equipes.
+   Promoções: as validadas entram no total; as que ainda estão em validação aparecem à parte (parcial), sem somar. */
+import { sb } from './sb.js';
+
+export const PENDENTES = ['andamento', 'carencia', 'validacao', 'revisao'];
+const pct = (v) => (+v).toLocaleString('pt-BR', { maximumFractionDigits: 3 }) + '%';
+const r0 = (v) => 'R$ ' + Math.round(+v).toLocaleString('pt-BR');
+
+async function todas(q) { let out = []; for (let i = 0; ; i += 1000) { const { data, error } = await q().range(i, i + 999); if (error) throw error; out = out.concat(data || []); if (!data || data.length < 1000) break; } return out; }
+
+/* opcoes: { sto: bool, closers: bool } — quem não pode ver salário do STO/closers simplesmente não recebe essas linhas */
+export async function calcularMes(mes, opcoes = {}) {
+  const ini = `${mes}-01`;
+  const [eq, ld, ag, cf, rl, rc, rg, mc, st, pf, pr, pg] = await Promise.all([
+    sb.from('equipes').select('id, nome, ordem').eq('ativo', true).order('ordem'),
+    sb.from('liderancas').select('id, nome, equipe_id').eq('ativo', true),
+    sb.from('agentes').select('id, nome, papel, equipe_id, escopo_equipe_id, rotulo, ativo').in('papel', ['agente', 'closer']).order('nome'),
+    sb.from('configuracoes').select('*').in('chave', ['head_comissao_pct', 'head_desconto_liquido_pct', 'closer_pct_meta1', 'closer_pct_meta2']),
+    sb.from('remuneracao_lideranca').select('*'),
+    opcoes.closers ? sb.from('remuneracao_closer').select('*') : Promise.resolve({ data: [] }),
+    sb.from('remuneracao_agente_regra').select('*').maybeSingle(),
+    opcoes.closers ? sb.from('metas_closer').select('*').order('mes') : Promise.resolve({ data: [] }),
+    opcoes.sto ? sb.from('remuneracao_conta').select('*') : Promise.resolve({ data: [] }),
+    opcoes.contas ? sb.from('perfis').select('id, nome, perfil, lideranca_id, agente_id, ativo') : Promise.resolve({ data: [] }),
+    sb.from('promo_registros').select('*, promocoes(nome, tipo)').eq('mes_pagamento', ini),
+    sb.from('promocoes').select('id, nome'),
+  ]);
+  const contas = await todas(() => sb.from('resultados_contas').select('agente_id, equipe_id, faturamento').eq('mes', ini).order('id'));
+  const cfg = Object.fromEntries((cf.data || []).map((x) => [x.chave, +x.valor]));
+  const desc = cfg.head_desconto_liquido_pct ?? 10, comH = cfg.head_comissao_pct ?? 20, p1 = cfg.closer_pct_meta1 ?? 2, p2 = cfg.closer_pct_meta2 ?? 2;
+  const liq = (v) => v * (1 - desc / 100);
+  const regra = rg.data || {}; const salA = regra.salario != null ? +regra.salario : null, comA = regra.comissao_pct != null ? +regra.comissao_pct : null;
+  const regraOk = salA != null || comA != null;
+  const fatDe = (f) => contas.filter(f).reduce((s, r) => s + (+r.faturamento || 0), 0);
+  const nDe = (f) => contas.filter(f).length;
+  const eqN = (id) => (eq.data || []).find((e) => e.id === id)?.nome || '';
+  const contaDe = (f) => (pf.data || []).find((p) => p.ativo && f(p))?.id || null;
+  const promosDe = (benef) => (pr.data || []).filter((r) => r.benef === benef && r.status !== 'recusada' && r.status !== 'cancelada')
+    .map((r) => ({ id: r.id, nome: r.promocoes?.nome || '', tipo: r.promocoes?.tipo, valor: +r.valor, status: r.status, detalhe: r.detalhe }));
+  const comPromos = (x, benef) => {
+    const ps = promosDe(benef); x.promos = ps;
+    x.promoValidada = ps.filter((p) => p.status === 'validada').reduce((s, p) => s + p.valor, 0);
+    x.promoParcial = ps.filter((p) => PENDENTES.includes(p.status)).reduce((s, p) => s + p.valor, 0);
+    x.total = (x.fixo || 0) + (x.comissao || 0) + x.promoValidada;
+    return x;
+  };
+  const pessoas = [];
+
+  if (opcoes.sto) {
+    const fat = fatDe(() => true);
+    for (const s of st.data || []) {
+      const conta = (pf.data || []).find((p) => p.id === s.perfil_id);
+      const c = liq(fat) * (+s.comissao_pct || 0) / 100;
+      pessoas.push(comPromos({ pessoa: 'sto:' + s.perfil_id, perfil_id: s.perfil_id, nome: conta?.nome || 'STO', papel: 'STO', equipe_id: null, equipe: 'Todas as equipes',
+        fixo: s.salario != null ? +s.salario : null, comissao: c, fat, contas: nDe(() => true), regraOk: true,
+        explica: `fixo ${s.salario != null ? r0(s.salario) : 'a definir'} + ${pct(+s.comissao_pct || 0)} de ${r0(liq(fat))} líquido` }, 'sto:' + s.perfil_id));
+    }
+  }
+  for (const l of ld.data || []) {
+    const fat = fatDe((r) => r.equipe_id === l.equipe_id), sal = (rl.data || []).find((r) => r.lideranca_id === l.id)?.salario;
+    const c = liq(fat) * comH / 100;
+    pessoas.push(comPromos({ pessoa: 'lid:' + l.id, perfil_id: contaDe((p) => p.perfil === 'lider' && p.lideranca_id === l.id), nome: l.nome, papel: 'Head', equipe_id: l.equipe_id, equipe: eqN(l.equipe_id),
+      fixo: sal != null ? +sal : null, comissao: c, fat, contas: nDe((r) => r.equipe_id === l.equipe_id), regraOk: true,
+      explica: `fixo ${sal != null ? r0(sal) : 'a definir'} + ${pct(comH)} de ${r0(liq(fat))} líquido da equipe` }, 'lid:' + l.id));
+  }
+  if (opcoes.closers) {
+    for (const a of (ag.data || []).filter((x) => x.papel === 'closer' && x.ativo)) {
+      const f = (r) => !a.escopo_equipe_id || r.equipe_id === a.escopo_equipe_id;
+      const fat = fatDe(f), n = nDe(f), sal = (rc.data || []).find((r) => r.closer_id === a.id)?.salario;
+      const mt = (mc.data || []).filter((m) => m.closer_id === a.id && String(m.mes).slice(0, 7) <= mes).pop();
+      let p = 0, nivel = 'sem metas';
+      if (mt && mt.meta1 != null) { const v = mt.unidade === 'contas' ? n : fat; if (mt.meta2 != null && v >= +mt.meta2) { p = p1 + p2; nivel = 'meta 2'; } else if (v >= +mt.meta1) { p = p1; nivel = 'meta 1'; } else nivel = 'abaixo da meta 1'; }
+      pessoas.push(comPromos({ pessoa: 'clo:' + a.id, perfil_id: contaDe((x) => x.perfil === 'closer' && x.agente_id === a.id), nome: a.nome, papel: 'Closer', equipe_id: a.escopo_equipe_id, equipe: a.escopo_equipe_id ? eqN(a.escopo_equipe_id) : (a.rotulo || 'Todas as equipes'),
+        fixo: sal != null ? +sal : null, comissao: liq(fat) * p / 100, fat, contas: n, regraOk: true,
+        explica: `fixo ${sal != null ? r0(sal) : 'a definir'} + ${pct(p)} (${nivel}) de ${r0(liq(fat))} líquido` }, 'clo:' + a.id));
+    }
+  }
+  for (const a of (ag.data || []).filter((x) => x.papel === 'agente' && (x.ativo || contas.some((r) => r.agente_id === x.id)))) {
+    const fat = fatDe((r) => r.agente_id === a.id), n = nDe((r) => r.agente_id === a.id);
+    const c = comA != null ? liq(fat) * comA / 100 : 0;
+    pessoas.push(comPromos({ pessoa: 'ag:' + a.id, perfil_id: contaDe((p) => p.perfil === 'agente' && p.agente_id === a.id), nome: a.nome, papel: 'Agente', equipe_id: a.equipe_id, equipe: eqN(a.equipe_id), desligado: !a.ativo,
+      fixo: regraOk ? salA : null, comissao: c, fat, contas: n, regraOk,
+      explica: regraOk ? `fixo ${salA != null ? r0(salA) : '—'}${comA != null ? ` + ${pct(comA)} de ${r0(liq(fat))} líquido` : ''}` : 'regra salarial a definir' }, 'ag:' + a.id));
+  }
+  return { pessoas, equipes: eq.data || [], desc, comH, regraOk, fatTotal: fatDe(() => true) };
+}

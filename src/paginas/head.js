@@ -65,6 +65,17 @@ export async function paginaHead(ctx) {
   const M = porMes[UI.mes] || { fat: 0, n: 0 };
   const mt = metaDoMes(metas, UI.mes), herdada = mt && String(mt.mes).slice(0, 7) !== UI.mes;
   const pc = pctDe(P, M.fat, M.n, mt), R = calcular(M.fat, desc, pc.p, P.sal);
+  // promoções: as do próprio head entram no total quando validadas; as da equipe aparecem para acompanhamento
+  let PRm = [], PReq = [];
+  if (P.tipo === 'head') {
+    await sb.rpc('gerar_promocoes', { p_mes: `${UI.mes}-01` });
+    const [pr, ags] = await Promise.all([sb.from('promo_registros').select('*, promocoes(nome)').eq('mes_pagamento', `${UI.mes}-01`).order('referencia'), sb.from('agentes').select('id, nome, equipe_id').eq('equipe_id', P.equipe_id)]);
+    const vivos = (pr.data || []).filter((x) => !['recusada', 'cancelada'].includes(x.status));
+    PRm = vivos.filter((x) => x.lideranca_id === P.id);
+    PReq = vivos.filter((x) => x.agente_id && (ags.data || []).some((a) => a.id === x.agente_id)).map((x) => ({ ...x, nome: (ags.data || []).find((a) => a.id === x.agente_id)?.nome || '' }));
+  }
+  const promoOk = PRm.filter((x) => x.status === 'validada').reduce((s2, x) => s2 + +x.valor, 0), promoParc = PRm.filter((x) => x.status !== 'validada').reduce((s2, x) => s2 + +x.valor, 0);
+  R.total += promoOk;
   C = { P, desc, mt, perfil: ctx.perfil.id };
   if (UI.calc === '') UI.calc = M.fat ? String(Math.round(M.fat)) : '';
   if (UI.calcN === '') UI.calcN = String(M.n || '');
@@ -83,7 +94,10 @@ export async function paginaHead(ctx) {
   const blocos = `<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(11em,1fr))">
     ${kpi('Faturamento bruto', brl0(M.fat), nomeMes(UI.mes))}${kpi('Faturamento líquido', brl0(R.liq), `bruto − ${pct(desc)}`)}${kpi('Volume de contas', M.n)}${kpi('Ticket médio', M.n ? brl0(M.fat / M.n) : '—')}</div>
     <div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(11em,1fr))">
-    ${kpi('Salário fixo', P.sal == null ? '—' : brl(P.sal), P.sal == null ? 'ainda não definido' : '')}${kpi('Comissão', brl(R.comissao), nComissao)}${kpi('Valor total', brl(R.total), P.sal == null ? 'só a comissão, sem o salário' : 'salário + comissão', 'hl')}</div>`;
+    ${kpi('Salário fixo', P.sal == null ? '—' : brl(P.sal), P.sal == null ? 'ainda não definido' : '')}${kpi('Comissão', brl(R.comissao), nComissao)}${PRm.length ? kpi('Promoções', brl(promoOk), promoParc ? `+ ${brl0(promoParc)} em validação` : 'validadas') : ''}${kpi('Valor total', brl(R.total), P.sal == null ? 'só a comissão, sem o salário' : 'salário + comissão' + (promoOk ? ' + promoções' : ''), 'hl')}</div>`;
+  const STp = { andamento: ['em andamento', 'ln'], carencia: ['validação em andamento', 'yl'], validacao: ['validação em andamento', 'yl'], revisao: ['em revisão', 'co'], validada: ['validada', 'ok'] };
+  const eqPromos = P.tipo === 'head' && PReq.length ? `<div class="card mb"><div class="row mb"><h2 style="margin:0">Promoções da equipe</h2><span class="sp"></span><span class="sm"><b>${brl0(PReq.filter((x) => x.status === 'validada').reduce((s2, x) => s2 + +x.valor, 0))}</b> validadas · <span class="mut">${brl0(PReq.filter((x) => x.status !== 'validada').reduce((s2, x) => s2 + +x.valor, 0))} em validação</span></span></div>
+    ${PReq.map((x) => `<div class="prow"><div class="prt"><b>${esc(x.nome)}</b><span class="sm">${esc(x.promocoes?.nome || '')}</span><span class="sm mut">${esc(x.detalhe || '')}</span></div><div class="prv"><b>${brl0(x.valor)}</b><span class="tag ${STp[x.status][1]}">${STp[x.status][0]}</span></div></div>`).join('')}</div>` : '';
 
   let metasCard = '';
   if (P.tipo === 'closer') {
@@ -105,7 +119,7 @@ export async function paginaHead(ctx) {
     ${meses.map((m) => { const p = porMes[m], pp = pctDe(P, p.fat, p.n, metaDoMes(metas, m)), r = calcular(p.fat, desc, pp.p, P.sal); return `<tr ${m === UI.mes ? 'class="sel"' : ''}><td>${MES[+m.slice(5) - 1].slice(0, 3)}/${m.slice(2, 4)}</td><td class="r">${brl0(p.fat)}</td><td class="r">${p.n}</td><td class="r">${p.n ? brl0(r.comissao) + (P.tipo === 'closer' ? ` <span class="mut">(${pct(pp.p)})</span>` : '') : '—'}</td><td class="r"><b>${p.n ? brl0(r.total) : '—'}</b></td></tr>`; }).join('')}
     </tbody></table></div></div>`;
 
-  return `${top}${cab}${blocos}${metasCard}<div class="grid g2">${calc}${hist}</div>`;
+  return `${top}${cab}${blocos}${metasCard}${eqPromos}<div class="grid g2">${calc}${hist}</div>`;
 }
 
 function linhasCalc() {
