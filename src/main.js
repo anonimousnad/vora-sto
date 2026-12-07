@@ -218,7 +218,7 @@ document.addEventListener('click', async (e) => {
   acoesEquipes(e);
   acoesLigacoes(e, ctx, render);
 });
-document.addEventListener('change', (e) => { acoesProdutividade(e, ctx, render); acoesResultados(e, ctx, render); acoesResumo(e, ctx, render); acoesHabilidades(e, ctx, render); acoesAgente(e, ctx, render); acoesRelatorios(e, ctx, render); });
+document.addEventListener('change', (e) => { acoesLigacoes(e, ctx, render); acoesProdutividade(e, ctx, render); acoesResultados(e, ctx, render); acoesResumo(e, ctx, render); acoesHabilidades(e, ctx, render); acoesAgente(e, ctx, render); acoesRelatorios(e, ctx, render); });
 $('#ov').addEventListener('click', (e) => { if (e.target.id === 'ov') closeM(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeM(); else if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.fq[data-ficha]')) { e.preventDefault(); acoesEquipes(e); } });
 window.addEventListener('hashchange', render);

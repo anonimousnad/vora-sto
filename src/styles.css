@@ -501,3 +501,8 @@ html,.scroll,.ov,textarea{scrollbar-width:thin;scrollbar-color:color-mix(in srgb
 .ltr{margin-top:12px;border-top:1px solid var(--ln);padding-top:10px}
 .ltr summary{cursor:pointer;font-weight:600;font-size:13.5px}
 .ltx{white-space:pre-wrap;font-size:13.5px;line-height:1.55;margin-top:8px;max-height:340px;overflow:auto;background:var(--bg);border-radius:10px;padding:10px 12px}
+.lsub{border:1px solid var(--ln);background:var(--sf);border-radius:20px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer;color:var(--ink)}
+.lsub span{color:var(--mut);margin-left:3px}
+.lsub.on{background:var(--gr);border-color:var(--gr);color:var(--cr)}
+.lsub.on span{color:var(--cr);opacity:.75}
+.lsub.add{border-style:dashed;color:var(--cot)}
