@@ -1,6 +1,6 @@
 /* Meu perfil: faturamento, contas, ticket médio, salário, comissão, total e calculadora.
    - STO (administração): % sobre o líquido de todas as equipes; vê também os perfis dos heads e dos closers.
-   - Head (liderança): % sobre o líquido da própria equipe.
+   - Head (head): % sobre o líquido da própria equipe.
    - Closer: % sobre o líquido da equipe que atende (ou de todas, se geral), conforme as metas do mês que ele mesmo define:
      meta 1 → % da meta 1; meta 2 → soma o % da meta 2. As metas podem ser em contas ou em faturamento.
    Líquido = bruto − desconto. Percentuais em configurações; salários sigilosos (só a administração e o dono). Diretoria não tem este módulo. */
@@ -55,7 +55,7 @@ export async function paginaHead(ctx) {
     .map((x) => ({ id: x.id, tipo: 'closer', nome: x.nome, equipe_id: x.escopo_equipe_id, papel: 'Closer', escopo: x.escopo_equipe_id ? eqN(x.escopo_equipe_id) : (x.rotulo || 'todas as equipes'), p1, p2, sal: (rmc.data || []).find((r) => r.closer_id === x.id)?.salario ?? null }));
   const sto = admin ? [{ id: 'sto', tipo: 'sto', nome: ctx.perfil.nome, equipe_id: null, papel: 'STO', escopo: 'todas as equipes', com: st.data?.comissao_pct != null ? +st.data.comissao_pct : 0, sal: st.data?.salario ?? null }] : [];
   const opcoes = admin ? sto : [...heads, ...closers];
-  if (!opcoes.length) return `<div class="card"><div class="empty">Sua conta não está vinculada a ${perfil === 'closer' ? 'um closer' : 'uma liderança'}.</div></div>`;
+  if (!opcoes.length) return `<div class="card"><div class="empty">Sua conta não está vinculada a ${perfil === 'closer' ? 'um closer' : 'um head'}.</div></div>`;
   const P = opcoes.find((x) => x.id === UI.lid) || opcoes[0]; UI.lid = P.id;
   const metas = P.tipo === 'closer' ? ((await sb.from('metas_closer').select('*').eq('closer_id', P.id).order('mes')).data || []) : [];
 

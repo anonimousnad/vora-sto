@@ -29,7 +29,7 @@ const TELA = {
     diretoria: 'Resumo do pote de ouro e das promoções do mês. Você também pode criar campanhas do mês.' },
   painel: { _: 'Resumo do dia: quem está produzindo, faixas de tempo falado e marcações.' },
   produtividade: { _: 'Tempo falado, contatos e discagens por agente e por dia.' },
-  feedbacks: { _: 'Equipes, líderes e agentes num só lugar. Clique no agente para abrir a ficha com resumo, feedbacks, habilidades, tarefas e ocorrências.',
+  feedbacks: { _: 'Equipes, heads e agentes num só lugar. Clique no agente para abrir a ficha com resumo, feedbacks, habilidades, tarefas e ocorrências.',
     lider: 'Sua equipe e os seus agentes. Clique no agente para abrir a ficha: resumo, feedbacks para aplicar, habilidades, tarefas, ocorrências e salário.',
     closer: 'Agentes das equipes que você atende. Clique no agente para abrir a ficha.' },
   agente: { _: 'Escolha o agente para ver a ficha.', financeiro: 'Ficha de cada agente com os números e o salário do mês.', suporte: 'Ficha de cada agente com as ocorrências. Registre uma nova por aqui.' },

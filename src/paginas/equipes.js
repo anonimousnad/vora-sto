@@ -1,4 +1,4 @@
-/* Quadros dos agentes e resumo da liderança, mostrados em Feedbacks: um card por equipe com os agentes em quadros; o quadro abre a ficha e o ponto laranja marca quem precisa de atenção */
+/* Quadros dos agentes e resumo do head, mostrados em Feedbacks: um card por equipe com os agentes em quadros; o quadro abre a ficha e o ponto laranja marca quem precisa de atenção */
 const N = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 import { sb } from '../sb.js';
 import { esc, ini, today, dow, modal } from '../ui.js';
@@ -6,7 +6,7 @@ import { FA } from './agente.js';
 import { lidStats, faixaLideranca, detalheLideranca } from './liderancas.js';
 let LS = [];
 
-/* dados das equipes para outras telas (Feedbacks): quadros dos agentes com atenção e resumo da liderança */
+/* dados das equipes para outras telas (Feedbacks): quadros dos agentes com atenção e resumo do head */
 export async function dadosEquipes(ctx) {
   const perfil = ctx.perfil.perfil;
   const hoje = today(), mes = hoje.slice(0, 7), verLid = ['admin', 'diretoria'].includes(perfil);

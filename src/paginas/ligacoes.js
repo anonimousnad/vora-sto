@@ -190,7 +190,7 @@ async function formEnviar(ctx, render) {
   modal(`<h2>Nova ligação</h2><form class="form" id="flig">
   <label class="f">Título<input id="ltit" maxlength="120" placeholder="Ex.: Contorno de objeção de preço bem feito"></label>
   <label class="f">Áudio<input type="file" id="larq" accept="${ACEITA}" required></label>
-  <div class="f"><span>Enviar para <span class="mut">(opcional)</span></span><div class="chips" style="margin-top:6px">${dest.length ? chipsDest(dest, 'lpara') : '<span class="sm mut">Ainda não há contas de liderança para receber.</span>'}</div></div>
+  <div class="f"><span>Enviar para <span class="mut">(opcional)</span></span><div class="chips" style="margin-top:6px">${dest.length ? chipsDest(dest, 'lpara') : '<span class="sm mut">Ainda não há contas de head para receber.</span>'}</div></div>
   <div class="fr"><label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="lguarda" checked style="width:auto"> Guardar na biblioteca</label><label class="f">Pasta${selPasta(pastaAtual())}</label></div>
   <div class="fr"><label class="f">Tipo${selTipo()}</label><label class="f">Agente (opcional)${selAg(ags)}</label></div>
   <label class="f">Observação<textarea id="lobs" rows="3" placeholder="O que ouvir nessa ligação, para que usar…"></textarea></label>
@@ -314,7 +314,7 @@ async function encaminhar(ctx, envio, render) {
   const base = L.find((y) => y.envio === envio && y.de === ctx.perfil.id && !y.para) || L.find((y) => y.envio === envio && y.de === ctx.perfil.id); if (!base) return;
   const ja = new Set(L.filter((y) => y.envio === envio && y.para).map((y) => y.para));
   const { data: ds } = await sb.rpc('destinatarios_ligacao'); const dest = (ds || []).filter((d) => !ja.has(d.id));
-  if (!dest.length) return toast(ja.size ? 'Já foi enviada para todas as contas disponíveis.' : 'Ainda não há contas de liderança para receber.');
+  if (!dest.length) return toast(ja.size ? 'Já foi enviada para todas as contas disponíveis.' : 'Ainda não há contas de head para receber.');
   modal(`<h2>Enviar ligação</h2><p class="sm mut" style="margin-top:0">${esc(base.titulo || base.nome_arquivo)}</p><form class="form" id="fenc"><div class="chips">${chipsDest(dest, 'epara')}</div>
   <div class="err" id="eerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Enviar</button></div></form>`);
   $('#fenc').addEventListener('submit', async (ev) => {

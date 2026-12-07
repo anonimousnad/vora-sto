@@ -114,12 +114,12 @@ export async function paginaRelatorios(ctx) {
     if (Q.ref.length) resp.push(`Referências do período: ${nomes(Q.ref)}.`);
   } else { const p = pts[0]; if (p) resp.push(`Posição esforço × resultado: ${p.esf == null ? 'sem registros de produtividade' : p.esf >= med ? (p.contas >= refC ? 'Referência' : 'Esforço sem conversão') : (p.contas >= refC ? 'Eficiente' : 'Atenção')}${p.esf != null ? `; tempo médio de ${hm(p.esf)} contra mediana de ${hm(med)}` : ''}.`); }
   if (gaps.length) resp.push(`Gap principal: <b>${esc(gaps[0].k.nome.toLowerCase())}</b> (nota média ${n1(gaps[0].m)}).`);
-  if (gaps[0]) acoes.push([`Treinar ${gaps[0].k.nome.toLowerCase()}${indPior(gaps[0].k) ? ` com foco em: ${indPior(gaps[0].k).toLowerCase()}` : ''}`, 'Liderança', 'próximas 2 semanas']);
-  if (Q.esf.length) acoes.push([`Escutar 2 ligações de ${nomes(Q.esf)} e preparar o feedback sobre o fechamento; a liderança aplica e acompanha`, 'STO → Liderança', '48h após o feedback pronto']);
-  if (Q.at.length) acoes.push([`Acompanhar diariamente rotina e tempo falado de ${nomes(Q.at)}`, 'Liderança · STO acompanha', 'diário por 2 semanas']);
-  if (cadAlta.length) acoes.push([`Revisar o follow-up de ${nomes(cadAlta)} (cadência acima de ${alerta} dias)`, 'Liderança', 'esta semana']);
-  if (Q.ref.length && kind !== 'ag') acoes.push([`Selecionar ligações de ${nomes(Q.ref)} como modelo para o treino da liderança`, 'STO', 'próxima semana']);
-  if (ocTop) acoes.push([`Reforçar a regra de "${ocTop[0].toLowerCase()}" (${ocTop[1]} ocorrência${ocTop[1] > 1 ? 's' : ''})`, 'Liderança', 'próxima reunião de equipe']);
+  if (gaps[0]) acoes.push([`Treinar ${gaps[0].k.nome.toLowerCase()}${indPior(gaps[0].k) ? ` com foco em: ${indPior(gaps[0].k).toLowerCase()}` : ''}`, 'Head', 'próximas 2 semanas']);
+  if (Q.esf.length) acoes.push([`Escutar 2 ligações de ${nomes(Q.esf)} e preparar o feedback sobre o fechamento; o head aplica e acompanha`, 'STO → Head', '48h após o feedback pronto']);
+  if (Q.at.length) acoes.push([`Acompanhar diariamente rotina e tempo falado de ${nomes(Q.at)}`, 'Head · STO acompanha', 'diário por 2 semanas']);
+  if (cadAlta.length) acoes.push([`Revisar o follow-up de ${nomes(cadAlta)} (cadência acima de ${alerta} dias)`, 'Head', 'esta semana']);
+  if (Q.ref.length && kind !== 'ag') acoes.push([`Selecionar ligações de ${nomes(Q.ref)} como modelo para o treino do head`, 'STO', 'próxima semana']);
+  if (ocTop) acoes.push([`Reforçar a regra de "${ocTop[0].toLowerCase()}" (${ocTop[1]} ocorrência${ocTop[1] > 1 ? 's' : ''})`, 'Head', 'próxima reunião de equipe']);
   if (kind !== 'ag' && perfil !== 'closer') { try { (await lidStats()).filter((s) => (kind === 'geral' || s.l.equipe_id === id) && (s.venc || s.pend)).forEach((s) => acoes.push([`Aplicar ${s.venc + s.pend} feedback${s.venc + s.pend > 1 ? 's' : ''} já preparado${s.venc + s.pend > 1 ? 's' : ''}${s.venc ? ` (${s.venc} vencido)` : ''}`, s.l.nome, '48h'])); } catch { /* sem acesso */ } }
 
   const escOpts = `<option value="geral" ${UI.esc === 'geral' ? 'selected' : ''}>Geral</option><optgroup label="Equipes">${eq.data.filter((e) => !meuEq || e.id === meuEq).map((e) => `<option value="eq:${e.id}" ${UI.esc === 'eq:' + e.id ? 'selected' : ''}>${esc(e.nome)}</option>`).join('')}</optgroup>${perfil === 'lider' ? '' : `<optgroup label="Agentes">${todosAg.filter((a) => !meuEq || a.equipe_id === meuEq).map((a) => `<option value="ag:${a.id}" ${UI.esc === 'ag:' + a.id ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</optgroup>`}`;
@@ -129,7 +129,7 @@ export async function paginaRelatorios(ctx) {
   <div class="grid g2 mb"><div class="card"><h2>Comparação com ${esc(P.ant)}</h2>${tab}</div><div class="card"><h2>Gaps de habilidade</h2>${gapT}${Object.keys(ocCat).length ? `<h3 style="margin-top:14px">Ocorrências no período</h3><dl class="lines">${Object.entries(ocCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}</div></div>
   ${quad ? `<div class="card mb"><h2>Esforço × resultado</h2>${quad}</div>` : ''}
   ${detalhe}
-  <div class="card"><h2>O que precisa ser feito</h2>${acoes.length ? `<table class="t"><thead><tr><th>Ação</th><th>Responsável</th><th>Prazo</th></tr></thead><tbody>${acoes.map(([a, r, p]) => `<tr><td>${a}</td><td>${esc(r)}</td><td class="sm">${esc(p)}</td></tr>`).join('')}</tbody></table>` : '<p class="sm mut">Nenhuma prioridade identificada com os dados do período.</p>'}<p class="sm mut" style="margin-top:10px">Liderança treina, aplica o feedback e acompanha. STO escuta, prepara o feedback e acompanha.</p></div>`;
+  <div class="card"><h2>O que precisa ser feito</h2>${acoes.length ? `<table class="t"><thead><tr><th>Ação</th><th>Responsável</th><th>Prazo</th></tr></thead><tbody>${acoes.map(([a, r, p]) => `<tr><td>${a}</td><td>${esc(r)}</td><td class="sm">${esc(p)}</td></tr>`).join('')}</tbody></table>` : '<p class="sm mut">Nenhuma prioridade identificada com os dados do período.</p>'}<p class="sm mut" style="margin-top:10px">Head treina, aplica o feedback e acompanha. STO escuta, prepara o feedback e acompanha.</p></div>`;
 }
 
 export function acoesRelatorios(e, ctx, render) {

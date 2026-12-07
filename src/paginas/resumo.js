@@ -76,7 +76,7 @@ export async function paginaResumo(ctx) {
     <div><dt>Feedbacks</dt><dd>${pl(fs.filter((x) => x.aplicado_em && new Date(x.aplicado_em) > ini7).length, 'aplicado', 'aplicados')} em 7 dias · ${pl(fs.filter((x) => stF(x) === 'Pendente').length, 'pendente', 'pendentes')} · ${pl(fs.filter((x) => stF(x) === 'Vencido').length, 'vencido', 'vencidos')}</dd></div>
     ${perfil === 'closer' ? '' : `<div><dt>Qualidade</dt><dd>${(() => { const o = OC.filter((x) => AG(x.agente_id)?.equipe_id === e.id); const dec = o.filter((x) => ocSt(x) === 'dec').length, ap = o.filter((x) => ocSt(x) === 'apl').length; return `${pl(o.length, 'ocorrência', 'ocorrências')} no mês${dec ? ` · ${dec} a decidir` : ''}${ap ? ` · ${ap} a aplicar` : ''}`; })()}</dd></div>`}
     <div><dt>Habilidades</dt><dd>${(() => { const g = gapDe(ea); return g ? `gap: ${esc(g.h.nome.toLowerCase())} (média ${g.m.toLocaleString('pt-BR', { maximumFractionDigits: 1 })})` : 'sem avaliações ainda'; })()}</dd></div>
-    <div><dt>Liderança</dt><dd>${l ? esc(l.nome) + ' · ' + (lvV ? `<span class="tag co">${lvV} vencido${lvV > 1 ? 's' : ''}</span>` : lvP ? `${lvP} pendente${lvP > 1 ? 's' : ''}` : '<span class="tag ok">em dia</span>') : '—'}</dd></div></dl></div>`;
+    <div><dt>Head</dt><dd>${l ? esc(l.nome) + ' · ' + (lvV ? `<span class="tag co">${lvV} vencido${lvV > 1 ? 's' : ''}</span>` : lvP ? `${lvP} pendente${lvP > 1 ? 's' : ''}` : '<span class="tag ok">em dia</span>') : '—'}</dd></div></dl></div>`;
   };
 
   const equipes = eq.data.filter((e) => !escopo || e.id === escopo);
@@ -123,7 +123,7 @@ export async function paginaResumo(ctx) {
   equipes.forEach((e) => { const g = gapDe(ags.filter((a) => a.equipe_id === e.id)); if (g && g.m < 2.5) alertas.push({ tp: 'Habilidades', cor: 'g', tx: `${e.nome}: ${g.h.nome.toLowerCase()} está com média ${n1(g.m)} (${g.n} avaliado${g.n > 1 ? 's' : ''}); para sair de "em desenvolvimento" precisa chegar a 2,5.`, sub: 'gap da equipe' }); });
   if (admin) { const { count } = await sb.from('apuracao_pendencias').select('*', { count: 'exact', head: true }); if (count) alertas.unshift({ tp: 'Pendências', cor: '', tx: `${count} ramal(is)/vínculo(s) em análise na leitura dos CSVs.`, sub: '<a href="#alertas">resolver em Pendências</a>' }); }
 
-  // ---- minhas pendências (liderança e closer) ----
+  // ---- minhas pendências (head e closer) ----
   let minhas = '';
   const minhaAtr = perfil === 'lider' ? 'lid:' + ctx.perfil.lideranca_id : perfil === 'closer' ? 'clo:' + ctx.perfil.agente_id : null;
   if (minhaAtr) {

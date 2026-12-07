@@ -28,7 +28,7 @@ async function carregar() {
 const AG = (id) => D.agentes.find((a) => a.id === id);
 const ER = (id) => D.erros.find((e) => e.id === id);
 const EQ = (id) => D.equipes.find((e) => e.id === id);
-const quem = (x) => !x || x === 'sto' ? 'STO' : D.liderancas.find((l) => l.id === x)?.nome || 'Liderança';
+const quem = (x) => !x || x === 'sto' ? 'STO' : D.liderancas.find((l) => l.id === x)?.nome || 'Head';
 // recorrência: posição da ocorrência no mês do agente (qualquer erro)
 const nMes = (o) => { const mes = o.data_auditoria.slice(0, 7); return D.ocorr.filter((x) => x.agente_id === o.agente_id && x.data_auditoria.slice(0, 7) === mes && (x.data_auditoria < o.data_auditoria || (x.data_auditoria === o.data_auditoria && x.criado_em <= o.criado_em))).length; };
 const CRIA = ['admin', 'suporte', 'diretoria', 'lider'];
@@ -71,7 +71,7 @@ export async function paginaQualidade(ctx) {
     <div class="scroll"><table class="t"><thead><tr><th>Gravidade</th><th>1ª</th><th>2ª</th><th>3ª</th><th>4ª</th><th class="n">Valor da multa</th></tr></thead><tbody>${Object.entries(MATRIZ).map(([g, m]) => `<tr><td>${gtag(g)}</td>${[0, 1, 2, 3].map((i) => `<td class="sm">${m.passos[i] ? esc(m.passos[i]) : '<span class="mut">' + esc(m.passos[m.passos.length - 1]) + '</span>'}</td>`).join('')}<td class="n">R$ ${m.v}</td></tr>`).join('')}</tbody></table></div>
     <p class="sm mut" style="margin-top:10px">* Demissão: somente para o erro "Nome ou localização real".</p></div>`;
   }
-  return `<div class="top"><div><h1>Qualidade e auditorias</h1><div class="sub">O sistema sugere a providência pela matriz. A decisão é da administradora e a aplicação é confirmada por ela ou pela liderança atribuída.</div></div><div class="ctrls">${CRIA.includes(ctx.perfil.perfil) ? '<button class="btn p" id="novaoc">Nova ocorrência</button>' : ''}</div></div>
+  return `<div class="top"><div><h1>Qualidade e auditorias</h1><div class="sub">O sistema sugere a providência pela matriz. A decisão é da administradora e a aplicação é confirmada por ela ou pelo head atribuído.</div></div><div class="ctrls">${CRIA.includes(ctx.perfil.perfil) ? '<button class="btn p" id="novaoc">Nova ocorrência</button>' : ''}</div></div>
   <div class="tabs" id="tq">${[['oc', 'Ocorrências'], ['cat', 'Catálogo de erros'], ['mat', 'Matriz de recorrência']].map(([k, n]) => `<button data-v="${k}" class="${UI.tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>${body}`;
 }
 

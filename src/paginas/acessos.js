@@ -1,4 +1,4 @@
-/* Configurações · Acessos: contas, links de primeiro acesso, equipes, lideranças e closers (só administradora) */
+/* Configurações · Acessos: contas, links de primeiro acesso, equipes, heads e closers (só administradora) */
 import { sb, PERFIS, SUPABASE_URL, SUPABASE_KEY } from '../sb.js';
 import { $, esc, toast, modal, closeM } from '../ui.js';
 
@@ -52,8 +52,8 @@ export async function paginaAcessos(ctx) {
     <table class="t"><tbody>${D.equipes.map((e) => `<tr><td>${esc(e.nome)}</td><td class="sm mut">${esc(e.id)}</td></tr>`).join('') || '<tr><td class="sr">Nenhuma equipe.</td></tr>'}</tbody></table>
     <form class="form" id="feq" style="margin-top:12px"><div class="fr"><label class="f">Nova equipe<input type="text" id="eqn" required placeholder="Nome da equipe"></label></div><div class="foot"><button class="btn s">Adicionar</button></div></form></div>
 
-   <div class="card"><h2>Lideranças</h2>
-    <table class="t"><tbody>${D.liderancas.map((l) => `<tr><td>${esc(l.nome)}</td><td class="sm mut">${esc(EQ(l.equipe_id)?.nome || '')}</td></tr>`).join('') || '<tr><td class="sr">Nenhuma liderança.</td></tr>'}</tbody></table>
+   <div class="card"><h2>Heads</h2>
+    <table class="t"><tbody>${D.liderancas.map((l) => `<tr><td>${esc(l.nome)}</td><td class="sm mut">${esc(EQ(l.equipe_id)?.nome || '')}</td></tr>`).join('') || '<tr><td class="sr">Nenhum head.</td></tr>'}</tbody></table>
     <form class="form" id="fld" style="margin-top:12px"><div class="fr"><label class="f">Nome<input type="text" id="ldn" required></label><label class="f">Equipe<select id="lde" required><option value="">Selecione</option>${optEq}</select></label></div><div class="foot"><button class="btn s">Adicionar</button></div></form></div>
   </div>
 
@@ -77,7 +77,7 @@ function mostrarLink(titulo, tk, quem) {
 function formLink() {
   modal(`<h2>Gerar link de acesso</h2><p class="sm">O perfil fica gravado no link. Quem receber não consegue escolher outro.</p>
   <form class="form" id="fnl"><label class="f">Perfil<select id="nlp" required><option value="">Selecione</option>${Object.entries(PERFIS).map(([k, v]) => `<option value="${k}">${v.nome}</option>`).join('')}</select></label>
-  <label class="f" id="nlLw" hidden>Liderança<select id="nll"><option value="">Selecione</option>${D.liderancas.filter((l) => l.ativo).map((l) => `<option value="${l.id}">${esc(l.nome)} · ${esc(EQ(l.equipe_id)?.nome || '')}</option>`).join('')}</select></label>
+  <label class="f" id="nlLw" hidden>Head<select id="nll"><option value="">Selecione</option>${D.liderancas.filter((l) => l.ativo).map((l) => `<option value="${l.id}">${esc(l.nome)} · ${esc(EQ(l.equipe_id)?.nome || '')}</option>`).join('')}</select></label>
   <label class="f" id="nlCw" hidden>Closer<select id="nlc"><option value="">Selecione</option>${D.closers.filter((c) => c.ativo).map((c) => `<option value="${c.id}">${esc(c.nome)}</option>`).join('')}</select></label>
   <label class="f" id="nlAw" hidden>Agente<select id="nla"><option value="">Selecione</option>${D.agentes.filter((a) => a.ativo).map((a) => `<option value="${a.id}" ${D.perfis.some((p) => p.agente_id === a.id && p.perfil === 'agente') ? 'disabled' : ''}>${esc(a.nome)} · ${esc(EQ(a.equipe_id)?.nome || '')}${D.perfis.some((p) => p.agente_id === a.id && p.perfil === 'agente') ? ' (já tem conta)' : ''}</option>`).join('')}</select></label>
   <label id="nlRw" hidden style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="nlr"> Conta reserva</label>
@@ -97,7 +97,7 @@ export async function acoesAcessos(e, ctx, render) {
     if (t.id === 'fnl') {
       e.preventDefault();
       const perfil = $('#nlp').value, lid = $('#nll').value || null, ag = (perfil === 'agente' ? $('#nla').value : $('#nlc').value) || null, res = $('#nlr').checked;
-      if (perfil === 'lider' && !lid) return ($('#nlerr').textContent = 'Selecione a liderança.');
+      if (perfil === 'lider' && !lid) return ($('#nlerr').textContent = 'Selecione o head.');
       if (perfil === 'closer' && !ag) return ($('#nlerr').textContent = 'Selecione o closer.');
       if (perfil === 'agente' && !ag) return ($('#nlerr').textContent = 'Selecione o agente.');
       const { data: tk, error } = await sb.rpc('criar_convite', { p_perfil: perfil, p_lideranca: perfil === 'lider' ? lid : null, p_agente: perfil === 'closer' || perfil === 'agente' ? ag : null, p_reserva: perfil === 'admin' && res });
@@ -118,7 +118,7 @@ export async function acoesAcessos(e, ctx, render) {
       e.preventDefault();
       const { error } = await sb.from('liderancas').insert({ nome: $('#ldn').value.trim(), equipe_id: $('#lde').value });
       if (error) return toast(error.message);
-      toast('Liderança adicionada.'); render(); return;
+      toast('Head adicionada.'); render(); return;
     }
     if (t.id === 'fcl') {
       e.preventDefault();

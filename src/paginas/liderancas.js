@@ -1,4 +1,4 @@
-/* Lideranças: resumo curto no topo de cada equipe (Equipes) e detalhe completo ao clicar. Continuidade do acompanhamento, sem ranking. */
+/* Heads: resumo curto no topo de cada equipe (Equipes) e detalhe completo ao clicar. Continuidade do acompanhamento, sem ranking. */
 import { sb } from '../sb.js';
 import { esc, ini, ic, fdy, fdt } from '../ui.js';
 
@@ -45,7 +45,7 @@ const ultTx = (d) => (d == null ? 'nenhum ainda' : d === 0 ? 'hoje' : d === 1 ? 
 export function faixaLideranca(s) {
   const d = diasDe(s), aplicar = s.pend + s.venc;
   return `<button class="lidf" data-lid="${s.l.id}" title="Ver detalhes de ${esc(s.l.nome)}"><span class="av">${esc(ini(s.l.nome))}</span>
-    <span class="lidn"><b>${esc(s.l.nome)}</b><span class="sm mut">Liderança</span></span>
+    <span class="lidn"><b>${esc(s.l.nome)}</b><span class="sm mut">Head</span></span>
     <span class="lidc">Último aplicado <b>${ultTx(d)}</b></span>
     <span class="lidc ${s.venc ? 'y' : ''}"><b>${aplicar}</b> a aplicar${s.venc ? ` · ${s.venc} vencido${s.venc > 1 ? 's' : ''}` : ''}</span>
     ${s.ocP ? `<span class="lidc y"><b>${s.ocP}</b> ocorrência${s.ocP > 1 ? 's' : ''} a aplicar</span>` : ''}

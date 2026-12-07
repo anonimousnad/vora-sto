@@ -1,4 +1,4 @@
-/* Feedbacks: cards por equipe e por agente, atribuição (STO, liderança ou closer), prazo e confirmação */
+/* Feedbacks: cards por equipe e por agente, atribuição (STO, head ou closer), prazo e confirmação */
 import { sb } from '../sb.js';
 import { $, esc, fdy, ini, today, addD, ic, toast, modal, closeM } from '../ui.js';
 import { dadosEquipes } from './equipes.js';
@@ -6,7 +6,7 @@ import { dadosEquipes } from './equipes.js';
 const UI = { team: null, open: {}, solOpen: false };
 let D = null;
 const TIPOS = ['Desenvolvimento', 'Corretivo', 'Reconhecimento', 'Acompanhamento'];
-const ORIG = { sto: 'STO aplicou', sto_sol: 'STO preparou para outra pessoa aplicar', lider: 'Liderança aplicou' };
+const ORIG = { sto: 'STO aplicou', sto_sol: 'STO preparou para outra pessoa aplicar', lider: 'Head aplicou' };
 const fdt = (iso) => iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 
 async function carregar() {
@@ -26,7 +26,7 @@ async function carregar() {
 const AG = (id) => D.agentes.find((a) => a.id === id);
 const EQ = (id) => D.equipes.find((e) => e.id === id);
 const eqDe = (a) => a?.equipe_id || a?.escopo_equipe_id || null;
-const quem = (x) => !x || x === 'sto' ? 'STO' : x.startsWith('lid:') ? (D.liderancas.find((l) => 'lid:' + l.id === x)?.nome || 'Liderança') : x.startsWith('clo:') ? (AG(x.slice(4))?.nome || 'Closer') : x;
+const quem = (x) => !x || x === 'sto' ? 'STO' : x.startsWith('lid:') ? (D.liderancas.find((l) => 'lid:' + l.id === x)?.nome || 'Head') : x.startsWith('clo:') ? (AG(x.slice(4))?.nome || 'Closer') : x;
 const status = (f) => f.status === 'cancelado' ? 'Cancelado' : f.status === 'aplicado' ? 'Aplicado' : f.prazo && new Date(f.prazo) < new Date() ? 'Vencido' : 'Pendente';
 const stag = (s) => `<span class="tag ${s === 'Vencido' ? 'co' : s === 'Pendente' ? 'ln' : s === 'Aplicado' ? 'ok' : ''}">${s}</span>`;
 const minha = (ctx) => ctx.perfil.perfil === 'lider' ? 'lid:' + ctx.perfil.lideranca_id : ctx.perfil.perfil === 'closer' ? 'clo:' + ctx.perfil.agente_id : null;
@@ -78,7 +78,7 @@ export async function paginaFeedbacks(ctx) {
   const solH = sol.map((x) => {
     const card = x.tipo === 'card';
     const venc = x.prazo && x.prazo < today();
-    return `<div class="li"><span class="av">${esc(ini(AG(x.agente_id)?.nome || '?'))}</span><div class="tx"><div class="row"><b>${esc(AG(x.agente_id)?.nome || '')}</b><span class="tag ln">${card ? 'Card pedido pela liderança' : 'Acompanhamento pedido'}</span></div><div class="sm">${esc(x.texto)}</div><div class="sm mut">${card ? 'para o STO' : 'para ' + esc(quem(x.para))}${x.prazo ? ` · prazo ${fdy(x.prazo)}${venc ? ' <span class="tag co">vencido</span>' : ''}` : ''}</div></div>
+    return `<div class="li"><span class="av">${esc(ini(AG(x.agente_id)?.nome || '?'))}</span><div class="tx"><div class="row"><b>${esc(AG(x.agente_id)?.nome || '')}</b><span class="tag ln">${card ? 'Card pedido pelo head' : 'Acompanhamento pedido'}</span></div><div class="sm">${esc(x.texto)}</div><div class="sm mut">${card ? 'para o STO' : 'para ' + esc(quem(x.para))}${x.prazo ? ` · prazo ${fdy(x.prazo)}${venc ? ' <span class="tag co">vencido</span>' : ''}` : ''}</div></div>
     <div class="ac">${card ? (admin ? `<button class="btn s p" data-prep="${x.id}">Preparar card</button><button class="btn s" data-scancel="${x.id}">Recusar</button>` : '<span class="tag ln">Aguardando o STO</span>') : `${minha(ctx) === x.para || admin ? `<button class="btn s p" data-acomp="${x.id}">Registrar acompanhamento</button>` : ''}${admin ? `<button class="btn s" data-scancel="${x.id}">Cancelar</button>` : ''}`}</div></div>`;
   }).join('');
   const pend = fs.filter((f) => f.status !== 'aplicado').length, apl = fs.filter((f) => f.status === 'aplicado').length;
@@ -115,7 +115,7 @@ function formNovo(ctx, render, pre = {}) {
   const meuEq = meuTime(ctx);
   const origs = lid ? { lider: ORIG.lider } : ORIG;
   const ags = D.agentes.filter((a) => a.papel === 'agente' && a.ativo && (!meuEq || a.equipe_id === meuEq) && (!UI.team || a.equipe_id === UI.team || pre.ag === a.id));
-  const atr = [['sto', 'STO'], ...D.liderancas.filter((l) => l.ativo).map((l) => ['lid:' + l.id, l.nome + ' (liderança)']), ...D.agentes.filter((a) => a.papel === 'closer' && a.ativo).map((a) => ['clo:' + a.id, a.nome + ' (closer)'])];
+  const atr = [['sto', 'STO'], ...D.liderancas.filter((l) => l.ativo).map((l) => ['lid:' + l.id, l.nome + ' (head)']), ...D.agentes.filter((a) => a.papel === 'closer' && a.ativo).map((a) => ['clo:' + a.id, a.nome + ' (closer)'])];
   const prazoH = +(D.cfg.prazo_feedback_h ?? 48);
   modal(`<h2>Novo feedback</h2><form class="form" id="ffb">
   <div class="fr"><label class="f">Agente<select id="fag" required><option value="">Escolher</option>${ags.map((a) => `<option value="${a.id}" ${pre.ag === a.id ? 'selected' : ''}>${esc(a.nome)} · ${esc(EQ(a.equipe_id)?.nome || '')}</option>`).join('')}</select></label>
@@ -135,7 +135,7 @@ function formNovo(ctx, render, pre = {}) {
   const sts = () => {
     const o = $('#forig').value, sel = $('#fatr');
     if (o === 'sto') { sel.value = 'sto'; $('#fsts').innerHTML = 'Você aplicou: o card entra como <b>aplicado</b> agora.'; }
-    else if (o === 'lider') { if (!sel.value.startsWith('lid:')) sel.value = [...sel.options].find((x) => x.value.startsWith('lid:'))?.value || sel.value; $('#fsts').innerHTML = 'A liderança aplicou: entra como <b>aplicado</b>.'; }
+    else if (o === 'lider') { if (!sel.value.startsWith('lid:')) sel.value = [...sel.options].find((x) => x.value.startsWith('lid:'))?.value || sel.value; $('#fsts').innerHTML = 'O head aplicou: entra como <b>aplicado</b>.'; }
     else { if (sel.value === 'sto') sel.value = [...sel.options].find((x) => x.value !== 'sto')?.value || 'sto'; $('#fsts').innerHTML = `Entra como <b>pendente</b> para ${esc(sel.selectedOptions[0]?.textContent || '')}, com prazo de ${prazoH}h.`; }
     sel.disabled = o === 'sto' || lid;
   };
@@ -173,9 +173,9 @@ function formNovo(ctx, render, pre = {}) {
 function formSolic(ctx, render, tipo) {
   const lid = ctx.perfil.perfil === 'lider';
   const ags = D.agentes.filter((a) => a.papel === 'agente' && a.ativo && (!UI.team || a.equipe_id === UI.team));
-  modal(`<h2>${tipo === 'card' ? 'Pedir card de um agente' : 'Pedir acompanhamento à liderança'}</h2><form class="form" id="fsol">
+  modal(`<h2>${tipo === 'card' ? 'Pedir card de um agente' : 'Pedir acompanhamento ao head'}</h2><form class="form" id="fsol">
   <div class="fr"><label class="f">Agente<select id="sag" required><option value="">Escolher</option>${ags.map((a) => `<option value="${a.id}">${esc(a.nome)}</option>`).join('')}</select></label>
-  ${tipo === 'acomp' ? `<label class="f">Liderança<select id="spara">${D.liderancas.filter((l) => l.ativo).map((l) => `<option value="lid:${l.id}" ${l.equipe_id === UI.team ? 'selected' : ''}>${esc(l.nome)}</option>`).join('')}</select></label>` : ''}
+  ${tipo === 'acomp' ? `<label class="f">Head<select id="spara">${D.liderancas.filter((l) => l.ativo).map((l) => `<option value="lid:${l.id}" ${l.equipe_id === UI.team ? 'selected' : ''}>${esc(l.nome)}</option>`).join('')}</select></label>` : ''}
   <label class="f">Prazo<input type="date" id="spz" value="${addD(today(), 2)}"></label></div>
   <label class="f">${tipo === 'card' ? 'O que precisa ser avaliado (ligação, data, situação)' : 'O que acompanhar'}<textarea id="smot" required rows="3"></textarea></label>
   <div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Enviar pedido</button></div></form>`);
