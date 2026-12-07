@@ -1,5 +1,6 @@
 /* Resultados: desempenho geral e conversão de leads, com os dados reais da planilha */
 import { sb } from '../sb.js';
+import { leadsPorAgente } from './leads.js';
 import { $, esc, fd, fdy, MES, dow, addD, nf, n1, today, ic } from '../ui.js';
 
 const UI = { tab: 'des', mes: null, eq: '', ag: '' };
@@ -19,19 +20,21 @@ async function todas(q) { const out = []; let de = 0; for (;;) { const { data, e
 
 async function carregar(mes) {
   const ini = somaMes(mes, -2) + '-01', fim = somaMes(mes, 1) + '-01';
-  const [eq, ag, cf, rc, rr, cp] = await Promise.all([
+  const [eq, ag, cf, rc, rr, cp, ld] = await Promise.all([
     sb.from('equipes').select('*').eq('ativo', true).order('ordem'),
     sb.from('agentes').select('id, nome, papel, equipe_id, escopo_equipe_id, rotulo, ativo, ordem, agente_nomes(nome)').order('ordem'),
     sb.from('configuracoes').select('*'),
     todas(() => sb.from('resultados_contas').select('*').gte('mes', ini).lt('mes', fim).order('id')),
     sb.from('resultados_resumo').select('*').eq('mes', mes + '-01'),
     sb.from('closers_produtividade').select('*').gte('data', mes + '-01').lt('data', fim),
+    sb.from('leads_dia').select('data, agente_id, qtd').gte('data', mes + '-01').lt('data', somaMes(mes, 1) + '-01'),
   ]);
+  const LI = leadsPorAgente(ld.data, mes);
   for (const r of [eq, ag, cf, rr, cp]) if (r.error) throw r.error;
   const cfg = Object.fromEntries(cf.data.map((x) => [x.chave, x.valor]));
   const agentes = ag.data.map((a) => ({ ...a, nomesN: [N(a.nome), ...(a.agente_nomes || []).map((x) => N(x.nome))] }));
   const res = Object.fromEntries(rr.data.map((x) => [x.chave, x.valor]));
-  return { equipes: eq.data, agentes, cfg, rows: rc, res, cp: cp.data };
+  return { equipes: eq.data, agentes, cfg, rows: rc, res, cp: cp.data, LI };
 }
 
 async function mesesDisponiveis() {
@@ -65,7 +68,7 @@ export function desenharPotencial() {
 
 /* ---------------- cálculos ---------------- */
 function calcular(mes) {
-  const { equipes, agentes, cfg, rows, res, cp } = D;
+  const { equipes, agentes, cfg, rows, res, cp, LI } = D;
   const EQ = (id) => equipes.find((e) => e.id === id);
   const doMes = rows.filter((r) => mesIso(r.mes) === mes);
   const fE = UI.eq;
@@ -73,7 +76,8 @@ function calcular(mes) {
   const alerta = +(cfg.alerta_cadencia_dias ?? 7);
   const conv = (rs) => rs.filter((r) => ['SERMA', 'MASTER'].includes(N(r.origem))).length;
   const metaEq = (e) => { const k = Object.keys(res).find((k) => k.startsWith('meta_equipe:') && N(k.slice(12)).split(' ')[0] === N(e.nome).split(' ')[0]); return k ? +res[k] : null; };
-  const leadsDe = (a) => a.nomesN.reduce((s, n) => s + (+res['leads:' + n] || 0), 0);
+  // leads: o que foi importado do Master no mês; sem importação, vale a coluna da planilha
+  const leadsDe = (a) => (LI ? LI[a.id] || 0 : a.nomesN.reduce((s, n) => s + (+res['leads:' + n] || 0), 0));
   const metaAg = (a) => { for (const n of a.nomesN) if (res['meta_agente:' + n] != null) return +res['meta_agente:' + n]; return +(cfg.meta_individual ?? 7); };
 
   // dias trabalhados: dias úteis até hoje + sábados com contas

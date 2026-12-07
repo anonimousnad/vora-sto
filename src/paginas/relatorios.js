@@ -1,6 +1,7 @@
 /* Relatórios: geral, por equipe e por agente — comparação com o período anterior, esforço × resultado,
    cadência, gaps de habilidade e o que precisa ser feito. Base: "Avalie o que importa" (OKRs). */
 import { sb } from '../sb.js';
+import { leadsPorAgente } from './leads.js';
 import { esc, hm, fdy, MES, dow, addD, nf, n1, today } from '../ui.js';
 import { interp, REGRA, comConstancia } from './habilidades.js';
 import { lidStats } from './liderancas.js';
@@ -23,7 +24,7 @@ export async function paginaRelatorios(ctx) {
   const perfil = ctx.perfil.perfil;
   if (!UI.ref) UI.ref = today();
   const P = periodos(UI.tp, UI.ref);
-  let eq, ag, ld, cf, rc, rr, pd, hb, av, fb, oc;
+  let eq, ag, ld, cf, rc, rr, pd, hb, av, fb, oc, ldd = [];
   try {
     [eq, ag, ld, cf, hb, av, fb] = await Promise.all([
       sb.from('equipes').select('*').eq('ativo', true).order('ordem'),
@@ -37,6 +38,7 @@ export async function paginaRelatorios(ctx) {
     const mIni = P.aIni.slice(0, 8) + '01';
     rc = await todas(() => sb.from('resultados_contas').select('*').gte('data', P.aIni).lte('data', P.fim).order('id'));
     rr = await sb.from('resultados_resumo').select('*').gte('mes', mIni).lte('mes', P.fim);
+    ldd = (await sb.from('leads_dia').select('data, agente_id, qtd').gte('data', mIni).lte('data', P.fim)).data || [];
     pd = await todas(() => sb.from('produtividade_dia').select('data, agente_id, tempo, contatos, atendidas, discagens').gte('data', P.aIni).lte('data', P.fim).order('data').order('agente_id'));
     oc = perfil === 'closer' ? { data: [] } : await sb.from('ocorrencias').select('agente_id, erro_id, data_auditoria, providencia').gte('data_auditoria', P.ini).lte('data_auditoria', P.fim);
   } catch (e) { return `<div class="card">Não foi possível montar o relatório: ${esc(e.message)}</div>`; }
@@ -59,7 +61,7 @@ export async function paginaRelatorios(ctx) {
   const sa = somaP(Pa), sb2 = somaP(Pb);
   const conv = (rs) => rs.filter((r) => ['SERMA', 'MASTER'].includes(N(r.origem))).length;
   const res = (mes) => Object.fromEntries((rr.data || []).filter((x) => x.mes.slice(0, 7) === mes).map((x) => [x.chave, x.valor]));
-  const leads = (mes) => { const r = res(mes); return ags.reduce((s, a) => s + (+r['leads:' + N(a.nome)] || 0), 0); };
+  const leads = (mes) => { const li = leadsPorAgente(ldd, mes); if (li) return ags.reduce((s, a) => s + (li[a.id] || 0), 0); const r = res(mes); return ags.reduce((s, a) => s + (+r['leads:' + N(a.nome)] || 0), 0); };
   const metaEq = (mes, e) => { const r = res(mes); const k = Object.keys(r).find((k) => k.startsWith('meta_equipe:') && N(k.slice(12)).split(' ')[0] === N(e.nome).split(' ')[0]); return k ? +r[k] : null; };
   const metaDe = (mes) => kind === 'geral' ? eq.data.reduce((s, e) => s + (metaEq(mes, e) || 0), 0) : kind === 'eq' ? metaEq(mes, EQ(id)) : metaInd;
   const cadM = (rs) => { const c = rs.filter((r) => r.cadencia != null); return c.length ? c.reduce((s, r) => s + r.cadencia, 0) / c.length : null; };

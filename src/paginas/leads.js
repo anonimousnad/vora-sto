@@ -1,0 +1,105 @@
+/* Leads do Master: importação do CSV (diário ou semanal). O arquivo é lido no navegador e só a contagem
+   por agente e dia vai para o banco; nenhuma outra coluna (dados de cliente) sai do computador. */
+import { sb } from '../sb.js';
+import { $, esc, fdy, nf, toast, modal, closeM } from '../ui.js';
+
+const N = (v) => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+
+/* leads importados no mês: { agente_id: qtd } ou null se o mês não tem importação (aí vale a planilha) */
+export function leadsPorAgente(linhas, mes) {
+  const l = (linhas || []).filter((x) => String(x.data).slice(0, 7) === mes);
+  if (!l.length) return null;
+  const m = {}; for (const x of l) m[x.agente_id] = (m[x.agente_id] || 0) + x.qtd; return m;
+}
+
+export const caixaLeads = () => `<label class="drop mb" id="dropl"><input type="file" id="fleads" accept=".csv,text/csv">
+  <div class="sora" style="font-size:17px;font-weight:600">Enviar CSV de leads do Master</div><div class="sm mut">Só a quantidade de leads por agente e dia é guardada.</div></label>`;
+
+function lerCSV(t) {
+  t = t.replace(/^﻿/, '');
+  const prim = t.split(/\r?\n/)[0] || '', sep = (prim.match(/;/g) || []).length > (prim.match(/,/g) || []).length ? ';' : (prim.includes('\t') ? '\t' : ',');
+  const out = []; let row = [], f = '', q = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; continue; }
+    if (c === '"') q = true; else if (c === sep) { row.push(f); f = ''; } else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; row.push(f); f = ''; if (row.some((x) => x.trim())) out.push(row); row = []; } else f += c;
+  }
+  row.push(f); if (row.some((x) => x.trim())) out.push(row);
+  return out;
+}
+function dataDe(v) {
+  const s = String(v || '').trim();
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/); if (m) { const y = m[3].length === 2 ? '20' + m[3] : m[3]; return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; }
+  return null;
+}
+const adivinha = (cab, re) => cab.findIndex((h) => re.test(N(h)));
+
+export async function importarLeads(file, render) {
+  if (!/\.csv$/i.test(file.name)) return toast('Envie o arquivo em CSV.');
+  const rows = lerCSV(await file.text()); if (rows.length < 2) return toast('O arquivo está vazio.');
+  const cab = rows[0].map((h) => h.trim()), corpo = rows.slice(1);
+  const [ag, an] = await Promise.all([sb.from('agentes').select('id, nome, ativo').eq('papel', 'agente'), sb.from('agente_nomes').select('agente_id, nome')]);
+  const nomes = {}; for (const a of ag.data || []) nomes[N(a.nome)] = a.id; for (const x of an.data || []) nomes[N(x.nome)] ??= x.agente_id;
+  const achar = (v) => { const n = N(v); if (!n) return null; if (nomes[n]) return nomes[n]; const k = Object.keys(nomes).filter((x) => x.split(' ')[0] === n.split(' ')[0]); return k.length === 1 ? nomes[k[0]] : null; };
+  const ex = (i) => corpo.slice(0, 3).map((r) => r[i]).filter(Boolean).map((x) => String(x).slice(0, 22)).join(' · ');
+  const opt = (sel, vazio) => `${vazio ? `<option value="-1">${vazio}</option>` : ''}${cab.map((h, i) => `<option value="${i}" ${i === sel ? 'selected' : ''}>${esc(h || 'coluna ' + (i + 1))}</option>`).join('')}`;
+  // palpites pelos títulos; por conteúdo: a coluna com nomes de agentes conhecidos e a coluna com datas
+  let iAg = adivinha(cab, /AGENTE|RESPONSAVEL|VENDEDOR|OPERADOR|USUARIO|ATENDENTE|CONSULTOR/);
+  if (iAg < 0) iAg = cab.findIndex((_, i) => corpo.slice(0, 30).filter((r) => achar(r[i])).length >= 3);
+  let iDt = adivinha(cab, /^DATA|DATA DE|DATA DO|ENVIO|CRIAD|CADASTR|RECEB/);
+  if (iDt < 0) iDt = cab.findIndex((_, i) => corpo.slice(0, 10).every((r) => dataDe(r[i])));
+  const iQt = adivinha(cab, /^QTD|QUANTIDADE|TOTAL|^LEADS$|NUMERO DE LEADS/);
+  modal(`<h2>Leads do Master</h2><p class="sm mut" style="margin-top:0">${esc(file.name)} · ${nf(corpo.length)} linhas. Diga ao sistema onde está cada informação.</p>
+    <form class="form" id="flm">
+      <label class="f">Coluna do agente<select id="lmag">${opt(iAg, 'Escolha')}</select><small class="mut" id="lmag2"></small></label>
+      <label class="f">Coluna da data<select id="lmdt">${opt(iDt, 'Escolha')}</select><small class="mut" id="lmdt2"></small></label>
+      <label class="f">Coluna da quantidade<select id="lmqt">${opt(iQt, 'Não tem: cada linha é um lead')}</select><small class="mut" id="lmqt2"></small></label>
+      <div id="lmprev"></div>
+      <div class="err" id="lmerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Importar</button></div></form>`, true);
+  const mapa = {}; let agg = null;
+  const calc = () => {
+    const a = +$('#lmag').value, d = +$('#lmdt').value, q = +$('#lmqt').value;
+    $('#lmag2').textContent = a >= 0 ? 'Ex.: ' + ex(a) : ''; $('#lmdt2').textContent = d >= 0 ? 'Ex.: ' + ex(d) : ''; $('#lmqt2').textContent = q >= 0 ? 'Ex.: ' + ex(q) : '';
+    if (a < 0 || d < 0) { $('#lmprev').innerHTML = ''; agg = null; return; }
+    const tot = {}, semAg = {}, datas = new Set(); let semData = 0;
+    for (const r of corpo) {
+      const nome = String(r[a] || '').trim(); if (!nome) continue;
+      const dt = dataDe(r[d]); if (!dt) { semData++; continue; }
+      const n = q >= 0 ? Math.round(+String(r[q] || '0').replace(/\./g, '').replace(',', '.')) || 0 : 1;
+      const id = mapa[N(nome)] || achar(nome);
+      if (!id) { semAg[nome] = (semAg[nome] || 0) + n; continue; }
+      datas.add(dt); const k = dt + '|' + id; tot[k] = (tot[k] || 0) + n;
+    }
+    agg = { tot, datas: [...datas].sort() };
+    const porAg = {}; for (const [k, n] of Object.entries(tot)) { const id = k.split('|')[1]; porAg[id] = (porAg[id] || 0) + n; }
+    const nomeDe = (id) => (ag.data || []).find((x) => x.id === id)?.nome || '';
+    const soma = Object.values(porAg).reduce((s, n) => s + n, 0);
+    $('#lmprev').innerHTML = `<div class="note"><b>${nf(soma)} leads</b> para ${Object.keys(porAg).length} agentes${agg.datas.length ? `, de ${fdy(agg.datas[0])} a ${fdy(agg.datas[agg.datas.length - 1])}` : ''}.${semData ? ` ${semData} linhas sem data válida ficaram de fora.` : ''}
+      <div class="sm" style="margin-top:6px">${Object.entries(porAg).sort((x, y) => y[1] - x[1]).map(([id, n]) => `${esc(nomeDe(id))} ${n}`).join(' · ')}</div></div>
+      ${Object.keys(semAg).length ? `<div class="lbl" style="margin-top:10px">Nomes que o sistema não reconheceu</div>${Object.entries(semAg).map(([nm, n]) => `<div class="row" style="gap:8px;margin-top:6px"><span class="sm" style="flex:1">${esc(nm)} <span class="mut">(${n})</span></span><select data-lmmap="${esc(N(nm))}" style="max-width:220px"><option value="">Ignorar</option>${(ag.data || []).filter((x) => x.ativo).map((x) => `<option value="${x.id}">${esc(x.nome)}</option>`).join('')}</select></div>`).join('')}<p class="sm mut">Os nomes que você ligar a um agente ficam guardados como outro nome dele para as próximas importações.</p>` : ''}
+      <p class="sm mut">Os dias do arquivo substituem o que já tinha sido importado para esses dias.</p>`;
+  };
+  $('#flm').addEventListener('change', (ev) => { const m = ev.target.dataset.lmmap; if (m != null) { if (ev.target.value) mapa[m] = ev.target.value; else delete mapa[m]; } calc(); });
+  calc();
+  $('#flm').addEventListener('submit', async (ev) => {
+    ev.preventDefault(); const err = $('#lmerr');
+    if (!agg) return (err.textContent = 'Escolha a coluna do agente e a da data.');
+    if (!agg.datas.length) return (err.textContent = 'Nenhuma linha com agente reconhecido e data válida.');
+    const del = await sb.from('leads_dia').delete().in('data', agg.datas); if (del.error) return (err.textContent = del.error.message);
+    const linhas = Object.entries(agg.tot).map(([k, n]) => { const [data, agente_id] = k.split('|'); return { data, agente_id, qtd: n }; });
+    const ins = await sb.from('leads_dia').insert(linhas); if (ins.error) return (err.textContent = ins.error.message);
+    const novos = Object.entries(mapa).map(([nome, agente_id]) => ({ agente_id, nome: corpo.map((r) => String(r[+$('#lmag').value] || '').trim()).find((x) => N(x) === nome) || nome }));
+    if (novos.length) await sb.from('agente_nomes').insert(novos);
+    closeM(); toast(`Leads importados: ${nf(linhas.reduce((s, x) => s + x.qtd, 0))} em ${agg.datas.length} dia${agg.datas.length > 1 ? 's' : ''}.`); render();
+  });
+}
+
+export async function resumoLeads() {
+  const { data } = await sb.from('leads_dia').select('data, qtd, importado_em').order('data', { ascending: false }).limit(2000);
+  if (!data?.length) return '';
+  const ult = data[0].data, porDia = {}; for (const x of data) porDia[x.data] = (porDia[x.data] || 0) + x.qtd;
+  const dias = Object.keys(porDia).slice(0, 7);
+  return `<div class="card mb"><div class="row"><h2 style="margin:0">Leads do Master</h2><span class="sp"></span><span class="sm mut">último dia importado: ${fdy(ult)}</span></div>
+    <div class="sm" style="margin-top:8px">${dias.map((d) => `${fdy(d).slice(0, 5)}: <b>${nf(porDia[d])}</b>`).join(' · ')}</div></div>`;
+}

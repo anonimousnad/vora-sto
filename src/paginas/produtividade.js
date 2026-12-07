@@ -1,6 +1,7 @@
 /* Produtividade, Importações e Pendências da leitura (telefonia) */
 import { sb } from '../sb.js';
 import { FA } from './agente.js';
+import { caixaLeads, importarLeads, resumoLeads } from './leads.js';
 import { $, esc, hm, fdy, WD, MES, dow, addD, nf, n1, ini, today, ic, toast, modal, closeM } from '../ui.js';
 
 /* ---------------- estado da página ---------------- */
@@ -293,10 +294,11 @@ export async function paginaProdutividade(ctx) {
 }
 
 export async function paginaImportacoes() {
-  const [im, ap, pe] = await Promise.all([
+  const [im, ap, pe, rl] = await Promise.all([
     sb.from('importacoes').select('*').order('criado_em', { ascending: false }).limit(60),
     sb.from('apuracao_dia').select('data, conf'),
     sb.from('apuracao_pendencias').select('data'),
+    resumoLeads(),
   ]);
   if (im.error) return `<div class="card">Não foi possível carregar: ${esc(im.error.message)}</div>`;
   const conf = Object.fromEntries((ap.data || []).map((x) => [x.data, x.conf]));
@@ -304,6 +306,7 @@ export async function paginaImportacoes() {
   const fdt = (iso) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   return `<div class="top"><div><h1>Importações</h1><div class="sub">Alimentam a produtividade. Aqui você confere se cada leitura foi consolidada e distribuída.</div></div><div class="ctrls"><button class="btn s" id="recalc">Recalcular todas as datas</button></div></div><!--abas-->
   <label class="drop mb" id="drop"><input type="file" id="fcsv" accept=".csv,text/csv" multiple>${ic('imp', 28)}<div class="sora" style="font-size:17px;font-weight:600;margin-top:6px">Enviar CSV da telefonia</div><div class="sm mut">Arraste os arquivos aqui ou clique para escolher.</div></label>
+  ${caixaLeads()}${rl}
   <div class="list">${im.data.map((x) => {
     const cs = x.datas.map((d) => conf[d]).filter(Boolean); const tot = cs.reduce((a, c) => a + c.orig, 0), dist = cs.reduce((a, c) => a + c.atr + c.cl, 0), pend = x.datas.reduce((a, d) => a + (pendN[d] || 0), 0); const ok = !pend;
     return `<div class="imp ${ok ? '' : 'pend'}"><div class="imh"><span class="tag ${ok ? 'ok' : 'co'}">${ok ? 'Consolidado' : 'Pendências a confirmar'}</span><b>${esc(x.arquivo)}</b><span class="sm mut">importado em ${fdt(x.criado_em)}</span></div>
@@ -383,6 +386,7 @@ export async function acoesProdutividade(e, ctx, render) {
     if (t.id === 'pfim') { UI.fim = t.value; return render(); }
     if (!admin) return;
     if (t.id === 'fcsv') return importar([...t.files], render);
+    if (t.id === 'fleads') { const f = t.files[0]; t.value = ''; if (f) return importarLeads(f, render); return; }
     if (t.dataset.mkall && t.value) {
       const d = t.dataset.mkall, ids = t.dataset.ids.split(',');
       const { error } = await sb.from('marcacoes_dia').upsert(ids.map((id) => ({ data: d, agente_id: id, status: t.value })));
@@ -451,7 +455,7 @@ export async function acoesProdutividade(e, ctx, render) {
 /* arrastar e soltar CSV */
 export function ligarArrastar(ctx, render) {
   const app = document.getElementById('app');
-  app.addEventListener('dragover', (e) => { const d = e.target.closest('#drop'); if (d) { e.preventDefault(); d.classList.add('over'); } });
-  app.addEventListener('dragleave', (e) => e.target.closest('#drop')?.classList.remove('over'));
-  app.addEventListener('drop', (e) => { const d = e.target.closest('#drop'); if (d && ctx.perfil?.perfil === 'admin') { e.preventDefault(); importar([...e.dataTransfer.files], render); } });
+  app.addEventListener('dragover', (e) => { const l = e.target.closest('#dropl'); if (l) { e.preventDefault(); l.classList.add('over'); return; } const d = e.target.closest('#drop'); if (d) { e.preventDefault(); d.classList.add('over'); } });
+  app.addEventListener('dragleave', (e) => { e.target.closest('#drop')?.classList.remove('over'); e.target.closest('#dropl')?.classList.remove('over'); });
+  app.addEventListener('drop', (e) => { const l = e.target.closest('#dropl'); if (l && ctx.perfil?.perfil === 'admin') { e.preventDefault(); l.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) importarLeads(f, render); return; } const d = e.target.closest('#drop'); if (d && ctx.perfil?.perfil === 'admin') { e.preventDefault(); importar([...e.dataTransfer.files], render); } });
 }

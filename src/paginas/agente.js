@@ -5,6 +5,7 @@ import { interp, ESTAGIOS, REGRA, abrirAvaliacao } from './habilidades.js';
 import { mostrarFeedback } from './eu.js';
 import { novaOcorrenciaDe, verOcorrencia } from './qualidade.js';
 import { calcularMes } from '../calculo.js';
+import { leadsPorAgente } from './leads.js';
 
 /* abas da ficha por perfil: STO não vê salário; financeiro só números; suporte só ocorrências */
 const ABAS = {
@@ -43,7 +44,7 @@ export async function paginaAgente(ctx) {
   const hoje = today(), mes = FA.mes || hoje.slice(0, 7), atual = mes === hoje.slice(0, 7);
   const [y, m] = mes.split('-').map(Number); const ult = new Date(y, m, 0).getDate(); const fim = `${mes}-${String(ult).padStart(2, '0')}`;
   const ant = (() => { const d = new Date(y, m - 2, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; })();
-  const [pd, mk, rcEq, rcAnt, rr, fb, oc, hb, av, er] = await Promise.all([
+  const [pd, mk, rcEq, rcAnt, rr, fb, oc, hb, av, er, ldd] = await Promise.all([
     sb.from('produtividade_dia').select('*').eq('agente_id', a.id).gte('data', `${mes}-01`).lte('data', fim).order('data'),
     sb.from('marcacoes_dia').select('*').eq('agente_id', a.id).order('data', { ascending: false }).limit(200),
     a.equipe_id ? sb.from('resultados_contas').select('id, agente_id, faturamento, cadencia, origem').eq('equipe_id', a.equipe_id).eq('mes', `${mes}-01`).order('id') : sb.from('resultados_contas').select('id, agente_id, faturamento, cadencia, origem').eq('agente_id', a.id).eq('mes', `${mes}-01`),
@@ -54,7 +55,9 @@ export async function paginaAgente(ctx) {
     sb.from('habilidades').select('*').order('ordem'),
     sb.from('avaliacoes_habilidade').select('*').eq('agente_id', a.id).order('data').order('criado_em'),
     sb.from('erros_catalogo').select('id, curto, gravidade'),
+    sb.from('leads_dia').select('data, agente_id, qtd').gte('data', `${mes}-01`).lte('data', fim),
   ]);
+  const LI = leadsPorAgente(ldd.data, mes);
   const P = pd.data || [], MK = mk.data || [], FB = fb.data || [], OC = oc.data || [], AV = av.data || [];
   FBL = FB; OCL = OC;
   const abas = ABAS[perfil] || ['resumo']; if (!abas.includes(FA.aba)) FA.aba = abas[0];
@@ -67,7 +70,7 @@ export async function paginaAgente(ctx) {
   const cad = R.filter((r) => r.cadencia != null); const cadM = cad.length ? cad.reduce((s, r) => s + r.cadencia, 0) / cad.length : null;
   const alerta = +(cfg.alerta_cadencia_dias ?? 7);
   let ref = +(cfg.meta_individual ?? 7); for (const n of nomesN) if (RES['meta_agente:' + n] != null) { ref = +RES['meta_agente:' + n]; break; }
-  const leads = nomesN.reduce((s, n) => s + (+RES['leads:' + n] || 0), 0);
+  const leads = LI ? LI[a.id] || 0 : nomesN.reduce((s, n) => s + (+RES['leads:' + n] || 0), 0);
   const conv = R.filter((r) => ['SERMA', 'MASTER'].includes(N(r.origem))).length;
   const daEq = {}; for (const r of RE) daEq[r.agente_id] = (daEq[r.agente_id] || 0) + 1;
   const colegas = ag.data.filter((x) => x.papel === 'agente' && x.equipe_id === a.equipe_id && (x.ativo || daEq[x.id]));
