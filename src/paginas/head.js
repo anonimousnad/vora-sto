@@ -53,7 +53,7 @@ export async function paginaHead(ctx) {
   const closers = (ag.data || []).filter((x) => admin || x.id === ctx.perfil.agente_id)
     .map((x) => ({ id: x.id, tipo: 'closer', nome: x.nome, equipe_id: x.escopo_equipe_id, papel: 'Closer', escopo: x.escopo_equipe_id ? eqN(x.escopo_equipe_id) : (x.rotulo || 'todas as equipes'), p1, p2, sal: (rmc.data || []).find((r) => r.closer_id === x.id)?.salario ?? null }));
   const sto = admin ? [{ id: 'sto', tipo: 'sto', nome: ctx.perfil.nome, equipe_id: null, papel: 'STO', escopo: 'todas as equipes', com: st.data?.comissao_pct != null ? +st.data.comissao_pct : 0, sal: st.data?.salario ?? null }] : [];
-  const opcoes = [...sto, ...heads, ...closers];
+  const opcoes = admin ? sto : [...heads, ...closers];
   if (!opcoes.length) return `<div class="card"><div class="empty">Sua conta não está vinculada a ${perfil === 'closer' ? 'um closer' : 'uma liderança'}.</div></div>`;
   const P = opcoes.find((x) => x.id === UI.lid) || opcoes[0]; UI.lid = P.id;
   const metas = P.tipo === 'closer' ? ((await sb.from('metas_closer').select('*').eq('closer_id', P.id).order('mes')).data || []) : [];
@@ -77,11 +77,27 @@ export async function paginaHead(ctx) {
   }
   const promoOk = PRm.filter((x) => x.status === 'validada').reduce((s2, x) => s2 + +x.valor, 0), promoParc = PRm.filter((x) => x.status !== 'validada').reduce((s2, x) => s2 + +x.valor, 0);
   R.total += promoOk;
+  const kpi = (l2, v, n, cls = '') => `<div class="kpi ${cls}"><div class="l">${l2}</div><div class="v">${v}</div>${n ? `<div class="n">${n}</div>` : ''}</div>`;
+  // closer: auxílios, impacto na equipe e efetividade no mês
+  let prodCl = '';
+  if (P.tipo === 'closer') {
+    const ini = `${UI.mes}-01`, fim = new Date(+UI.mes.slice(0, 4), +UI.mes.slice(5, 7), 0).toLocaleDateString('sv');
+    let qa = sb.from('resultados_contas').select('auxiliar_id, faturamento').eq('mes', ini); if (P.equipe_id) qa = qa.eq('equipe_id', P.equipe_id);
+    const [ra, cp] = await Promise.all([qa, sb.from('closers_produtividade').select('assumidas, espelhadas').eq('closer_id', P.id).gte('data', ini).lte('data', fim)]);
+    const todas = ra.data || [], minhas = todas.filter((r) => r.auxiliar_id === P.id);
+    const fatAux = minhas.reduce((s2, r) => s2 + (+r.faturamento || 0), 0), fatEq = todas.reduce((s2, r) => s2 + (+r.faturamento || 0), 0);
+    const ass = (cp.data || []).reduce((s2, r) => s2 + (+r.assumidas || 0), 0), esp = (cp.data || []).reduce((s2, r) => s2 + (+r.espelhadas || 0), 0);
+    const pc1 = (a2, b2) => (b2 ? Math.round(a2 / b2 * 1000) / 10 : null), f1 = (v) => (v == null ? '—' : String(v).replace('.', ',') + '%');
+    prodCl = `<div class="card mb"><h2>Minha produtividade</h2><div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">
+      ${kpi('Auxílios', minhas.length, `${brl0(fatAux)} em faturamento`, 'hl')}
+      ${kpi('Impacto na equipe', f1(pc1(minhas.length, todas.length)), `das contas · ${f1(pc1(fatAux, fatEq))} do faturamento`)}
+      ${kpi('Ligações assumidas', ass, esp ? `${esp} espelhada${esp > 1 ? 's' : ''}` : 'no mês')}
+      ${kpi('Efetividade', f1(pc1(minhas.length, ass)), ass ? 'auxílios ÷ ligações assumidas' : 'sem ligações assumidas no mês')}</div></div>`;
+  }
   C = { P, desc, mt, perfil: ctx.perfil.id };
   if (UI.calc === '') UI.calc = M.fat ? String(Math.round(M.fat)) : '';
   if (UI.calcN === '') UI.calcN = String(M.n || '');
 
-  const kpi = (l2, v, n, cls = '') => `<div class="kpi ${cls}"><div class="l">${l2}</div><div class="v">${v}</div>${n ? `<div class="n">${n}</div>` : ''}</div>`;
   const rotulo = (x) => (x.tipo === 'sto' ? 'Meu perfil (STO)' : `${x.papel} · ${x.nome}`);
   const regra = P.tipo === 'closer' ? `${pct(P.p1)} ao bater a meta 1 e mais ${pct(P.p2)} na meta 2` : `${pct(P.com)}`;
   const top = `<div class="top"><div><h1>${P.tipo === 'sto' || !admin ? 'Meu perfil' : 'Perfil · ' + esc(P.nome)}</h1><div class="sub">Faturamento ${P.equipe_id ? 'da equipe ' + esc(P.escopo) : 'de todas as equipes'}; comissão de ${regra} sobre o líquido (bruto − ${pct(desc)}).</div></div>
@@ -121,7 +137,7 @@ export async function paginaHead(ctx) {
     </tbody></table></div></div>`;
 
   const pag = P.tipo === 'sto' || perfil !== 'admin' ? await blocoPagamento(ctx) : '';
-  return `${top}${pag}${cab}${blocos}${metasCard}${eqPromos}<div class="grid g2">${calc}${hist}</div>`;
+  return `${top}${pag}${cab}${prodCl}${blocos}${metasCard}${eqPromos}<div class="grid g2">${calc}${hist}</div>`;
 }
 
 function linhasCalc() {
