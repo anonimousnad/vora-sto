@@ -28,6 +28,6 @@ export const PERFIS = {
   diretoria: { nome: 'Diretoria', rotas: ['resultados', 'financeiro', 'promocoes', 'painel', 'produtividade', 'feedbacks', 'habilidades', 'qualidade', 'relatorios', 'agente', 'equipes', 'tarefas'] },
   agente: { nome: 'Agente', rotas: ['eu', 'tarefas', 'ligacoes'] },
   financeiro: { nome: 'Financeiro', rotas: ['financeiro', 'folha', 'promocoes', 'agente', 'tarefas'] },
-  suporte: { nome: 'Suporte', rotas: ['promocoes', 'qualidade', 'agente', 'tarefas'] },
+  suporte: { nome: 'Suporte', rotas: ['resultados', 'promocoes', 'qualidade', 'agente', 'tarefas'] },
   closer: { nome: 'Closer', rotas: ['resultados', 'head', 'painel', 'produtividade', 'feedbacks', 'habilidades', 'agente', 'equipes', 'tarefas'] },
 };

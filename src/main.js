@@ -3,6 +3,7 @@ import './styles.css';
 import { sb, configurado, loginDe, emailDe, REGRAS, PERFIS } from './sb.js';
 import { $, esc, ic, LOGO, fixLogos, ini, toast, modal, closeM } from './ui.js';
 import { conferirAvisos } from './avisos.js';
+import { iniciarTour, tourPendente } from './tour.js';
 import { paginaAcessos, acoesAcessos } from './paginas/acessos.js';
 import { paginaCadastro, acoesCadastro } from './paginas/cadastro.js';
 import { paginaResultados, acoesResultados, desenharPotencial } from './paginas/resultados.js';
@@ -84,7 +85,7 @@ function shell(corpo) {
     const it = ROTAS.filter(([h]) => hs.includes(h) && pode(h) && !(h === 'eu' && (gn === 'Resultado') !== (p.perfil === 'agente')) && !(h === 'agente' && !['financeiro', 'suporte'].includes(p.perfil)));
     return it.length ? `<div class="ng">${gn}</div>` + it.map(([h, n0, i]) => { const n = h === 'eu' && p.perfil !== 'agente' ? 'Perfil do agente' : n0; return `<a href="#${h}" title="${n}" class="${ctx.rota === h || (h === 'importacoes' && ctx.rota === 'alertas') ? 'on' : ''}">${ic(i)}<span>${n}</span>${h === 'ligacoes' && ctx.naoOuvidas ? `<span class="bd">${ctx.naoOuvidas}</span>` : ''}${h === 'importacoes' && ctx.pendencias ? `<span class="bd">${ctx.pendencias}</span>` : ''}${((h === 'head' && ctx.perfil.perfil !== 'agente') || (h === 'eu' && ctx.perfil.perfil === 'agente')) && ctx.pagamentos ? `<span class="bd">${ctx.pagamentos}</span>` : ''}</a>`; }).join('') : '';
   }).join('')}</nav>
- <div class="me"><span class="av">${esc(ini(p.nome))}</span><div><b>${esc(p.nome)}</b><span>${PERFIS[p.perfil].nome}${p.reserva ? ' · reserva' : ''}</span></div><button id="sair">Sair</button></div></aside>
+ <div class="me"><span class="av">${esc(ini(p.nome))}</span><div><b>${esc(p.nome)}</b><span>${PERFIS[p.perfil].nome}${p.reserva ? ' · reserva' : ''}</span></div><button id="vertour" title="Ver o tour do sistema">Tour</button><button id="sair">Sair</button></div></aside>
  <main class="main">${corpo}</main></div>`;
 }
 
@@ -165,6 +166,7 @@ export async function render() {
   app.innerHTML = shell(corpo);
   if (mesma) { window.scrollTo(0, y); const m = document.querySelector('.main'); if (m) m.scrollTop = ym; } else window.scrollTo(0, 0);
   AUTO.tela = Date.now();
+  if (tourPendente(ctx.perfil) && !document.getElementById('tour')) setTimeout(() => !document.getElementById('tour') && iniciarTour(ctx, rotuloTour), 600);
   if (ctx.rota === 'resultados') desenharPotencial();
   if (ctx.rota === 'painel') desenharHoras();
   fixLogos();
@@ -277,3 +279,6 @@ async function atualizarTela() {
 setInterval(novidades, 60e3);
 setInterval(() => { if (Date.now() - AUTO.tela >= 180e3) atualizarTela(); }, 30e3);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - AUTO.tela > 60e3) { atualizarTela(); novidades(); } });
+
+const rotuloTour = (r, a) => a.textContent.trim();
+document.addEventListener('click', (e) => { if (e.target.closest('#vertour')) iniciarTour(ctx, rotuloTour); });

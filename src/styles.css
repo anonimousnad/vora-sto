@@ -700,3 +700,12 @@ button.prow.fbr:last-child{border-bottom:0}
 .aviso .ax{position:absolute;top:6px;right:8px;border:0;background:none;font-size:18px;color:var(--mut);cursor:pointer}
 .aviso.sai{opacity:0;transform:translateX(20px)}
 @keyframes avin{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+.me #sair{margin-left:0}
+.me div{min-width:0}
+.me div b,.me div span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* tour de primeiro acesso */
+#tour{position:fixed;inset:0;z-index:90}
+#tour .tfoco{position:fixed;border-radius:10px;box-shadow:0 0 0 9999px rgba(17,17,22,.62);outline:2px solid var(--co);transition:all .25s ease;pointer-events:none}
+#tour .tcard{position:fixed;width:min(330px,calc(100vw - 32px));background:var(--sf);color:var(--ink);border-radius:14px;padding:16px 18px;box-shadow:0 12px 32px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:6px}
+#tour .tcard b{font-size:16px}
+#tour .tcard p{margin:0 0 8px;font-size:14px;line-height:1.5}
