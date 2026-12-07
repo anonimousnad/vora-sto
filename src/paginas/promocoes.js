@@ -14,7 +14,7 @@ let R = [], PROMOS = [], EQS = [], CAN = {};
 
 export async function paginaPromocoes(ctx) {
   const pf = ctx.perfil.perfil;
-  CAN = { valida: ['admin', 'financeiro', 'suporte'].includes(pf), cria: ['admin', 'financeiro', 'diretoria', 'suporte'].includes(pf) };
+  CAN = { pote: ['diretoria', 'suporte', 'financeiro'].includes(pf), valida: ['admin', 'financeiro', 'suporte'].includes(pf), cria: ['admin', 'financeiro', 'diretoria', 'suporte'].includes(pf) };
   const hoje = today(); UI.mes ||= hoje.slice(0, 7);
   const meses = [...Array(6)].map((_, i) => { const d = new Date(+hoje.slice(0, 4), +hoje.slice(5, 7) - 1 - i, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; });
   await sb.rpc('gerar_promocoes', { p_mes: `${UI.mes}-01` });
@@ -31,12 +31,13 @@ export async function paginaPromocoes(ctx) {
     UI.mes === hoje.slice(0, 7) ? sb.rpc('pote_semana', { p_seg: esta }) : Promise.resolve({ data: null }),
     ...semanas.map((w) => sb.rpc('pote_semana', { p_seg: w })),
   ]);
-  R = rg.data || []; PROMOS = pr.data || []; EQS = eq.data || [];
+  PROMOS = (pr.data || []).filter((x) => x.tipo !== 'pote' || CAN.pote); R = (rg.data || []).filter((r) => PROMOS.some((x) => x.id === r.promocao_id)); EQS = eq.data || [];
   const quem = (r) => (r.agente_id ? (ag.data || []).find((a) => a.id === r.agente_id)?.nome : (ld.data || []).find((l) => l.id === r.lideranca_id)?.nome + ' (head)') || '';
   const promo = (r) => PROMOS.find((p) => p.id === r.promocao_id) || {};
   const quando = (r) => (/^\d{4}-\d{2}-\d{2}$/.test(r.referencia) ? (['rei', 'imparavel', 'pote'].includes(promo(r).tipo) ? 'semana de ' + fdy(r.referencia) : fdy(r.referencia)) : r.referencia.split('..').map(fdy).join(' a '));
   const ok = (j) => (j && j.semana ? j : null);
-  const poteCard = poteResumo(ok(pa.data)) + consolidado(semanas, pws.map((x) => ok(x.data)), quem, hoje, mIni, mFim);
+  const vePote = ['diretoria', 'suporte'].includes(pf);
+  const poteCard = (vePote ? poteResumo(ok(pa.data)) : '') + consolidado(semanas, pws.map((x) => ok(x.data)), quem, hoje, mIni, mFim);
   const grupos = {
     validar: R.filter((r) => r.status === 'validacao'),
     revisao: R.filter((r) => r.status === 'revisao'),
@@ -83,7 +84,7 @@ function consolidado(semanas, potes, quem, hoje, mIni, mFim) {
   const ganh = (l) => l.map((r) => `<span class="ptm${r.status === 'validada' ? ' on' : ''}" title="${esc(r.detalhe || '')}">${esc(quem(r))} · ${brl0(r.valor)}${r.status === 'validada' ? '' : ' <span class="mut">em validação</span>'}</span>`).join('');
   const aviso = (t) => `<span class="tag yl">não atingida</span> <span class="sm mut">${t}</span>`;
   const linhas = [];
-  for (const p of PROMOS.filter((x) => x.ativo || vivos.some((r) => r.promocao_id === x.id))) {
+  for (const p of PROMOS.filter((x) => (x.ativo || vivos.some((r) => r.promocao_id === x.id)) && (x.tipo !== 'pote' || CAN.pote))) {
     const l = vivos.filter((r) => r.promocao_id === p.id), tot = l.reduce((a, r) => a + +r.valor, 0);
     let corpo = '';
     if (['rei', 'imparavel', 'pote'].includes(p.tipo)) {
