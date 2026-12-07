@@ -676,3 +676,18 @@ button.efb .dot{margin-top:6px}
 button.prow.fbr{all:unset;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;align-items:center;width:100%;padding:12px 2px;border-bottom:1px solid var(--ln);cursor:pointer}
 button.prow.fbr:hover{background:var(--bg)}
 button.prow.fbr:last-child{border-bottom:0}
+/* resumo da equipe no perfil do agente */
+.meq{background:#23232C;color:#F4F1EC;border-radius:18px;padding:20px 22px;display:flex;flex-direction:column;gap:10px}
+.meq h2{color:#fff;margin:0 0 4px;font-size:22px}
+.meq .lbl{color:#A7A4B0;font-size:11px;letter-spacing:.06em;text-transform:uppercase;margin:4px 0 0}
+.meq .av{background:#3A3A46;color:#fff}
+.meq small{color:#A7A4B0}
+.meq .mco{color:#FF8A72}
+.mbar{height:8px;border-radius:99px;background:#3A3A46;overflow:hidden}
+.mbar i{display:block;height:100%;background:var(--co);border-radius:99px}
+.mst{display:grid;grid-template-columns:repeat(3,1fr);background:#2E2E39;border-radius:12px;padding:12px 6px;margin-top:6px;text-align:center}
+.mst>div{display:flex;flex-direction:column;gap:2px}
+.mst>div+div{border-left:1px solid #44444F}
+.mst b{font-size:17px;color:#fff}
+.mpo .pote{width:110px;margin:0}
+.mpo{display:flex;flex-direction:column;gap:10px}

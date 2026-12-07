@@ -2,6 +2,7 @@
    calculadora e os últimos feedbacks já aplicados. O agente vê só o próprio; a administração escolhe o agente para conferir. */
 import { sb } from '../sb.js';
 import { blocoPagamento } from './pagamento.js';
+import { pote } from './pote.js';
 import { $, esc, ini, hm, MES, today, fdy, toast, modal, closeM } from '../ui.js';
 
 const UI = { ag: null, mes: null, calc: '', fb: null };
@@ -76,7 +77,8 @@ export async function paginaEu(ctx) {
     <div class="hcal" id="eres">${linhas()}</div></div>` : '';
   const fbs = `<div class="card"><h2>Últimos feedbacks</h2>${FBS.length ? `<div class="list">${FBS.map((f) => `<button class="li efb" data-efb="${f.id}"><span class="dot ${f.conteudo?.tipo === 'Positivo' || f.titulo === 'Positivo' ? 'k' : ''}"></span><span class="tx"><b class="sm">${esc(f.conteudo?.tipo || f.titulo)}</b><span class="sm mut"> · ${f.aplicado_em ? fdy(f.aplicado_em) : ''}</span><div class="sm">${esc(f.conteudo?.ideia || '')}</div></span><span class="sm mut">Ver</span></button>`).join('')}</div>` : '<div class="empty">Nenhum feedback aplicado ainda.</div>'}</div>`;
   const pag = admin ? '' : await blocoPagamento(ctx);
-  return `${top}${pag}${cab}${resultado}${salario}${promos}<div class="grid g2">${fbs}${calc || '<div></div>'}</div>`;
+  const equipe = admin ? '' : await minhaEquipe(hoje);
+  return `${top}${pag}${cab}${equipe}${resultado}${salario}${promos}<div class="grid g2">${fbs}${calc || '<div></div>'}</div>`;
 }
 
 function linhas() {
@@ -127,4 +129,28 @@ export function acoesEu(e, ctx, render) {
   const b = t.closest('button'); if (!b) return;
   if (b.id === 'eregra') return formRegra(render);
   if (b.dataset.efb) return verFeedback(b.dataset.efb);
+}
+
+/* resumo simples da equipe e do pote de ouro para o agente */
+async function minhaEquipe(hoje) {
+  const d = new Date(hoje + 'T12:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); const seg = d.toLocaleDateString('sv');
+  const [re, po] = await Promise.all([sb.rpc('resumo_equipe', { p_mes: `${UI.mes}-01` }), sb.rpc('pote_semana', { p_seg: seg })]);
+  const E = re.data && re.data.equipe ? re.data : null, P = po.data && po.data.semana ? po.data : null;
+  if (!E && !P) return '';
+  const meta = E && +E.meta ? +E.meta : null, pct = meta ? Math.min(100, Math.round(E.contas / meta * 100)) : 0;
+  const cEq = E ? `<div class="meq"><div class="lbl">Equipe</div><h2>${esc(E.equipe)}</h2>
+    ${E.top ? `<div class="lbl">Melhor do mês</div><div class="row" style="gap:10px"><span class="av">${esc(ini(E.top.nome))}</span><b style="flex:1">${esc(E.top.nome)}</b><span style="text-align:right"><b>${E.top.contas} conta${E.top.contas === 1 ? '' : 's'}</b><br><small>${brl0(E.top.faturamento)}</small></span></div>` : ''}
+    ${meta ? `<div class="lbl">Meta de ${MES[+UI.mes.slice(5) - 1].toLowerCase()}</div><div class="row"><span>${E.contas} de ${meta} contas</span><span class="sp"></span><small class="mco">${E.contas >= meta ? 'meta batida' : `faltam ${meta - E.contas}`}</small></div><div class="mbar"><i style="width:${pct}%"></i></div>` : ''}
+    <div class="mst"><div><small>Contas</small><b>${E.contas}</b></div><div><small>Faturamento</small><b>${brl0(E.faturamento)}</b></div><div><small>Ticket médio</small><b>${E.ticket != null ? brl0(E.ticket) : '—'}</b></div></div></div>` : '';
+  let cPo = '';
+  if (P) {
+    const min = +P.parametros.minimo || 50, eqs = P.equipes || [], meu = eqs.find((e) => e.id === P.minha_equipe), esc2 = Math.max(min * 1.6, ...eqs.map((e) => +e.pontos * 1.15));
+    cPo = `<div class="card mpo"><div class="row"><h2 style="margin:0">Pote de ouro</h2><span class="sp"></span><span class="tag yl">esta semana</span></div>
+      <div class="row" style="gap:14px;align-items:center">${pote(meu ? +meu.pontos / esc2 : 0, min / esc2, 'ag')}
+      <div><div class="pcv" style="font-size:28px">${brl0(P.cofre)}</div><div class="sm mut">no cofre</div>
+      ${meu ? `<div style="margin-top:8px"><b>${meu.pontos}</b> pontos da sua equipe <span class="mut">· mínimo ${min}</span></div>` : ''}</div></div>
+      <div class="ptms">${eqs.map((e) => `<span class="ptm${e.id === P.minha_equipe ? ' on' : ''}"><b>${esc(e.nome)}</b> ${e.pontos} pts</span>`).join('')}</div>
+      <p class="sm mut" style="margin:8px 0 0">Meta do dia batida: ${P.parametros.ponto_meta} pts. Cliente alto: ${P.parametros.ponto_alto} pts.</p></div>`;
+  }
+  return `<div class="grid g2 mb">${cEq}${cPo}</div>`;
 }

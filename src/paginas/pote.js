@@ -11,7 +11,7 @@ const segunda = (iso) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.ge
 const soma = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
 
 /* pote desenhado em SVG; nivel de 0 a 1; linha do mínimo opcional */
-function pote(nivel, minimo, id, grande) {
+export function pote(nivel, minimo, id, grande) {
   const topo = 46, fundo = 150, h = (fundo - topo) * Math.max(0, Math.min(1, nivel)), y = fundo - h;
   const ym = minimo != null ? fundo - (fundo - topo) * Math.min(1, minimo) : null;
   return `<svg viewBox="0 0 180 170" class="pote${grande ? ' g' : ''}" aria-hidden="true">
