@@ -560,3 +560,16 @@ html,.scroll,.ov,textarea{scrollbar-width:thin;scrollbar-color:color-mix(in srgb
   .lib.det .lcol3{display:block;max-height:none}
   .lvolta{display:block}
 }
+
+/* perfil do head */
+.hcal{margin-top:12px;border:1px solid var(--ln);border-radius:12px;overflow:hidden}
+.hcal div{display:flex;justify-content:space-between;gap:12px;padding:9px 14px;font-size:14px;border-bottom:1px solid var(--ln)}
+.hcal div:last-child{border-bottom:0}
+.hcal div span{color:var(--mut)}
+.hcal div.tot{background:var(--co);color:#fff}
+.hcal div.tot span{color:rgba(255,255,255,.88)}
+.hcal div.tot b{font-size:17px}
+.t td.r,.t th.r{text-align:right;white-space:nowrap}
+.t tr.sel td{background:var(--co2)}
+#hcalc{width:100%;padding:10px 12px;border:1px solid var(--ln);border-radius:10px;font:inherit;font-size:16px;background:var(--bg)}
+#hcalc:focus{outline:2px solid var(--co);outline-offset:0;border-color:transparent}
