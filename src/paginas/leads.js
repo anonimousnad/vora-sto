@@ -1,4 +1,4 @@
-/* Leads do Master: importação do CSV (diário ou semanal). O arquivo é lido no navegador e só a contagem
+/* Leads do Master: importação do PDF ou CSV (diário ou semanal). O arquivo é lido no navegador e só a contagem
    por agente e dia vai para o banco; nenhuma outra coluna (dados de cliente) sai do computador. */
 import { sb } from '../sb.js';
 import { $, esc, fdy, nf, toast, modal, closeM } from '../ui.js';
@@ -12,8 +12,8 @@ export function leadsPorAgente(linhas, mes) {
   const m = {}; for (const x of l) m[x.agente_id] = (m[x.agente_id] || 0) + x.qtd; return m;
 }
 
-export const caixaLeads = () => `<label class="drop mb" id="dropl"><input type="file" id="fleads" accept=".csv,text/csv">
-  <div class="sora" style="font-size:17px;font-weight:600">Enviar CSV de leads do Master</div><div class="sm mut">Só a quantidade de leads por agente e dia é guardada.</div></label>`;
+export const caixaLeads = () => `<label class="drop mb" id="dropl"><input type="file" id="fleads" accept=".pdf,application/pdf,.csv,text/csv">
+  <div class="sora" style="font-size:17px;font-weight:600">Enviar relatório de leads do Master (PDF ou CSV)</div><div class="sm mut">Só a quantidade de leads por agente e dia é guardada.</div></label>`;
 
 function lerCSV(t) {
   t = t.replace(/^﻿/, '');
@@ -27,6 +27,49 @@ function lerCSV(t) {
   row.push(f); if (row.some((x) => x.trim())) out.push(row);
   return out;
 }
+/* PDF com tabela: lê o texto no navegador e remonta linhas e colunas pela posição na página.
+   As colunas saem do cabeçalho (a linha com mais itens no começo); cabeçalhos repetidos em cada página são ignorados. */
+async function lerPDF(file) {
+  const pdfjs = await import('pdfjs-dist');
+  const w = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
+  pdfjs.GlobalWorkerOptions.workerSrc = w.default;
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  const linhas = [];
+  for (let pg = 1; pg <= doc.numPages; pg++) {
+    const page = await doc.getPage(pg), tc = await page.getTextContent();
+    const itens = tc.items.filter((i) => i.str && i.str.trim()).map((i) => ({ x: i.transform[4], y: Math.round(i.transform[5]), w: i.width, s: i.str.trim() }));
+    itens.sort((a, b) => b.y - a.y || a.x - b.x);
+    let atual = null;
+    for (const it of itens) {
+      if (!atual || Math.abs(atual.y - it.y) > 3) { atual = { y: it.y, pg, itens: [] }; linhas.push(atual); }
+      atual.itens.push(it);
+    }
+  }
+  if (!linhas.length) return [];
+  // cabeçalho: entre as primeiras linhas, a que tem palavras de título; senão a com mais itens
+  const prim = linhas.slice(0, 15);
+  let cab = prim.find((l) => l.itens.some((i) => /AGENTE|RESPONS|VENDEDOR|OPERADOR|USUARIO|ATENDENTE|CONSULTOR/.test(N(i.s))) && l.itens.some((i) => /DATA|ENVIO|CRIAD/.test(N(i.s))));
+  if (!cab) cab = prim.reduce((m, l) => (l.itens.length > m.itens.length ? l : m), prim[0]);
+  // junta pedaços do mesmo título que vêm separados (ex.: "Data de" + "envio")
+  const cols = []; for (const i of cab.itens.slice().sort((a, b) => a.x - b.x)) { const u = cols[cols.length - 1]; if (u && i.x - (u.x + u.w) < 4) { u.s += ' ' + i.s; u.w = i.x + i.w - u.x; } else cols.push({ ...i }); }
+  const cabTxt = cols.map((c) => N(c.s)).join('|');
+  const out = [cols.map((c) => c.s)];
+  for (const l of linhas.slice(linhas.indexOf(cab) + 1)) {
+    const cel = cols.map(() => []);
+    for (const i of l.itens) {
+      let k = 0; for (let c = 0; c < cols.length; c++) if (i.x + 2 >= cols[c].x - 1) k = c; // última coluna que começa antes do item
+      // item que começa antes da 1ª coluna ou entre duas: vai para a coluna mais próxima
+      if (i.x < cols[0].x - 1) k = 0;
+      cel[k].push(i.s);
+    }
+    const r = cel.map((c) => c.join(' ').trim());
+    if (r.filter(Boolean).length < 2) continue;                 // rodapé, número de página, totais soltos
+    if (r.map(N).join('|') === cabTxt) continue;               // cabeçalho repetido
+    out.push(r);
+  }
+  return out;
+}
+
 function dataDe(v) {
   const s = String(v || '').trim();
   let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return `${m[1]}-${m[2]}-${m[3]}`;
@@ -36,8 +79,11 @@ function dataDe(v) {
 const adivinha = (cab, re) => cab.findIndex((h) => re.test(N(h)));
 
 export async function importarLeads(file, render) {
-  if (!/\.csv$/i.test(file.name)) return toast('Envie o arquivo em CSV.');
-  const rows = lerCSV(await file.text()); if (rows.length < 2) return toast('O arquivo está vazio.');
+  const pdf = /\.pdf$/i.test(file.name) || file.type === 'application/pdf';
+  if (!pdf && !/\.csv$/i.test(file.name)) return toast('Envie o relatório em PDF ou CSV.');
+  let rows;
+  try { rows = pdf ? await lerPDF(file) : lerCSV(await file.text()); } catch (e) { return toast('Não foi possível ler o arquivo: ' + e.message); }
+  if (rows.length < 2) return toast(pdf ? 'Não encontrei uma tabela neste PDF. Se ele for uma imagem escaneada, peça a versão em CSV.' : 'O arquivo está vazio.');
   const cab = rows[0].map((h) => h.trim()), corpo = rows.slice(1);
   const [ag, an] = await Promise.all([sb.from('agentes').select('id, nome, ativo').eq('papel', 'agente'), sb.from('agente_nomes').select('agente_id, nome')]);
   const nomes = {}; for (const a of ag.data || []) nomes[N(a.nome)] = a.id; for (const x of an.data || []) nomes[N(x.nome)] ??= x.agente_id;
@@ -49,7 +95,7 @@ export async function importarLeads(file, render) {
   if (iAg < 0) iAg = cab.findIndex((_, i) => corpo.slice(0, 30).filter((r) => achar(r[i])).length >= 3);
   let iDt = adivinha(cab, /^DATA|DATA DE|DATA DO|ENVIO|CRIAD|CADASTR|RECEB/);
   if (iDt < 0) iDt = cab.findIndex((_, i) => corpo.slice(0, 10).every((r) => dataDe(r[i])));
-  const iQt = adivinha(cab, /^QTD|QUANTIDADE|TOTAL|^LEADS$|NUMERO DE LEADS/);
+  const iQt = adivinha(cab, /^QTD|QUANTIDADE|^TOTAL|^LEADS$|NUMERO DE LEADS/);
   modal(`<h2>Leads do Master</h2><p class="sm mut" style="margin-top:0">${esc(file.name)} · ${nf(corpo.length)} linhas. Diga ao sistema onde está cada informação.</p>
     <form class="form" id="flm">
       <label class="f">Coluna do agente<select id="lmag">${opt(iAg, 'Escolha')}</select><small class="mut" id="lmag2"></small></label>
