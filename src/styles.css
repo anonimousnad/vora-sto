@@ -729,3 +729,6 @@ button.prow.fbr:last-child{border-bottom:0}
 .tk[draggable="true"]{cursor:grab}
 .tk.arr{opacity:.45}
 .kbc.alvo{outline:2px dashed var(--co);outline-offset:-2px;background:var(--co2)}
+/* mover pelo mouse: os atalhos ‹ › só aparecem em telas de toque (celular), onde não dá para arrastar */
+.tk .tka{display:none}
+@media (hover:none){.tk .tka{display:flex}}
