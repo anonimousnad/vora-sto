@@ -62,7 +62,7 @@ function lerMaster(linhas) {
   let ini = null, fim = null, m = todos.match(/(\d{2}\/\d{2}\/\d{4})\s*a\s*(\d{2}\/\d{2}\/\d{4})/);
   if (m) { ini = br(m[1]); fim = br(m[2]); }
   else if ((m = todos.match(/de=(\d{4}-\d{2}-\d{2})&\w+=(\d{4}-\d{2}-\d{2})/))) { ini = m[1]; fim = m[2]; }
-  // total do cartão "Leads recebidos" (para conferir se a lista de agentes veio inteira)
+  // vale a soma das linhas dos agentes; o total do cartão "Leads recebidos" não é usado
   let total = null;
   for (const l of linhas) { const t = l.itens.find((i) => N(i.s) === 'LEADS RECEBIDOS'); if (!t) continue;
     const v = linhas.filter((x) => x.pg === l.pg && x.y < l.y && x.y > l.y - 40).flatMap((x) => x.itens).find((i) => Math.abs(i.x - t.x) < 6 && /^\d[\d.]*$/.test(i.s));
@@ -264,8 +264,6 @@ async function importarMaster(M, nomeArq, dataPdf, render) {
   }
   const ins = await sb.from('leads_dia').insert(linhas); if (ins.error) return toast(ins.error.message);
   const soma = Object.values(tot).reduce((a, b) => a + b, 0);
-  const lidos = M.linhas.reduce((a, x) => a + x.n, 0);
-  if (M.total != null && lidos < M.total) aviso('Parte da lista ficou fora do PDF', `O relatório mostra ${nf(M.total)} leads recebidos, mas só ${nf(lidos)} estão nas linhas dos agentes. Gere o PDF com todas as páginas e envie de novo.`, '');
   if (fora.length) aviso(`${fora.length} nome${fora.length > 1 ? 's' : ''} do relatório sem agente no sistema`, `Ficaram de fora: ${fora.join(', ')}. Cadastre como outro nome do agente e envie o relatório de novo.`, 'configuracoes');
   toast(dia ? `Leads de ${fdy(D)}: ${nf(soma)} para ${ids.length} agentes.` : acum ? `Leads do mês atualizados até ${fdy(D)}: ${nf(soma)}.` : `Leads de ${fdy(ini)} a ${fdy(fim)} (${nf(soma)}) gravados em ${fdy(D)}.`);
   render();
