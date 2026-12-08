@@ -24,6 +24,7 @@ import { paginaPromocoes, acoesPromocoes } from './paginas/promocoes.js';
 import { paginaPote, acoesPote } from './paginas/pote.js';
 import { paginaRecrutamento, acoesRecrutamento, ativarArrastoRs } from './paginas/recrutamento.js';
 import { conferirAniversario } from './festa.js';
+import { setDonoNotif, lerNotif, limparNotif, marcarLidas } from './avisos.js';
 import { paginaMeusFeedbacks, paginaMinhasOcorrencias, acoesMeus } from './paginas/meus.js';
 import { demoAtivo, entrarDemo, sairDemo, PERFIS_DEMO } from './demo.js';
 import { paginaFuncionarios, acoesFuncionarios, paginaResumoSuporte, telaAdmissao, ligarAdmissao, ativarMascaras } from './paginas/funcionarios.js';
@@ -85,8 +86,8 @@ ${redef ? '' : '<p class="hint">O nome informado é o que você usará para entr
 /* ---------------- estrutura com menu ---------------- */
 function shell(corpo) {
   const p = ctx.perfil;
-  return `<div class="mbar"><button id="mopen" aria-label="Abrir menu">${ic('menu')}</button>${LOGO(20)}</div>
- <div class="shell ${ctx.col ? 'col' : ''}"><aside class="side" id="side"><div class="brand"><span class="bfull">${LOGO(26)}</span><span class="bmini" aria-label="VORA STO"><svg viewBox="0 0 36 36" width="30" height="30" aria-hidden="true"><path d="M24.6 6.6A13.2 13.2 0 1 1 11.4 6.6" fill="none" stroke="#FF5A3C" stroke-width="5" stroke-linecap="round"/><circle cx="18" cy="4.6" r="2.8" fill="#F4F1EC"/></svg></span><button class="colb" id="colbtn" aria-label="${ctx.col ? 'Expandir menu' : 'Recolher menu'}" title="${ctx.col ? 'Expandir menu' : 'Recolher menu'}">${ic('chev', 18)}</button></div>
+  return `<div class="mbar"><button id="mopen" aria-label="Abrir menu">${ic('menu')}</button>${LOGO(20)}<span class="sp"></span><button class="sino" data-sino aria-label="Notificações de hoje" title="Notificações de hoje"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0"/></svg><span class="sinobd" hidden></span></button></div>
+ <div class="shell ${ctx.col ? 'col' : ''}"><aside class="side" id="side"><div class="brand"><span class="bfull">${LOGO(26)}</span><span class="bmini" aria-label="VORA STO"><svg viewBox="0 0 36 36" width="30" height="30" aria-hidden="true"><path d="M24.6 6.6A13.2 13.2 0 1 1 11.4 6.6" fill="none" stroke="#FF5A3C" stroke-width="5" stroke-linecap="round"/><circle cx="18" cy="4.6" r="2.8" fill="#F4F1EC"/></svg></span><button class="sino" data-sino aria-label="Notificações de hoje" title="Notificações de hoje"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0"/></svg><span class="sinobd" hidden></span></button><button class="colb" id="colbtn" aria-label="${ctx.col ? 'Expandir menu' : 'Recolher menu'}" title="${ctx.col ? 'Expandir menu' : 'Recolher menu'}">${ic('chev', 18)}</button></div>
  <nav class="nav">${GRUPOS.map(([gn, hs]) => {
     const it = ROTAS.filter(([h]) => hs.includes(h) && pode(h) && !(h === 'eu' && (gn === 'Resultado') !== (p.perfil === 'agente')) && !(h === 'agente' && !['financeiro', 'suporte'].includes(p.perfil)));
     return it.length ? `<div class="ng">${gn}</div>` + it.map(([h, n0, i]) => { const n = h === 'eu' && p.perfil !== 'agente' ? 'Perfil do agente' : n0; return `<a href="#${h}" title="${n}" class="${ctx.rota === h || (h === 'importacoes' && ctx.rota === 'alertas') ? 'on' : ''}">${ic(i)}<span>${n}</span>${h === 'ligacoes' && ctx.naoOuvidas ? `<span class="bd">${ctx.naoOuvidas}</span>` : ''}${h === 'funcionarios' && ctx.admPend ? `<span class="bd">${ctx.admPend}</span>` : ''}${h === 'importacoes' && ctx.pendencias ? `<span class="bd">${ctx.pendencias}</span>` : ''}${((h === 'head' && ctx.perfil.perfil !== 'agente') || (h === 'eu' && ctx.perfil.perfil === 'agente')) && ctx.pagamentos ? `<span class="bd">${ctx.pagamentos}</span>` : ''}</a>`; }).join('') : '';
@@ -176,6 +177,7 @@ export async function render() {
   const [corpo, nao, pg, pm] = await Promise.all([pagina(ctx.rota), contarNaoOuvidas(ctx).catch(() => 0), contarPagamentos(ctx).catch(() => 0), pendenciasMes(ctx).catch(() => [])]);
   ctx.naoOuvidas = nao; ctx.pagamentos = pg; ctx.pendMes = pm;
   app.innerHTML = shell(faixaDemo() + faixaPendencias(pm) + corpo);
+  setDonoNotif(ctx.perfil.id);
   if (pm.length && !tourPendente(ctx.perfil)) avisarPendencias(ctx, pm);
   if (!tourPendente(ctx.perfil)) avisoPote(ctx).catch(() => {});
   if (!tourPendente(ctx.perfil)) conferirAniversario(ctx).catch(() => {});
@@ -301,6 +303,26 @@ setInterval(() => { if (Date.now() - AUTO.tela >= 180e3) atualizarTela(); }, 30e
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - AUTO.tela > 60e3) { atualizarTela(); novidades(); } });
 
 const rotuloTour = (r, a) => a.textContent.trim();
+/* sininho: painel com as notificações do dia, opção de limpar */
+function painelSino(btn) {
+  const aberto = document.getElementById('sinop'); if (aberto) { aberto.remove(); return; }
+  const lst = lerNotif(), r = btn.getBoundingClientRect(), el = document.createElement('div');
+  el.id = 'sinop'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Notificações de hoje');
+  el.innerHTML = `<div class="row" style="gap:8px"><b>Notificações de hoje</b><span class="sp"></span>${lst.length ? '<button class="lgh" id="sinolimpa">Limpar</button>' : ''}</div>
+    ${lst.length ? `<div class="sinol">${lst.map((n, i) => `<button class="sinoi ${n.lida ? '' : 'nova'}" data-sinoi="${i}"><span class="sm mut">${esc(n.h)}</span><span><b class="sm">${esc(n.t)}</b>${n.x ? `<span class="sm">${esc(n.x)}</span>` : ''}</span></button>`).join('')}</div>`
+      : '<div class="empty sm" style="padding:22px 8px">Nenhuma notificação hoje.</div>'}`;
+  document.body.appendChild(el);
+  const w = el.offsetWidth; el.style.top = Math.min(r.bottom + 8, innerHeight - el.offsetHeight - 8) + 'px';
+  el.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+  marcarLidas();
+  el.querySelector('#sinolimpa')?.addEventListener('click', () => { limparNotif(); el.remove(); });
+  el.querySelectorAll('[data-sinoi]').forEach((b) => b.addEventListener('click', () => { const n = lst[+b.dataset.sinoi]; el.remove(); if (n?.r) location.hash = n.r; }));
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-sino]'); if (b) { e.stopPropagation(); return painelSino(b); }
+  const p = document.getElementById('sinop'); if (p && !p.contains(e.target)) p.remove();
+}, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.getElementById('sinop')?.remove(); });
 /* modo demonstração: faixa no topo para trocar de perfil ou sair */
 function faixaDemo() {
   const d = demoAtivo(); if (!d) return '';

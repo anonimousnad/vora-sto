@@ -898,3 +898,16 @@ table.fut tr.clk:hover td{background:var(--sf2)}
 .rsdots i.ok{background:var(--ok)}.rsdots i.yl{background:#e7b93a}.rsdots i.co{background:var(--co)}
 .rsfg,.rsfi{border-top:1px solid var(--ln);padding-top:8px;margin-top:8px}
 .rsfg p,.rsfi p{margin:4px 0 0}
+/* sininho de notificações */
+.sino{position:relative;background:none;border:1px solid #3A3A46;color:var(--cr);border-radius:8px;width:34px;height:34px;display:grid;place-items:center;cursor:pointer;flex:none;margin-left:auto}
+.sino:hover{background:#24242e}
+.brand .sino{margin-right:-4px}
+.sinobd{position:absolute;top:-5px;right:-6px;background:var(--co);color:#fff;border-radius:20px;font-size:10.5px;font-weight:700;min-width:17px;height:17px;padding:0 4px;display:grid;place-items:center;line-height:1}
+.sinobd[hidden]{display:none}
+.shell.col .brand .sino{margin:0}
+#sinop{position:fixed;z-index:90;width:min(360px,calc(100vw - 16px));max-height:min(520px,80vh);overflow:auto;background:var(--sf);border:1px solid var(--ln);border-radius:14px;box-shadow:0 18px 44px rgba(20,20,30,.22);padding:14px;display:grid;gap:10px;color:var(--ink)}
+.sinol{display:grid;gap:4px}
+.sinoi{display:grid;grid-template-columns:42px 1fr;gap:8px;text-align:left;background:none;border:0;border-radius:10px;padding:8px;cursor:pointer;font:inherit;color:inherit}
+.sinoi:hover{background:var(--sf2)}
+.sinoi span:last-child{display:grid;gap:2px}
+.sinoi.nova{background:var(--co2)}

@@ -11,7 +11,23 @@ function caixa() {
   if (!c) { c = document.createElement('div'); c.id = 'avisos'; c.setAttribute('aria-live', 'polite'); document.body.appendChild(c); }
   return c;
 }
+/* ---- central de notificações (sininho): guarda os avisos do dia, por usuário, neste navegador ---- */
+let DONO = null;
+export const setDonoNotif = (id) => { DONO = id; avisarSino(); };
+const hojeL = () => new Date().toLocaleDateString('sv');
+const chaveN = () => `sto.notif.${DONO}`;
+export function lerNotif() {
+  if (!DONO) return [];
+  try { const d = JSON.parse(localStorage.getItem(chaveN()) || 'null'); return d && d.dia === hojeL() ? d.itens : []; } catch { return []; }
+}
+const gravarNotif = (itens) => { try { localStorage.setItem(chaveN(), JSON.stringify({ dia: hojeL(), itens: itens.slice(0, 60) })); } catch { /* sem espaço: ignora */ } avisarSino(); };
+export const limparNotif = () => gravarNotif([]);
+export const marcarLidas = () => gravarNotif(lerNotif().map((n) => ({ ...n, lida: true })));
+export const naoLidas = () => lerNotif().filter((n) => !n.lida).length;
+function avisarSino() { const n = naoLidas(); document.querySelectorAll('.sinobd').forEach((b) => { b.textContent = n > 9 ? '9+' : n; b.hidden = !n; }); }
+
 export function aviso(titulo, texto, rota, tipo = '') {
+  if (DONO) gravarNotif([{ t: titulo, x: texto || '', r: rota || '', h: new Date().toTimeString().slice(0, 5), tipo, lida: false }, ...lerNotif()]);
   const c = caixa(), el = document.createElement('div');
   el.className = 'aviso ' + tipo;
   el.innerHTML = `<button class="ax" aria-label="Fechar">×</button><b>${esc(titulo)}</b>${texto ? `<span>${esc(texto)}</span>` : ''}`;
