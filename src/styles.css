@@ -779,3 +779,5 @@ button.rst:hover{border-color:var(--co)}
 .rstl>.aprovado,.rstl>.contratado{border-left-color:#2F6B55}
 .rstl>.reprovado{border-left-color:var(--cot)}
 .rstl>.feedback{border-left-color:var(--co)}
+.aviso.pote{border-left-color:#D99A0E;background:linear-gradient(0deg,#FFF8E6,#FFF8E6)}
+.aviso.pote b::before{content:'';display:inline-block;width:10px;height:10px;border-radius:50%;background:#F2B705;margin-right:6px;box-shadow:0 0 0 2px #FBE08A}

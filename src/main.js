@@ -2,7 +2,7 @@
 import './styles.css';
 import { sb, configurado, loginDe, emailDe, REGRAS, PERFIS } from './sb.js';
 import { $, esc, ic, LOGO, fixLogos, ini, toast, modal, closeM } from './ui.js';
-import { conferirAvisos } from './avisos.js';
+import { conferirAvisos, avisoPote } from './avisos.js';
 import { iniciarTour, tourPendente } from './tour.js';
 import { pendenciasMes, faixaPendencias, avisarPendencias, formDiasUteis } from './mesconfig.js';
 import { paginaAcessos, acoesAcessos } from './paginas/acessos.js';
@@ -168,6 +168,7 @@ export async function render() {
   ctx.naoOuvidas = nao; ctx.pagamentos = pg; ctx.pendMes = pm;
   app.innerHTML = shell(faixaPendencias(pm) + corpo);
   if (pm.length && !tourPendente(ctx.perfil)) avisarPendencias(ctx, pm);
+  if (!tourPendente(ctx.perfil)) avisoPote(ctx).catch(() => {});
   if (mesma) { window.scrollTo(0, y); const m = document.querySelector('.main'); if (m) m.scrollTop = ym; } else window.scrollTo(0, 0);
   AUTO.tela = Date.now();
   if (tourPendente(ctx.perfil) && !document.getElementById('tour')) setTimeout(() => !document.getElementById('tour') && iniciarTour(ctx, rotuloTour), 600);

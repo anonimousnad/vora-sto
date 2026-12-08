@@ -52,3 +52,41 @@ export async function conferirAvisos(ctx, contarPagamentos) {
     E.vendas = ven.total;
   }
 }
+
+/* som de dinheiro (sintetizado no navegador, sem arquivo): moedas caindo + "plim" */
+let _ac = null;
+export function somDinheiro() {
+  try {
+    _ac ||= new (window.AudioContext || window.webkitAudioContext)();
+    const tocar = () => {
+      const t0 = _ac.currentTime;
+      [[1318, 0], [1568, 0.09], [2093, 0.18], [2637, 0.3]].forEach(([f, d], i) => {
+        const o = _ac.createOscillator(), g = _ac.createGain();
+        o.type = i === 3 ? 'sine' : 'triangle'; o.frequency.setValueAtTime(f, t0 + d);
+        g.gain.setValueAtTime(0.0001, t0 + d); g.gain.exponentialRampToValueAtTime(i === 3 ? 0.22 : 0.15, t0 + d + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + (i === 3 ? 0.6 : 0.18));
+        o.connect(g).connect(_ac.destination); o.start(t0 + d); o.stop(t0 + d + 0.65);
+      });
+    };
+    if (_ac.state === 'suspended') {   // o navegador só libera som depois de um clique: toca no próximo clique
+      const uma = () => { _ac.resume().then(tocar); document.removeEventListener('click', uma, true); };
+      _ac.resume().then(() => (_ac.state === 'running' ? (document.removeEventListener('click', uma, true), tocar()) : null)).catch(() => {});
+      document.addEventListener('click', uma, true);
+    } else tocar();
+  } catch { /* sem áudio */ }
+}
+
+/* Pote de ouro: 1x por dia, o saldo do cofre e quem está em 1º na semana (heads, agentes, diretoria e suporte) */
+export async function avisoPote(ctx) {
+  const p = ctx.perfil; if (!p || !['lider', 'agente', 'diretoria', 'suporte'].includes(p.perfil)) return;
+  const k = `sto.pote.${p.id}.${new Date().toLocaleDateString('sv')}`;
+  try { if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch { return; }   // marca antes, para não repetir
+  const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  const { data: P } = await sb.rpc('pote_semana', { p_seg: d.toLocaleDateString('sv') });
+  if (!P || !P.semana) { try { localStorage.removeItem(k); } catch { /* ok */ } return; }
+  const lider = (P.equipes || [])[0], min = +P.parametros?.minimo || 50;
+  const txt = lider && +lider.pontos > 0
+    ? `1º lugar na semana: ${lider.nome} com ${lider.pontos} pontos${+lider.pontos < min ? ` (faltam ${min - lider.pontos} para o mínimo)` : ''}.`
+    : 'Nenhuma equipe pontuou ainda nesta semana.';
+  aviso(`Pote de ouro: ${brl(P.cofre)} no cofre`, txt, p.perfil === 'lider' ? 'pote' : p.perfil === 'agente' ? 'eu' : 'promocoes', 'venda pote');
+  somDinheiro();
+}
