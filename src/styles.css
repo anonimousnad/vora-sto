@@ -911,3 +911,6 @@ table.fut tr.clk:hover td{background:var(--sf2)}
 .sinoi:hover{background:var(--sf2)}
 .sinoi span:last-child{display:grid;gap:2px}
 .sinoi.nova{background:var(--co2)}
+.fucol{border:1px dashed var(--ln);border-radius:12px;padding:10px 12px}
+.fucol summary{cursor:pointer;font-weight:600;font-size:14px}
+.fucol[open]{display:grid;gap:8px}

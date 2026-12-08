@@ -11,6 +11,20 @@ let F = [], FER = [], SET = [], EQS = [], AGS = [], LNK = [], GER = false, PF = 
 /* ---------- utilidades ---------- */
 const so = (v) => String(v ?? '').replace(/\D/g, '');
 export const fmtCpf = (v) => { const d = so(v); return d.length === 11 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}` : (v || ''); };
+/* datas em texto dd/mm/aaaa: aceitam colar em qualquer formato comum e digitar sem barras */
+const DTA = 'inputmode="numeric" data-mask="data" placeholder="dd/mm/aaaa" maxlength="10" autocomplete="off"';
+const brData = (iso) => (iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : iso || '');
+export function lerData(v) {
+  const t = String(v ?? '').trim(); if (!t) return null;
+  let d, m, y, x;
+  if ((x = t.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/))) [, y, m, d] = x;
+  else if ((x = t.match(/^(\d{1,2})[-/. ](\d{1,2})[-/. ](\d{2,4})$/))) [, d, m, y] = x;
+  else if ((x = t.replace(/\D/g, '')).length === 8) { d = x.slice(0, 2); m = x.slice(2, 4); y = x.slice(4); }
+  else return undefined;
+  if (String(y).length === 2) y = (+y > 30 ? '19' : '20') + y;
+  const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`, dt = new Date(iso + 'T12:00:00');
+  return isNaN(dt) || dt.toLocaleDateString('sv') !== iso ? undefined : iso;   // undefined = data inválida
+}
 const fmtCep = (v) => { const d = so(v); return d.length === 8 ? `${d.slice(0, 5)}-${d.slice(5)}` : (v || ''); };
 const fmtTel = (v) => { const d = so(v).slice(0, 11); if (d.length < 3) return d; if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`; if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`; return `(${d.slice(0, 2)}) ${d.slice(2, 3)} ${d.slice(3, 7)}-${d.slice(7)}`; };
 export function cpfOk(v) {
@@ -24,7 +38,7 @@ const diasEntre = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a +
 const tempoCasa = (adm, hoje = today()) => {
   if (!adm) return '—'; const a = anosEntre(adm, hoje);
   const m = (() => { const [y1, m1, d1] = adm.split('-').map(Number), [y2, m2, d2] = hoje.split('-').map(Number); return ((y2 - y1) * 12 + m2 - m1 - (d2 < d1 ? 1 : 0)) % 12; })();
-  return a < 0 ? 'a começar' : a ? `${pl(a, 'ano', 'anos')}${m ? ` e ${pl(m, 'mês', 'meses')}` : ''}` : pl(m, 'mês', 'meses');
+  return a < 0 ? 'a começar' : a ? `${pl(a, 'ano', 'anos')}${m ? ` e ${pl(m, 'mês', 'meses')}` : ''}` : m ? pl(m, 'mês', 'meses') : 'menos de 1 mês';
 };
 const nomeSetor = (id, eq) => (SET.find((s) => s.id === id)?.nome || 'Sem setor') + (eq ? ' · ' + (EQS.find((e) => e.id === eq)?.nome || '') : '');
 const brl = (v) => v == null ? '—' : 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -51,7 +65,7 @@ export function camposPessoais(f = {}, pub = false) {
   const r = pub ? 'required' : '';
   return `<fieldset class="fus"><legend>Dados pessoais</legend>
     ${cp('nome', 'Nome completo', f.nome, 'required maxlength="120" autocomplete="name"')}
-    <div class="fr">${cp('nascimento', 'Nascimento', f.nascimento, `type="date" ${r}`)}${cp('cpf', 'CPF', fmtCpf(f.cpf), `inputmode="numeric" data-mask="cpf" placeholder="000.000.000-00" ${r}`)}</div>
+    <div class="fr">${cp('nascimento', 'Nascimento', brData(f.nascimento), `${DTA} ${r}`)}${cp('cpf', 'CPF', fmtCpf(f.cpf), `inputmode="numeric" data-mask="cpf" placeholder="000.000.000-00" ${r}`)}</div>
     <div class="fr">${cp('telefone', 'Telefone', fmtTel(f.telefone), `type="tel" data-mask="tel" placeholder="(00) 0 0000-0000" autocomplete="tel" ${r}`)}${cp('email', 'E-mail', f.email, `type="email" autocomplete="email" maxlength="120" ${r}`)}</div></fieldset>
   <fieldset class="fus"><legend>Endereço</legend>
     <div class="fr">${cp('cep', 'CEP', fmtCep(f.cep), `inputmode="numeric" data-mask="cep" placeholder="00000-000" autocomplete="postal-code" ${r}`)}${cp('numero', 'Número', f.numero, `maxlength="20" ${r}`)}</div>
@@ -65,11 +79,12 @@ export function camposPessoais(f = {}, pub = false) {
 }
 export function lerCampos(form) {
   const o = Object.fromEntries(CAMPOS.map((k) => [k, form.querySelector(`[name=${k}]`)?.value.trim() || null]));
-  o.cpf = so(o.cpf) || null; o.cep = so(o.cep) || null; o.telefone = so(o.telefone) || null; o.emergencia_telefone = so(o.emergencia_telefone) || null; o.uf = o.uf ? o.uf.toUpperCase() : null;
+  o.nascimento = lerData(o.nascimento); o.cpf = so(o.cpf) || null; o.cep = so(o.cep) || null; o.telefone = so(o.telefone) || null; o.emergencia_telefone = so(o.emergencia_telefone) || null; o.uf = o.uf ? o.uf.toUpperCase() : null;
   return o;
 }
 export function checarCampos(o) {
   if (!o.nome || o.nome.length < 2) return 'Informe o nome completo.';
+  if (o.nascimento === undefined) return 'Confira a data de nascimento (dd/mm/aaaa).';
   if (o.cpf && !cpfOk(o.cpf)) return 'CPF inválido. Confira os números.';
   if (o.nascimento && (o.nascimento > today() || o.nascimento < '1930-01-01')) return 'Confira a data de nascimento.';
   if (o.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(o.email)) return 'Confira o e-mail.';
@@ -78,10 +93,24 @@ export function checarCampos(o) {
 /* máscaras e busca do endereço pelo CEP (ViaCEP) */
 export function ativarMascaras() {
   if (window.__mascaras) return; window.__mascaras = true;
+  // colar: datas em qualquer formato comum viram dd/mm/aaaa; CPF, telefone e CEP colados com ou sem pontuação
+  document.addEventListener('paste', (e) => {
+    const i = e.target, m = i?.dataset?.mask; if (!m) return;
+    const t = (e.clipboardData || window.clipboardData)?.getData('text') || ''; if (!t.trim()) return;
+    e.preventDefault();
+    i.value = m === 'data' ? (lerData(t) ? brData(lerData(t)) : t.trim()) : t.trim();
+    i.dispatchEvent(new Event('input', { bubbles: true }));
+  });
   document.addEventListener('input', async (e) => {
     const i = e.target; const m = i?.dataset?.mask; if (!m) return;
     if (m === 'cpf') { const d = so(i.value).slice(0, 11); i.value = d.length > 9 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}` : d.length > 6 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6)}` : d.length > 3 ? `${d.slice(0, 3)}.${d.slice(3)}` : d; i.setCustomValidity(d.length === 11 && !cpfOk(d) ? 'CPF inválido' : ''); }
     if (m === 'tel') i.value = fmtTel(i.value);
+    if (m === 'data') {
+      const iso = /[-/.]\d{4}$|^\d{4}-/.test(i.value) ? lerData(i.value) : null;
+      if (iso) i.value = brData(iso);
+      else { const d = so(i.value).slice(0, 8); i.value = d.length > 4 ? `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}` : d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d; }
+      i.setCustomValidity(i.value.length === 10 && !lerData(i.value) ? 'Data inválida' : '');
+    }
     if (m === 'cep') {
       const d = so(i.value).slice(0, 8); i.value = d.length > 5 ? `${d.slice(0, 5)}-${d.slice(5)}` : d;
       if (d.length !== 8) return;
@@ -189,33 +218,73 @@ function verFicha(f, render) {
   $('#fuexc')?.addEventListener('click', async () => { if (!confirm(`Excluir o cadastro de ${f.nome}?`)) return; const { error } = await sb.from('funcionarios').delete().eq('id', f.id); if (error) return toast(error.message); closeM(); toast('Cadastro excluído.'); render(); });
   $('#fureat')?.addEventListener('click', async () => { const { error } = await sb.from('funcionarios').update({ status: 'ativo', desligamento: null }).eq('id', f.id); if (error) return toast(error.message); closeM(); toast(`${f.nome} reativado.`); render(); });
   $('#fudesl')?.addEventListener('click', () => {
-    modal(`<h2>Desligamento de ${esc(f.nome)}</h2><form class="form" id="fdesl"><label class="f">Data do desligamento<input type="date" id="fdd" required value="${today()}"></label>
+    modal(`<h2>Desligamento de ${esc(f.nome)}</h2><form class="form" id="fdesl"><label class="f">Data do desligamento<input id="fdd" required value="${brData(today())}" ${DTA}></label>
       <label class="f">Observação<input id="fdo" maxlength="200" placeholder="Opcional"></label><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Confirmar</button></div></form>`);
     $('#fdesl').addEventListener('submit', async (ev) => { ev.preventDefault();
       const obs = [f.obs, $('#fdo').value.trim() && `Desligamento: ${$('#fdo').value.trim()}`].filter(Boolean).join('\n') || null;
-      const { error } = await sb.from('funcionarios').update({ status: 'desligado', desligamento: $('#fdd').value, obs }).eq('id', f.id); if (error) return toast(error.message);
+      const dd = lerData($('#fdd').value); if (!dd) return toast('Confira a data do desligamento (dd/mm/aaaa).');
+      const { error } = await sb.from('funcionarios').update({ status: 'desligado', desligamento: dd, obs }).eq('id', f.id); if (error) return toast(error.message);
       closeM(); toast('Desligamento registrado.'); render(); });
   });
   document.querySelectorAll('[data-fudel]').forEach((b) => b.addEventListener('click', async () => { if (!confirm('Apagar este lançamento de férias?')) return; const { error } = await sb.from('ferias').delete().eq('id', b.dataset.fudel); if (error) return toast(error.message); FER = FER.filter((x) => x.id !== b.dataset.fudel); verFicha(f, render); render(); }));
 }
 
+/* "Colar dados": lê um texto com "Rótulo: valor" (ficha, WhatsApp, e-mail) e preenche o formulário */
+const ROT = [
+  ['emergencia_telefone', /^(telefone|tel|celular|fone)\s*(de|do|da)?\s*(contato\s*(de)?\s*)?emerg/], ['emergencia_parentesco', /^parentesco|^grau/], ['emergencia_nome', /emerg/],
+  ['avatar', /avatar/], ['nascimento', /nasc/], ['admissao', /admiss/], ['salario', /sal[aá]rio/],
+  ['nome', /^nome/], ['cpf', /^cpf/], ['email', /^e-?mail/], ['telefone', /^(telefone|tel|celular|fone|whats)/],
+  ['cep', /^cep/], ['numero', /^(n[uú]mero|n[º°o]?\.?$|num)/], ['complemento', /^compl/], ['bairro', /^bairro/], ['cidade', /^(cidade|munic)/], ['uf', /^(uf|estado)$/],
+  ['logradouro', /^(endere[cç]o|rua|logradouro|av)/],
+];
+export function lerColado(txt) {
+  const o = {};
+  for (const ln of String(txt).split(/\r?\n/)) {
+    const m = ln.match(/^\s*[-•*]?\s*([^:=\-–]{2,40}?)\s*[:=\-–]\s*(.+)$/); if (!m) continue;
+    const k = m[1].trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), v = m[2].trim();
+    const alvo = ROT.find(([, re]) => re.test(k))?.[0]; if (!alvo || o[alvo] || !v) continue;
+    o[alvo] = v;
+  }
+  const t = String(txt);   // o que veio sem rótulo: CPF, e-mail e CEP pelo formato
+  o.cpf ??= t.match(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/)?.[0];
+  o.email ??= t.match(/[^\s@:]+@[^\s@]+\.[^\s@]+/)?.[0];
+  if (!o.cep && o.logradouro) { const c = o.logradouro.match(/\b\d{5}-?\d{3}\b/); if (c) o.cep = c[0]; }
+  if (o.emergencia_nome && !o.emergencia_telefone) { const tel = o.emergencia_nome.match(/\(?\d{2}\)?\s*9?\s*\d{4}[-\s]?\d{4}/); if (tel) { o.emergencia_telefone = tel[0]; o.emergencia_nome = o.emergencia_nome.replace(tel[0], '').replace(/[-–,()\s]+$/, '').trim(); } }
+  return Object.fromEntries(Object.entries(o).filter(([, v]) => v));
+}
+
 function formFuncionario(render, f, ativar) {
   const ativos = SET.filter((s) => s.ativo || s.id === f?.setor_id);
   modal(`<h2>${!f ? 'Cadastrar funcionário' : ativar ? 'Conferir e ativar' : 'Editar cadastro'}</h2><form class="form" id="ffu">
+    <details class="fucol"${f ? '' : ' open'}><summary>Colar dados</summary><p class="sm mut">Cole a ficha ou a mensagem com os dados (ex.: "Nome: …", "CPF: …", "Nascimento: …", um por linha). O sistema preenche os campos; confira antes de salvar.</p>
+      <textarea id="fucola" rows="4" placeholder="Nome: Maria da Silva&#10;CPF: 000.000.000-00&#10;Nascimento: 10/03/1995&#10;Telefone: (81) 9 9999-0000"></textarea><div class="row"><span class="sm" id="fucolm"></span><span class="sp"></span><button type="button" class="btn s" id="fucolab">Preencher campos</button></div></details>
     <fieldset class="fus"><legend>Vínculo</legend><div class="fr"><label class="f">Setor<select name="setor_id" required><option value="">Escolha</option>${ativos.map((s) => `<option value="${s.id}" ${f?.setor_id === s.id ? 'selected' : ''}>${esc(s.nome)}</option>`).join('')}</select></label>
       <label class="f" id="fueqw">Equipe<select name="equipe_id"><option value="">Escolha</option>${EQS.map((e) => `<option value="${e.id}" ${f?.equipe_id === e.id ? 'selected' : ''}>${esc(e.nome)}</option>`).join('')}</select></label></div>
-      <div class="fr"><label class="f">Data de admissão<input type="date" name="admissao" required value="${f?.admissao || ''}"></label>
+      <div class="fr"><label class="f">Data de admissão<input name="admissao" required value="${brData(f?.admissao)}" ${DTA}></label>
       <label class="f">Salário inicial (R$)<input type="number" name="salario" min="0" step="0.01" inputmode="decimal" value="${f?.salario ?? ''}" placeholder="0,00"></label></div>
       <label class="f">Agente no sistema<select name="agente_id"><option value="">Não é agente / não ligado</option>${AGS.filter((a) => a.id === f?.agente_id || !F.some((x) => x.agente_id === a.id)).map((a) => `<option value="${a.id}" ${f?.agente_id === a.id ? 'selected' : ''}>${esc(a.nome)}${a.papel === 'closer' ? ' (closer)' : ''}</option>`).join('')}</select><span class="sm mut">Liga a ficha ao login do agente (ex.: balões no aniversário).</span></label>
       <label class="f">Observações<textarea name="obs" rows="2" maxlength="600">${esc(f?.obs || '')}</textarea></label></fieldset>
     ${camposPessoais(f || {})}
     <div class="err" id="fferr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">${ativar ? 'Ativar' : 'Salvar'}</button></div></form>`, true);
+  $('#fucolab').addEventListener('click', () => {
+    const o = lerColado($('#fucola').value), fm = $('#ffu'); let n = 0;
+    for (const [k, v] of Object.entries(o)) {
+      const el = fm.querySelector(`[name=${k}]`); if (!el) continue;
+      el.value = k === 'salario' ? String(v).replace(/[^\d,.]/g, '').replace(/\.(?=\d{3})/g, '').replace(',', '.') : k === 'nascimento' || k === 'admissao' ? (lerData(v) ? brData(lerData(v)) : v) : v;
+      if (el.dataset.mask && k !== 'cep') el.dispatchEvent(new Event('input', { bubbles: true }));
+      n++;
+    }
+    if (o.cep) { const c = fm.querySelector('[name=cep]'); c.value = o.cep; if (!o.logradouro || !o.bairro) c.dispatchEvent(new Event('input', { bubbles: true })); }
+    $('#fucolm').textContent = n ? `${n} campo${n > 1 ? 's' : ''} preenchido${n > 1 ? 's' : ''}. Confira e complete o resto.` : 'Não reconheci nenhum campo. Use "Rótulo: valor", um por linha.';
+    if (n) fm.querySelector('details.fucol').open = false;
+  });
   const porEq = () => !!SET.find((s) => s.id === $('#ffu').setor_id.value)?.por_equipe;
   const eqv = () => { $('#fueqw').style.display = porEq() ? '' : 'none'; $('#ffu').equipe_id.required = porEq(); }; eqv(); $('#ffu').setor_id.onchange = eqv;
   $('#ffu').addEventListener('submit', async (ev) => {
     ev.preventDefault(); const fm = ev.target, o = lerCampos(fm), err = checarCampos(o); if (err) return ($('#fferr').textContent = err);
     o.equipe_id = porEq() ? fm.equipe_id.value || null : null; o.agente_id = fm.agente_id.value || null; o.salario = fm.salario.value === '' ? null : +fm.salario.value;
-    o.setor_id = fm.setor_id.value || null; o.admissao = fm.admissao.value || null; o.obs = fm.obs.value.trim() || null;
+    o.setor_id = fm.setor_id.value || null; o.admissao = lerData(fm.admissao.value) ?? null;
+    if (lerData(fm.admissao.value) === undefined) return ($('#fferr').textContent = 'Confira a data de admissão (dd/mm/aaaa).'); o.obs = fm.obs.value.trim() || null;
     if (!f || ativar) o.status = 'ativo';
     const r = f ? await sb.from('funcionarios').update(o).eq('id', f.id) : await sb.from('funcionarios').insert({ ...o, origem: 'suporte' });
     if (r.error) return ($('#fferr').textContent = /duplicate|unique/i.test(r.error.message) ? 'Já existe um funcionário com este CPF.' : r.error.message);
@@ -234,18 +303,20 @@ function formSalario(f, render) {
 }
 
 function formFerias(f, render, fr) {
-  modal(`<h2>Registrar férias · ${esc(f.nome)}</h2><form class="form" id="ffe"><div class="fr"><label class="f">Início<input type="date" id="ffi" required></label><label class="f">Fim<input type="date" id="fff" required></label></div>
+  modal(`<h2>Registrar férias · ${esc(f.nome)}</h2><form class="form" id="ffe"><div class="fr"><label class="f">Início<input id="ffi" required ${DTA}></label><label class="f">Fim<input id="fff" required ${DTA}></label></div>
     <div class="sm" id="ffn">Saldo atual: ${fr.saldo} dias.</div><label class="f">Observação<input id="ffo" maxlength="200" placeholder="Opcional"></label>
     <div class="sm mut">Pela CLT, as férias podem ser divididas em até 3 períodos: um de pelo menos 14 dias e os outros de pelo menos 5.</div>
     <div class="err" id="fferr2"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Registrar</button></div></form>`);
-  const dias = () => ($('#ffi').value && $('#fff').value ? diasEntre($('#ffi').value, $('#fff').value) + 1 : 0);
+  const fi = () => lerData($('#ffi').value), ff = () => lerData($('#fff').value);
+  const dias = () => (fi() && ff() ? diasEntre(fi(), ff()) + 1 : 0);
   const atual = () => { const d = dias(); $('#ffn').textContent = d > 0 ? `${d} dias corridos · saldo fica em ${fr.saldo - d} dias.` : `Saldo atual: ${fr.saldo} dias.`; };
   $('#ffi').oninput = atual; $('#fff').oninput = atual;
   $('#ffe').addEventListener('submit', async (ev) => {
-    ev.preventDefault(); const d = dias(); if (d <= 0) return ($('#fferr2').textContent = 'O fim precisa ser depois do início.');
+    ev.preventDefault(); const d = dias(); if (!fi() || !ff()) return ($('#fferr2').textContent = 'Confira as datas (dd/mm/aaaa).');
+    if (d <= 0) return ($('#fferr2').textContent = 'O fim precisa ser depois do início.');
     if (d < 5) return ($('#fferr2').textContent = 'Pela CLT, nenhum período de férias pode ter menos de 5 dias.');
     if (d > fr.saldo && !confirm(`São ${d} dias e o saldo é ${fr.saldo}. Registrar mesmo assim?`)) return;
-    const { error } = await sb.from('ferias').insert({ funcionario_id: f.id, tipo: 'gozo', inicio: $('#ffi').value, fim: $('#fff').value, dias: d, obs: $('#ffo').value.trim() || null });
+    const { error } = await sb.from('ferias').insert({ funcionario_id: f.id, tipo: 'gozo', inicio: fi(), fim: ff(), dias: d, obs: $('#ffo').value.trim() || null });
     if (error) return ($('#fferr2').textContent = error.message);
     closeM(); toast('Férias registradas.'); render();
   });
