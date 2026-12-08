@@ -23,6 +23,7 @@ import { paginaFinanceiro, acoesFinanceiro } from './paginas/financeiro.js';
 import { paginaPromocoes, acoesPromocoes } from './paginas/promocoes.js';
 import { paginaPote, acoesPote } from './paginas/pote.js';
 import { paginaRecrutamento, acoesRecrutamento, ativarArrastoRs } from './paginas/recrutamento.js';
+import { conferirAniversario } from './festa.js';
 import { demoAtivo, entrarDemo, sairDemo, PERFIS_DEMO } from './demo.js';
 import { paginaFuncionarios, acoesFuncionarios, paginaResumoSuporte, telaAdmissao, ligarAdmissao, ativarMascaras } from './paginas/funcionarios.js';
 import { paginaFolha, acoesFolha } from './paginas/folha.js';
@@ -174,6 +175,7 @@ export async function render() {
   app.innerHTML = shell(faixaDemo() + faixaPendencias(pm) + corpo);
   if (pm.length && !tourPendente(ctx.perfil)) avisarPendencias(ctx, pm);
   if (!tourPendente(ctx.perfil)) avisoPote(ctx).catch(() => {});
+  if (!tourPendente(ctx.perfil)) conferirAniversario(ctx).catch(() => {});
   if (mesma) { window.scrollTo(0, y); const m = document.querySelector('.main'); if (m) m.scrollTop = ym; } else window.scrollTo(0, 0);
   AUTO.tela = Date.now();
   if (tourPendente(ctx.perfil) && !document.getElementById('tour')) setTimeout(() => !document.getElementById('tour') && iniciarTour(ctx, rotuloTour), 600);

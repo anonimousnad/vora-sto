@@ -863,3 +863,16 @@ table.fut tr.clk:hover td{background:var(--sf2)}
 .cal .cd.cni{border-color:#ffb39e;background:linear-gradient(0deg,rgba(255,90,60,.08),rgba(255,90,60,.08)),var(--sf)}
 .cal .ce.ni{background:var(--co);color:#fff;font-weight:600}
 .lgd i.ni{background:var(--co)}
+/* aniversário do agente: balões */
+#festa{position:fixed;inset:0;z-index:300;pointer-events:none;overflow:hidden;transition:opacity .5s}
+#festa.sai{opacity:0}
+#festa .bl{position:absolute;bottom:-160px;display:block;animation-name:sobe;animation-timing-function:cubic-bezier(.35,.1,.55,1);animation-fill-mode:both}
+#festa .bl b{display:block;animation:balanca ease-in-out infinite alternate}
+#festa .bl svg{width:100%;height:auto;display:block;filter:drop-shadow(0 6px 10px rgba(0,0,0,.12))}
+@keyframes sobe{0%{transform:translateY(0)}100%{transform:translateY(calc(-100vh - 260px))}}
+@keyframes balanca{0%{transform:translateX(-14px) rotate(-6deg)}100%{transform:translateX(14px) rotate(6deg)}}
+#festa .fcard{pointer-events:auto;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--sf);border-radius:18px;padding:28px 34px;text-align:center;box-shadow:0 24px 60px rgba(20,20,30,.25);border-top:5px solid var(--co);width:min(380px,88vw);animation:pop .5s cubic-bezier(.2,1.4,.4,1) both}
+#festa .fcard h2{margin:6px 0 6px;font-size:22px}
+#festa .fcard p{margin:0 0 16px;color:var(--mut)}
+#festa .fem{font-size:40px}
+@keyframes pop{0%{transform:translate(-50%,-50%) scale(.6);opacity:0}100%{transform:translate(-50%,-50%) scale(1);opacity:1}}

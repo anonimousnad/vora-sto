@@ -5,7 +5,7 @@ import { sb } from '../sb.js';
 import { $, esc, fdy, today, toast, modal, closeM, ini, MES, pl, LOGO } from '../ui.js';
 
 const UI = { aba: 'ativos', setor: '', busca: '', cal: null };
-let F = [], FER = [], SET = [], EQS = [], LNK = [], GER = false, PF = '';
+let F = [], FER = [], SET = [], EQS = [], AGS = [], LNK = [], GER = false, PF = '';
 
 /* ---------- utilidades ---------- */
 const so = (v) => String(v ?? '').replace(/\D/g, '');
@@ -122,14 +122,15 @@ export function ligarAdmissao(token) {
 /* ---------- carregamento ---------- */
 async function carregar(ctx) {
   if (ctx) { PF = ctx.perfil.perfil; GER = PF === 'suporte'; }
-  const [f, fe, s, eq] = await Promise.all([
+  const [f, fe, s, eq, ag] = await Promise.all([
     sb.from('funcionarios').select('*').order('nome'),
     sb.from('ferias').select('*').order('inicio', { ascending: false }),
     sb.from('setores').select('*').order('ordem').order('nome'),
     sb.from('equipes').select('id, nome').eq('ativo', true).order('ordem'),
+    sb.from('agentes').select('id, nome, papel').eq('ativo', true).order('nome'),
   ]);
   for (const r of [f, fe, s]) if (r.error) throw r.error;
-  F = f.data; FER = fe.data; SET = s.data; EQS = eq.data || [];
+  F = f.data; FER = fe.data; SET = s.data; EQS = eq.data || []; AGS = ag.data || [];
 }
 const lancDe = (id) => FER.filter((x) => x.funcionario_id === id);
 
@@ -174,7 +175,7 @@ function verFicha(f, render) {
   modal(`<div class="row" style="gap:12px"><span class="av">${esc(ini(f.nome))}</span><div><h2 style="margin:0">${esc(f.nome)}</h2><div class="sm mut">${esc(nomeSetor(f.setor_id, f.equipe_id))}${f.admissao ? ' · desde ' + fdy(f.admissao) + ' · ' + tempoCasa(f.admissao) : ''}</div></div><span class="sp"></span><span class="tag ${st[1]}">${st[0]}</span></div>
     <div class="fusal"><div><span class="sm mut">Salário inicial</span><div class="fub">${f.salario == null ? '<span class="mut" style="font-size:16px">não definido</span>' : brl(f.salario)}</div></div><span class="sp"></span><button class="btn s" id="fusalb">${f.salario == null ? 'Definir' : 'Editar'}</button></div>
     ${f.status === 'pendente' && GER ? `<div class="fupend">Enviado pelo formulário em ${fdy(f.criado_em)}. Confira os dados, defina o setor e a data de admissão para ativar.<button class="btn p s" id="fuativar">Conferir e ativar</button></div>` : ''}
-    <div class="fug">${it('Nascimento', f.nascimento && `${fdy(f.nascimento)} (${anosEntre(f.nascimento, today())} anos)`)}${it('CPF', f.cpf && fmtCpf(f.cpf))}${it('Telefone', f.telefone && fmtTel(f.telefone))}${it('E-mail', f.email)}${it('Avatar', f.avatar)}
+    <div class="fug">${it('Nascimento', f.nascimento && `${fdy(f.nascimento)} (${anosEntre(f.nascimento, today())} anos)`)}${it('CPF', f.cpf && fmtCpf(f.cpf))}${it('Telefone', f.telefone && fmtTel(f.telefone))}${it('E-mail', f.email)}${it('Avatar', f.avatar)}${it('Agente no sistema', AGS.find((a) => a.id === f.agente_id)?.nome)}
       ${it('Contato de emergência', [f.emergencia_nome, f.emergencia_parentesco && `(${f.emergencia_parentesco})`, f.emergencia_telefone && fmtTel(f.emergencia_telefone)].filter(Boolean).join(' '))}</div>
     <div class="fug1">${it('Endereço', end)}${f.obs ? it('Observações', f.obs) : ''}</div>
     ${ferias}
@@ -204,6 +205,7 @@ function formFuncionario(render, f, ativar) {
       <label class="f" id="fueqw">Equipe<select name="equipe_id"><option value="">Escolha</option>${EQS.map((e) => `<option value="${e.id}" ${f?.equipe_id === e.id ? 'selected' : ''}>${esc(e.nome)}</option>`).join('')}</select></label></div>
       <div class="fr"><label class="f">Data de admissão<input type="date" name="admissao" required value="${f?.admissao || ''}"></label>
       <label class="f">Salário inicial (R$)<input type="number" name="salario" min="0" step="0.01" inputmode="decimal" value="${f?.salario ?? ''}" placeholder="0,00"></label></div>
+      <label class="f">Agente no sistema<select name="agente_id"><option value="">Não é agente / não ligado</option>${AGS.filter((a) => a.id === f?.agente_id || !F.some((x) => x.agente_id === a.id)).map((a) => `<option value="${a.id}" ${f?.agente_id === a.id ? 'selected' : ''}>${esc(a.nome)}${a.papel === 'closer' ? ' (closer)' : ''}</option>`).join('')}</select><span class="sm mut">Liga a ficha ao login do agente (ex.: balões no aniversário).</span></label>
       <label class="f">Observações<textarea name="obs" rows="2" maxlength="600">${esc(f?.obs || '')}</textarea></label></fieldset>
     ${camposPessoais(f || {})}
     <div class="err" id="fferr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">${ativar ? 'Ativar' : 'Salvar'}</button></div></form>`, true);
@@ -211,7 +213,7 @@ function formFuncionario(render, f, ativar) {
   const eqv = () => { $('#fueqw').style.display = porEq() ? '' : 'none'; $('#ffu').equipe_id.required = porEq(); }; eqv(); $('#ffu').setor_id.onchange = eqv;
   $('#ffu').addEventListener('submit', async (ev) => {
     ev.preventDefault(); const fm = ev.target, o = lerCampos(fm), err = checarCampos(o); if (err) return ($('#fferr').textContent = err);
-    o.equipe_id = porEq() ? fm.equipe_id.value || null : null; o.salario = fm.salario.value === '' ? null : +fm.salario.value;
+    o.equipe_id = porEq() ? fm.equipe_id.value || null : null; o.agente_id = fm.agente_id.value || null; o.salario = fm.salario.value === '' ? null : +fm.salario.value;
     o.setor_id = fm.setor_id.value || null; o.admissao = fm.admissao.value || null; o.obs = fm.obs.value.trim() || null;
     if (!f || ativar) o.status = 'ativo';
     const r = f ? await sb.from('funcionarios').update(o).eq('id', f.id) : await sb.from('funcionarios').insert({ ...o, origem: 'suporte' });

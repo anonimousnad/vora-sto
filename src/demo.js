@@ -71,6 +71,7 @@ function rpc(nome, b) {
   switch (nome) {
     case 'pote_semana': { const j = JSON.parse(JSON.stringify(POTE)); if (p === 'agente') { delete j.agentes; delete j.agente_time; delete j.agente_escritorio; j.minha_equipe = 'tit'; } return j; }
     case 'resumo_equipe': { const m = (b.p_mes || '').slice(0, 7), c = tab('resultados_contas').filter((r) => r.equipe_id === 'tit' && r.data?.startsWith(m)); return { equipe: 'ALFA', mes: b.p_mes, meta: 46, contas: c.length, faturamento: c.reduce((s, r) => s + (+r.faturamento || 0), 0), ticket: c.length ? Math.round(c.reduce((s, r) => s + (+r.faturamento || 0), 0) / c.length) : 0, top: { nome: 'Bianca Prado', contas: 4, faturamento: 2900 } }; }
+    case 'meu_aniversario': return { aniversario: p === 'agente', nome: 'Bianca' };
     case 'vendas_hoje': return { total: 0, faturamento: 0, ultimas: [] };
     case 'ligacoes_novas': return 0;
     case 'ver_admissao': return [{ valido: true, nome_previsto: 'Pessoa de teste' }];
