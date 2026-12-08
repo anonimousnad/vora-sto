@@ -34,5 +34,5 @@ export const PERFIS = {
   agente: { nome: 'Agente', rotas: ['eu', 'tarefas', 'meusfeedbacks', 'minhasocorrencias', 'ligacoes'] },
   financeiro: { nome: 'Financeiro', rotas: ['financeiro', 'resultados', 'folha', 'promocoes', 'agente', 'tarefas'] },
   suporte: { nome: 'Suporte', rotas: ['painel', 'resultados', 'promocoes', 'qualidade', 'agente', 'tarefas', 'recrutamento', 'funcionarios'] },
-  closer: { nome: 'Closer', rotas: ['resultados', 'head', 'painel', 'produtividade', 'feedbacks', 'habilidades', 'agente', 'equipes', 'tarefas'] },
+  closer: { nome: 'Closer', rotas: ['resultados', 'head', 'painel', 'produtividade', 'feedbacks', 'habilidades', 'agente', 'equipes', 'tarefas', 'minhasocorrencias'] },
 };

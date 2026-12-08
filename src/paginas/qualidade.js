@@ -19,13 +19,16 @@ const octag = (s) => `<span class="tag ${s === 'Aplicada' ? 'ok' : s === 'Sem pr
 async function carregar() {
   const [eq, ag, ld, er, oc] = await Promise.all([
     sb.from('equipes').select('*').eq('ativo', true).order('ordem'),
-    sb.from('agentes').select('id, nome, papel, equipe_id, ativo, ordem').order('ordem'),
+    sb.from('agentes').select('id, nome, papel, equipe_id, escopo_equipe_id, rotulo, ativo, ordem').in('papel', ['agente', 'closer']).order('ordem'),
     sb.from('liderancas').select('*').order('nome'),
     sb.from('erros_catalogo').select('*').order('id'),
     sb.from('ocorrencias').select('*').order('data_auditoria', { ascending: false }),
   ]);
   for (const r of [eq, ag, ld, er, oc]) if (r.error) throw r.error;
-  D = { equipes: eq.data, agentes: ag.data, liderancas: ld.data, erros: er.data, ocorr: oc.data };
+  // closer entra na equipe que atende; closer geral fica no grupo "Closers gerais"
+  const agentes = ag.data.map((a) => ({ ...a, eq: a.equipe_id || a.escopo_equipe_id || (a.papel === 'closer' ? 'geral' : null) }));
+  const equipes = [...eq.data, ...(agentes.some((a) => a.eq === 'geral') ? [{ id: 'geral', nome: 'Closers gerais' }] : [])];
+  D = { equipes, agentes, liderancas: ld.data, erros: er.data, ocorr: oc.data };
 }
 const AG = (id) => D.agentes.find((a) => a.id === id);
 const ER = (id) => D.erros.find((e) => e.id === id);
@@ -50,13 +53,13 @@ export async function paginaQualidade(ctx) {
     const pri = (o) => ({ 'Aguardando decisão': 0, 'Aguardando aplicação': 1 }[ocSt(o)] ?? 2);
     if (!UI.team) {
       body = `<div class="grid g2">${D.equipes.map((e) => {
-        const os = D.ocorr.filter((o) => AG(o.agente_id)?.equipe_id === e.id), om = os.filter((o) => o.data_auditoria.slice(0, 7) === mes);
+        const os = D.ocorr.filter((o) => AG(o.agente_id)?.eq === e.id), om = os.filter((o) => o.data_auditoria.slice(0, 7) === mes);
         const dec = os.filter((o) => ocSt(o) === 'Aguardando decisão').length, ap = os.filter((o) => ocSt(o) === 'Aguardando aplicação').length;
         const adv = om.filter((o) => /Advertência/.test(o.providencia || '')).length;
         return `<button class="tp ${dec || ap ? 'al' : ''}" data-qteam="${e.id}"><div class="tph"><b>${esc(e.nome)}</b><span>${esc(MES[+mes.slice(5) - 1])}</span></div><div class="tpn"><div class="${dec ? 'r' : ''}"><b>${dec}</b><span>aguardando decisão</span></div><div class="${ap ? 'y' : ''}"><b>${ap}</b><span>aguardando aplicação</span></div><div><b>${om.length}</b><span>ocorrências no mês</span></div></div><div class="tpf">${adv} advertência${adv !== 1 ? 's' : ''} no mês<span>Abrir painel</span></div></button>`;
       }).join('')}</div>`;
     } else {
-      const os = D.ocorr.filter((o) => AG(o.agente_id)?.equipe_id === UI.team); const g = {}; os.forEach((o) => (g[o.agente_id] ??= []).push(o));
+      const os = D.ocorr.filter((o) => AG(o.agente_id)?.eq === UI.team); const g = {}; os.forEach((o) => (g[o.agente_id] ??= []).push(o));
       const blocks = Object.entries(g).map(([ag, l]) => ({ ag, l: l.sort((a, b) => pri(a) - pri(b) || b.data_auditoria.localeCompare(a.data_auditoria)), d: l.filter((o) => ocSt(o) === 'Aguardando decisão').length, p: l.filter((o) => ocSt(o) === 'Aguardando aplicação').length }))
         .sort((a, b) => b.d - a.d || b.p - a.p || b.l[0].data_auditoria.localeCompare(a.l[0].data_auditoria));
       const card = (o) => {
@@ -65,7 +68,7 @@ export async function paginaQualidade(ctx) {
         <div class="fs"><div class="lbl">Providência</div><p class="c2">${n}ª ocorrência do mês${adm(o) ? '' : ` · sugestão: ${esc(sugerir(er, n))}`}${o.providencia ? ` · decidida: <b>${esc(o.providencia)}</b>` : ''}${+o.desconto ? ` · multa de ${brl0(o.desconto)}` : ''}</p></div>
         <div class="fbf"><span>${octag(st)}</span><span style="display:flex;gap:6px">${st === 'Aguardando aplicação' && podeConfirmar(ctx, o) ? `<button class="btn s p" data-oca="${o.id}">Confirmar aplicação</button>` : ''}<button class="btn s" data-oc="${o.id}">Abrir</button></span></div></div>`;
       };
-      body = `${meuEq ? '' : `<div style="margin-bottom:14px"><button class="btn s" data-qteam="">${ic('chev', 16)} Todas as equipes</button></div>`}<h2>${esc(EQ(UI.team)?.nome || '')}</h2>${blocks.map((b) => { const a = AG(b.ag); return `<details class="agb ${b.d ? 'venc' : b.p ? 'pend' : ''}" data-qab="${b.ag}" ${UI.open[b.ag] ? 'open' : ''}><summary><span class="av">${esc(ini(a?.nome || '?'))}</span><b>${esc(a?.nome || '')}</b><span class="agc">${b.d ? `<span class="tag co">${b.d} a decidir</span>` : ''}${b.p ? `<span class="tag ln">${b.p} a aplicar</span>` : ''}<span class="tag">${b.l.length} ocorrência${b.l.length > 1 ? 's' : ''}</span></span><span class="sp"></span><span class="sm mut">última em ${fdy(b.l.map((o) => o.data_auditoria).sort().pop())}</span></summary><div class="fbg">${b.l.map(card).join('')}</div></details>`; }).join('') || '<div class="card"><div class="empty">Nenhuma ocorrência nesta equipe.</div></div>'}`;
+      body = `${meuEq ? '' : `<div style="margin-bottom:14px"><button class="btn s" data-qteam="">${ic('chev', 16)} Todas as equipes</button></div>`}<h2>${esc(EQ(UI.team)?.nome || '')}</h2>${blocks.map((b) => { const a = AG(b.ag); return `<details class="agb ${b.d ? 'venc' : b.p ? 'pend' : ''}" data-qab="${b.ag}" ${UI.open[b.ag] ? 'open' : ''}><summary><span class="av">${esc(ini(a?.nome || '?'))}</span><b>${esc(a?.nome || '')}</b>${a?.papel === 'closer' ? ' <span class="tag ln">closer</span>' : ''}<span class="agc">${b.d ? `<span class="tag co">${b.d} a decidir</span>` : ''}${b.p ? `<span class="tag ln">${b.p} a aplicar</span>` : ''}<span class="tag">${b.l.length} ocorrência${b.l.length > 1 ? 's' : ''}</span></span><span class="sp"></span><span class="sm mut">última em ${fdy(b.l.map((o) => o.data_auditoria).sort().pop())}</span></summary><div class="fbg">${b.l.map(card).join('')}</div></details>`; }).join('') || '<div class="card"><div class="empty">Nenhuma ocorrência nesta equipe.</div></div>'}`;
     }
   } else if (UI.tab === 'cat') {
     body = `<div class="card"><div class="scroll"><table class="t stack"><thead><tr><th>#</th><th>Categoria</th><th>Erro</th><th>Gravidade</th></tr></thead><tbody>${D.erros.map((e) => `<tr><td>${e.id}</td><td>${esc(cap(e.categoria))}</td><td><b>${esc(e.curto)}</b><div class="sm mut">${esc(e.texto)}</div></td><td>${gtag(e.gravidade)}</td></tr>`).join('') || '<tr><td colspan="4" class="sr">Catálogo vazio.</td></tr>'}</tbody></table></div></div>`;
@@ -91,7 +94,7 @@ function form(ctx, render, o, tipoIni) {
   const cats = [...new Set(D.erros.map((e) => e.categoria))], outro = v.motivo && !MOTIVOS.includes(v.motivo);
   modal(`<h2>${o ? 'Ocorrência' : 'Nova ocorrência'}</h2><form class="form" id="foc">
   <div class="otp" id="otipo" role="radiogroup" aria-label="Tipo de ocorrência">${[['tecnica', 'Erro técnico na ligação', 'Auditoria de ligação, com o catálogo de erros e a matriz'], ['administrativa', 'Administrativa ou disciplinar', 'Atraso, falta, conduta, regra interna e outros motivos']].map(([k, n, d]) => `<button type="button" role="radio" data-ot="${k}" aria-checked="${(v.tipo || 'tecnica') === k}" class="${(v.tipo || 'tecnica') === k ? 'on' : ''}"><b>${n}</b><span>${d}</span></button>`).join('')}</div>
-  <div class="fr"><label class="f">Agente<select id="oag" required><option value="">Escolher</option>${D.agentes.filter((a) => a.papel === 'agente' && (a.ativo || a.id === v.agente_id) && (ctx.perfil.perfil !== 'lider' || a.equipe_id === D.liderancas.find((l) => l.id === ctx.perfil.lideranca_id)?.equipe_id)).map((a) => `<option value="${a.id}" ${v.agente_id === a.id ? 'selected' : ''}>${esc(a.nome)} · ${esc(EQ(a.equipe_id)?.nome || '')}</option>`).join('')}</select></label>
+  <div class="fr"><label class="f">Agente ou closer<select id="oag" required><option value="">Escolher</option>${[['agente', 'Agentes'], ['closer', 'Closers']].map(([pp, rot]) => { const l = D.agentes.filter((a) => a.papel === pp && (a.ativo || a.id === v.agente_id) && (ctx.perfil.perfil !== 'lider' || a.eq === D.liderancas.find((x) => x.id === ctx.perfil.lideranca_id)?.equipe_id)); return l.length ? `<optgroup label="${rot}">${l.map((a) => `<option value="${a.id}" ${v.agente_id === a.id ? 'selected' : ''}>${esc(a.nome)} · ${esc(EQ(a.eq)?.nome || a.rotulo || '')}</option>`).join('')}</optgroup>` : ''; }).join('')}</select></label>
   <label class="f"><span id="oaudl">Data da auditoria</span><input type="date" id="oaud" value="${v.data_auditoria}" required></label></div>
   <div class="ot-tec"><div class="fr"><label class="f">Data da ligação<input type="date" id="olig" value="${v.data_ligacao || ''}"></label><label class="f">Cliente (se houver)<input type="text" id="ocli" value="${esc(v.cliente || '')}"></label></div>
   <label class="f">Erro<select id="oerr"><option value="">Escolher no catálogo</option>${cats.map((c) => `<optgroup label="${esc(c)}">${D.erros.filter((e) => e.categoria === c).map((e) => `<option value="${e.id}" ${+v.erro_id === e.id ? 'selected' : ''}>${esc(e.curto)} · ${e.gravidade}</option>`).join('')}</optgroup>`).join('')}</select></label></div>
@@ -109,7 +112,7 @@ function form(ctx, render, o, tipoIni) {
   const temMulta = () => /multa/i.test($('#oprov').value);
   const sug = () => {
     const ag = $('#oag').value, aud = $('#oaud').value, a = adm({ tipo });
-    if (ag && !o && !$('#oatr').dataset.touched) { const l = D.liderancas.find((x) => x.equipe_id === AG(ag)?.equipe_id); if (l) $('#oatr').value = l.id; }
+    if (ag && !o && !$('#oatr').dataset.touched) { const l = D.liderancas.find((x) => x.equipe_id === AG(ag)?.eq); if (l) $('#oatr').value = l.id; }
     $('#odw').style.display = temMulta() || +String($('#odes').value).replace(',', '.') ? '' : 'none';
     $('#omotow').style.display = $('#omot').value === 'Outro' ? '' : 'none';
     const cnt = ag ? D.ocorr.filter((x) => x.agente_id === ag && x.data_auditoria.slice(0, 7) === aud.slice(0, 7) && x.id !== o?.id && x.data_auditoria <= aud).length + 1 : 0;
@@ -142,7 +145,7 @@ function form(ctx, render, o, tipoIni) {
     if (r.error) return ($('#oerr2').textContent = r.error.message);
     const fa = $('#oevi')?.files[0];
     if (fa) { const path = `${x.agente_id}/oc-${r.data.id}-${fa.name.replace(/[^\w.\-]+/g, '_')}`; const up = await sb.storage.from('audios').upload(path, fa, { upsert: true }); if (up.error) toast('Ocorrência salva, mas o arquivo não subiu: ' + up.error.message); else await sb.from('ocorrencias').update({ audio_path: path }).eq('id', r.data.id); }
-    closeM(); UI.open[x.agente_id] = true; if (ctx.rota === 'qualidade') UI.team = AG(x.agente_id)?.equipe_id || UI.team; await render(); toast('Ocorrência salva.');
+    closeM(); UI.open[x.agente_id] = true; if (ctx.rota === 'qualidade') UI.team = AG(x.agente_id)?.eq || UI.team; await render(); toast('Ocorrência salva.');
   });
 }
 

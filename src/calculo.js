@@ -65,7 +65,7 @@ export async function calcularMes(mes, opcoes = {}) {
     const ps = promosDe(benef); x.promos = ps;
     x.promoValidada = ps.filter((p) => p.status === 'validada').reduce((s, p) => s + p.valor, 0);
     x.promoParcial = ps.filter((p) => PENDENTES.includes(p.status)).reduce((s, p) => s + p.valor, 0);
-    const ag = benef.startsWith('ag:') ? benef.slice(3) : null;
+    const ag = benef.startsWith('ag:') || benef.startsWith('clo:') ? benef.slice(benef.indexOf(':') + 1) : null;   // multas de agentes e closers
     x.descontos = ag ? (oc.data || []).filter((o) => o.agente_id === ag).map((o) => ({ id: o.id, data: o.data_auditoria, valor: +o.desconto, nome: (o.tipo === 'administrativa' ? o.motivo : o.erros_catalogo?.curto) || o.providencia || 'Ocorrência' })) : [];
     x.desconto = x.descontos.reduce((s, d) => s + d.valor, 0);
     x.total = (x.fixo || 0) + (x.comissao || 0) + x.promoValidada - x.desconto;
