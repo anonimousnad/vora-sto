@@ -229,35 +229,9 @@ function verFicha(f, render) {
   document.querySelectorAll('[data-fudel]').forEach((b) => b.addEventListener('click', async () => { if (!confirm('Apagar este lançamento de férias?')) return; const { error } = await sb.from('ferias').delete().eq('id', b.dataset.fudel); if (error) return toast(error.message); FER = FER.filter((x) => x.id !== b.dataset.fudel); verFicha(f, render); render(); }));
 }
 
-/* "Colar dados": lê um texto com "Rótulo: valor" (ficha, WhatsApp, e-mail) e preenche o formulário */
-const ROT = [
-  ['emergencia_telefone', /^(telefone|tel|celular|fone)\s*(de|do|da)?\s*(contato\s*(de)?\s*)?emerg/], ['emergencia_parentesco', /^parentesco|^grau/], ['emergencia_nome', /emerg/],
-  ['avatar', /avatar/], ['nascimento', /nasc/], ['admissao', /admiss/], ['salario', /sal[aá]rio/],
-  ['nome', /^nome/], ['cpf', /^cpf/], ['email', /^e-?mail/], ['telefone', /^(telefone|tel|celular|fone|whats)/],
-  ['cep', /^cep/], ['numero', /^(n[uú]mero|n[º°o]?\.?$|num)/], ['complemento', /^compl/], ['bairro', /^bairro/], ['cidade', /^(cidade|munic)/], ['uf', /^(uf|estado)$/],
-  ['logradouro', /^(endere[cç]o|rua|logradouro|av)/],
-];
-export function lerColado(txt) {
-  const o = {};
-  for (const ln of String(txt).split(/\r?\n/)) {
-    const m = ln.match(/^\s*[-•*]?\s*([^:=\-–]{2,40}?)\s*[:=\-–]\s*(.+)$/); if (!m) continue;
-    const k = m[1].trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), v = m[2].trim();
-    const alvo = ROT.find(([, re]) => re.test(k))?.[0]; if (!alvo || o[alvo] || !v) continue;
-    o[alvo] = v;
-  }
-  const t = String(txt);   // o que veio sem rótulo: CPF, e-mail e CEP pelo formato
-  o.cpf ??= t.match(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/)?.[0];
-  o.email ??= t.match(/[^\s@:]+@[^\s@]+\.[^\s@]+/)?.[0];
-  if (!o.cep && o.logradouro) { const c = o.logradouro.match(/\b\d{5}-?\d{3}\b/); if (c) o.cep = c[0]; }
-  if (o.emergencia_nome && !o.emergencia_telefone) { const tel = o.emergencia_nome.match(/\(?\d{2}\)?\s*9?\s*\d{4}[-\s]?\d{4}/); if (tel) { o.emergencia_telefone = tel[0]; o.emergencia_nome = o.emergencia_nome.replace(tel[0], '').replace(/[-–,()\s]+$/, '').trim(); } }
-  return Object.fromEntries(Object.entries(o).filter(([, v]) => v));
-}
-
 function formFuncionario(render, f, ativar) {
   const ativos = SET.filter((s) => s.ativo || s.id === f?.setor_id);
   modal(`<h2>${!f ? 'Cadastrar funcionário' : ativar ? 'Conferir e ativar' : 'Editar cadastro'}</h2><form class="form" id="ffu">
-    <details class="fucol"${f ? '' : ' open'}><summary>Colar dados</summary><p class="sm mut">Cole a ficha ou a mensagem com os dados (ex.: "Nome: …", "CPF: …", "Nascimento: …", um por linha). O sistema preenche os campos; confira antes de salvar.</p>
-      <textarea id="fucola" rows="4" placeholder="Nome: Maria da Silva&#10;CPF: 000.000.000-00&#10;Nascimento: 10/03/1995&#10;Telefone: (81) 9 9999-0000"></textarea><div class="row"><span class="sm" id="fucolm"></span><span class="sp"></span><button type="button" class="btn s" id="fucolab">Preencher campos</button></div></details>
     <fieldset class="fus"><legend>Vínculo</legend><div class="fr"><label class="f">Setor<select name="setor_id" required><option value="">Escolha</option>${ativos.map((s) => `<option value="${s.id}" ${f?.setor_id === s.id ? 'selected' : ''}>${esc(s.nome)}</option>`).join('')}</select></label>
       <label class="f" id="fueqw">Equipe<select name="equipe_id"><option value="">Escolha</option>${EQS.map((e) => `<option value="${e.id}" ${f?.equipe_id === e.id ? 'selected' : ''}>${esc(e.nome)}</option>`).join('')}</select></label></div>
       <div class="fr"><label class="f">Data de admissão<input name="admissao" required value="${brData(f?.admissao)}" ${DTA}></label>
@@ -266,18 +240,6 @@ function formFuncionario(render, f, ativar) {
       <label class="f">Observações<textarea name="obs" rows="2" maxlength="600">${esc(f?.obs || '')}</textarea></label></fieldset>
     ${camposPessoais(f || {})}
     <div class="err" id="fferr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">${ativar ? 'Ativar' : 'Salvar'}</button></div></form>`, true);
-  $('#fucolab').addEventListener('click', () => {
-    const o = lerColado($('#fucola').value), fm = $('#ffu'); let n = 0;
-    for (const [k, v] of Object.entries(o)) {
-      const el = fm.querySelector(`[name=${k}]`); if (!el) continue;
-      el.value = k === 'salario' ? String(v).replace(/[^\d,.]/g, '').replace(/\.(?=\d{3})/g, '').replace(',', '.') : k === 'nascimento' || k === 'admissao' ? (lerData(v) ? brData(lerData(v)) : v) : v;
-      if (el.dataset.mask && k !== 'cep') el.dispatchEvent(new Event('input', { bubbles: true }));
-      n++;
-    }
-    if (o.cep) { const c = fm.querySelector('[name=cep]'); c.value = o.cep; if (!o.logradouro || !o.bairro) c.dispatchEvent(new Event('input', { bubbles: true })); }
-    $('#fucolm').textContent = n ? `${n} campo${n > 1 ? 's' : ''} preenchido${n > 1 ? 's' : ''}. Confira e complete o resto.` : 'Não reconheci nenhum campo. Use "Rótulo: valor", um por linha.';
-    if (n) fm.querySelector('details.fucol').open = false;
-  });
   const porEq = () => !!SET.find((s) => s.id === $('#ffu').setor_id.value)?.por_equipe;
   const eqv = () => { $('#fueqw').style.display = porEq() ? '' : 'none'; $('#ffu').equipe_id.required = porEq(); }; eqv(); $('#ffu').setor_id.onchange = eqv;
   $('#ffu').addEventListener('submit', async (ev) => {
