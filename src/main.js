@@ -22,19 +22,20 @@ import { paginaTarefas, acoesTarefas, ativarArrasto } from './paginas/tarefas.js
 import { paginaFinanceiro, acoesFinanceiro } from './paginas/financeiro.js';
 import { paginaPromocoes, acoesPromocoes } from './paginas/promocoes.js';
 import { paginaPote, acoesPote } from './paginas/pote.js';
+import { paginaRecrutamento, acoesRecrutamento, ativarArrastoRs } from './paginas/recrutamento.js';
 import { paginaFolha, acoesFolha } from './paginas/folha.js';
 import { acoesPagamento, contarPagamentos } from './paginas/pagamento.js';
 import { paginaProdutividade, paginaImportacoes, paginaPendencias, acoesProdutividade, ligarArrastar } from './paginas/produtividade.js';
 
 const ROTAS = [
-  ['eu', 'Meu perfil', 'lid'], ['resultados', 'Dashboard', 'star'], ['financeiro', 'Financeiro', 'rel'], ['head', 'Meu perfil', 'lid'], ['folha', 'Folha', 'check'], ['promocoes', 'Promoções', 'star'], ['pote', 'Pote de ouro', 'star'], ['painel', 'Resumo', 'painel'], ['produtividade', 'Produtividade', 'prod'],
+  ['eu', 'Meu perfil', 'lid'], ['resultados', 'Dashboard', 'star'], ['financeiro', 'Financeiro', 'rel'], ['head', 'Meu perfil', 'lid'], ['folha', 'Folha', 'check'], ['promocoes', 'Promoções', 'star'], ['pote', 'Pote de ouro', 'star'], ['recrutamento', 'Recrutamento', 'lid'], ['painel', 'Resumo', 'painel'], ['produtividade', 'Produtividade', 'prod'],
   ['importacoes', 'Importações', 'imp'], ['feedbacks', 'Feedbacks', 'fb'], ['habilidades', 'Habilidades', 'hab'],
   ['ligacoes', 'Ligações', 'audio'], ['tarefas', 'Tarefas', 'check'], ['qualidade', 'Qualidade e auditorias', 'qual'], ['agente', 'Agentes', 'lid'],
   ['relatorios', 'Relatórios', 'rel'], ['configuracoes', 'Configurações', 'cfg'],
 ];
 const GRUPOS = [
   ['Resultado', ['eu', 'resultados', 'pote', 'financeiro', 'head', 'painel', 'produtividade']],
-  ['Pessoas', ['feedbacks', 'eu', 'agente', 'tarefas', 'ligacoes', 'habilidades', 'qualidade']],
+  ['Pessoas', ['feedbacks', 'eu', 'agente', 'tarefas', 'ligacoes', 'habilidades', 'qualidade', 'recrutamento']],
   ['Gestão', ['folha', 'promocoes', 'importacoes', 'relatorios', 'configuracoes']],
 ];
 
@@ -113,6 +114,7 @@ async function pagina(r) {
   if (r === 'financeiro') return paginaFinanceiro(ctx);
   if (r === 'promocoes') return paginaPromocoes(ctx);
   if (r === 'pote') return paginaPote(ctx);
+  if (r === 'recrutamento') return paginaRecrutamento(ctx);
   if (r === 'folha') return paginaFolha(ctx);
   if (r === 'produtividade') return paginaProdutividade(ctx);
   if (r === 'importacoes' || r === 'alertas') {
@@ -220,7 +222,7 @@ document.addEventListener('input', (e) => {
 });
 
 document.addEventListener('click', async (e) => {
-  const t = e.target.closest('button,a,[data-close],[data-pag],[data-mv],[data-ficha],[data-fnp],summary');
+  const t = e.target.closest('button,a,[data-close],[data-pag],[data-mv],[data-ficha],[data-fnp],[data-rsc],summary');
   if (!t) return;
   if (t.matches('[data-close]') || e.target.id === 'ov') { closeM(); return; }
   if (t.id === 'sair') { await sb.auth.signOut(); ctx.perfil = null; location.hash = 'login'; render(); return; }
@@ -247,10 +249,11 @@ document.addEventListener('click', async (e) => {
   acoesFinanceiro(e, ctx, render);
   acoesPromocoes(e, ctx, render);
   acoesPote(e, ctx, render);
+  acoesRecrutamento(e, ctx, render);
   acoesFolha(e, ctx, render);
   acoesPagamento(e, ctx, render);
 });
-document.addEventListener('change', (e) => { acoesLigacoes(e, ctx, render); acoesHead(e, ctx, render); acoesEu(e, ctx, render); acoesTarefas(e, ctx, render); acoesFinanceiro(e, ctx, render); acoesPromocoes(e, ctx, render); acoesPote(e, ctx, render); acoesFolha(e, ctx, render); acoesProdutividade(e, ctx, render); acoesResultados(e, ctx, render); acoesResumo(e, ctx, render); acoesHabilidades(e, ctx, render); acoesAgente(e, ctx, render); acoesRelatorios(e, ctx, render); });
+document.addEventListener('change', (e) => { acoesLigacoes(e, ctx, render); acoesHead(e, ctx, render); acoesEu(e, ctx, render); acoesTarefas(e, ctx, render); acoesFinanceiro(e, ctx, render); acoesPromocoes(e, ctx, render); acoesPote(e, ctx, render); acoesRecrutamento(e, ctx, render); acoesFolha(e, ctx, render); acoesProdutividade(e, ctx, render); acoesResultados(e, ctx, render); acoesResumo(e, ctx, render); acoesHabilidades(e, ctx, render); acoesAgente(e, ctx, render); acoesRelatorios(e, ctx, render); });
 $('#ov').addEventListener('click', (e) => { if (e.target.id === 'ov') closeM(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeM(); else if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.fq[data-ficha]')) { e.preventDefault(); acoesEquipes(e); } });
 window.addEventListener('hashchange', render);
@@ -291,6 +294,7 @@ document.addEventListener('click', (e) => {
 });
 
 ativarArrasto(() => render());
+ativarArrastoRs(() => render());
 
 /* dica ao passar o mouse em qualquer elemento com data-tip (calendário da ficha, meta por equipe…) */
 {

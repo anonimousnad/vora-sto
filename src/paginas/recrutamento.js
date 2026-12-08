@@ -1,0 +1,212 @@
+/* Recrutamento e seleção: turmas, funil por etapas (numeradas e renomeáveis), candidatos com comentários,
+   aprovações e feedbacks, e o diário da turma. Suporte e STO gerenciam; heads responsáveis e diretoria
+   acompanham, comentam e aprovam. Do candidato guardamos só nome, contato e origem. */
+import { sb } from '../sb.js';
+import { $, esc, fdy, fdt, today, toast, modal, closeM, ini } from '../ui.js';
+
+const UI = { turma: null, aba: 'funil', filtro: 'abertas' };
+const ORIGENS = ['Indicação', 'Anúncio', 'Redes sociais', 'Site de vagas', 'Outro'];
+const STATUS = { aberta: ['Seleção', 'yl'], treinamento: ['Treinamento', 'co'], encerrada: ['Encerrada', 'ln'] };
+let T = [], C = [], EV = [], FBT = [], EQ = [], LID = [], AGN = [], GER = false, EU = null;
+
+const col = (c) => (c.situacao === 'contratado' ? 'cont' : c.situacao === 'fora' ? 'fora' : String(c.etapa));
+
+export async function paginaRecrutamento(ctx) {
+  GER = ['admin', 'suporte'].includes(ctx.perfil.perfil); EU = ctx.perfil;
+  const [t, eq, ld, ag] = await Promise.all([
+    sb.from('turmas').select('*').order('criado_em', { ascending: false }),
+    sb.from('equipes').select('id, nome').eq('ativo', true).order('ordem'),
+    sb.from('liderancas').select('id, nome, equipe_id').eq('ativo', true),
+    sb.from('agentes').select('nome').eq('ativo', true),
+  ]);
+  if (t.error) return `<div class="card">Não foi possível carregar: ${esc(t.error.message)}</div>`;
+  T = t.data || []; EQ = eq.data || []; LID = ld.data || []; AGN = [...(ag.data || []).map((a) => a.nome), ...LID.map((l) => l.nome)];
+  if (UI.turma && !T.some((x) => x.id === UI.turma)) UI.turma = null;
+  const ids = UI.turma ? [UI.turma] : T.map((x) => x.id);
+  const cd = ids.length ? await sb.from('candidatos').select('*').in('turma_id', ids).order('criado_em') : { data: [] };
+  C = (cd.data || []).map((c) => ({ ...c, situacao: c.situacao || 'ativo', etapa: c.etapa ?? 0 }));
+  return UI.turma ? await telaTurma(T.find((x) => x.id === UI.turma)) : telaTurmas();
+}
+
+/* ---------- lista de turmas ---------- */
+function miniFunil(t) {
+  const cs = C.filter((c) => c.turma_id === t.id), et = t.etapas || [];
+  const n = (k) => cs.filter((c) => col(c) === k).length, max = Math.max(1, ...et.map((_, i) => n(String(i))), n('cont'));
+  return `<div class="rsmf">${et.map((e, i) => `<div data-tip="${esc(e)}: ${n(String(i))}"><i style="height:${(n(String(i)) / max) * 100}%"></i><span>${n(String(i))}</span></div>`).join('')}
+    <div class="ok" data-tip="Contratados: ${n('cont')}"><i style="height:${(n('cont') / max) * 100}%"></i><span>${n('cont')}</span></div></div>`;
+}
+function telaTurmas() {
+  const lista = T.filter((t) => (UI.filtro === 'abertas' ? t.status !== 'encerrada' : t.status === 'encerrada'));
+  const card = (t) => { const cs = C.filter((c) => c.turma_id === t.id), s = STATUS[t.status] || STATUS.aberta;
+    return `<button class="card rst" data-rst="${t.id}"><div class="row" style="gap:8px"><b class="rsn">${esc(t.nome)}</b><span class="sp"></span><span class="tag ${s[1]}">${s[0]}</span></div>
+      <div class="sm mut">${esc(EQ.find((e) => e.id === t.equipe_id)?.nome || 'Sem equipe')}${t.inicio ? ' · início ' + fdy(t.inicio) : ''}</div>
+      ${miniFunil(t)}
+      <div class="sm">${cs.filter((c) => c.situacao === 'ativo').length} no processo · ${cs.filter((c) => c.situacao === 'contratado').length} contratados${t.heads?.length ? ` · <span class="mut">${t.heads.map((h) => esc(LID.find((l) => l.id === h)?.nome || '')).filter(Boolean).join(', ')}</span>` : ''}</div></button>`; };
+  return `<div class="top"><div><h1>Recrutamento</h1><div class="sub">Turmas de seleção e treinamento.</div></div><div class="ctrls">${GER ? '<button class="btn p" id="rsnova">Nova turma</button>' : ''}</div></div>
+    <div class="tabs">${[['abertas', 'Em andamento'], ['encerradas', 'Encerradas']].map(([k, n]) => `<button data-rsf="${k}" class="${UI.filtro === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+    ${lista.length ? `<div class="rsg">${lista.map(card).join('')}</div>` : `<div class="card"><div class="empty">${UI.filtro === 'abertas' ? (GER ? 'Nenhuma turma em andamento. Crie a primeira em "Nova turma".' : 'Nenhuma turma para você acompanhar agora.') : 'Nenhuma turma encerrada.'}</div></div>`}`;
+}
+
+/* ---------- uma turma ---------- */
+async function telaTurma(t) {
+  const [ev, fb] = await Promise.all([
+    C.length ? sb.from('candidato_eventos').select('*').in('candidato_id', C.map((c) => c.id)).order('criado_em') : { data: [] },
+    sb.from('turma_feedbacks').select('*').eq('turma_id', t.id).order('data', { ascending: false }).order('criado_em', { ascending: false }),
+  ]);
+  EV = ev.data || []; FBT = fb.data || [];
+  const et = t.etapas || [], n = (k) => C.filter((c) => col(c) === k).length, s = STATUS[t.status] || STATUS.aberta;
+  const cab = `<div class="top"><div><button class="lgh" id="rsvolta">‹ Turmas</button><h1 style="margin-top:4px">${esc(t.nome)}</h1>
+      <div class="sub">${esc(EQ.find((e) => e.id === t.equipe_id)?.nome || 'Sem equipe')}${t.inicio ? ' · início ' + fdy(t.inicio) : ''}${t.heads?.length ? ' · heads: ' + t.heads.map((h) => esc(LID.find((l) => l.id === h)?.nome || '')).filter(Boolean).join(', ') : ''}</div></div>
+    <div class="ctrls">${GER ? `<select id="rsstat" aria-label="Situação da turma">${Object.entries(STATUS).map(([k, [nm]]) => `<option value="${k}" ${t.status === k ? 'selected' : ''}>${nm}</option>`).join('')}</select>
+      <button class="btn s" id="rsedt">Editar turma</button><button class="btn s" id="rsetp">Etapas</button><button class="btn p" id="rscand">Novo candidato</button>` : `<span class="tag ${s[1]}">${s[0]}</span>`}</div></div>`;
+  const conv = `<div class="rscv">${et.map((e, i) => { const ate = C.filter((c) => c.situacao === 'contratado' || (c.etapa >= i)).length; return `<div><span>${esc(e)}</span><b>${ate}</b></div>`; }).join('<i>›</i>')}<i>›</i><div class="ok"><span>Contratados</span><b>${n('cont')}</b></div><div class="fora"><span>Fora do processo</span><b>${n('fora')}</b></div></div>`;
+  const abas = `<div class="tabs">${[['funil', 'Funil'], ['diario', `Feedbacks da turma${FBT.length ? ' · ' + FBT.length : ''}`]].map(([k, nm]) => `<button data-rsa="${k}" class="${UI.aba === k ? 'on' : ''}">${nm}</button>`).join('')}</div>`;
+  let corpo;
+  if (UI.aba === 'diario') {
+    corpo = `<div class="card"><form class="form" id="frsd"><div class="fr"><label class="f" style="max-width:180px">Dia<input type="date" id="rsdd" value="${today()}"></label><span></span></div>
+      <label class="f">Como foi o dia da turma<textarea id="rsdt" rows="3" placeholder="O que foi trabalhado, como a turma reagiu, o que reforçar…"></textarea></label><div class="row"><span class="sp"></span><button type="button" class="btn p" id="rsdsalva">Registrar</button></div></form></div>
+      ${FBT.map((f) => `<div class="card rsfb"><div class="row" style="gap:8px"><b>${fdy(f.data)}</b><span class="sm mut">${esc(f.autor_nome || '')}</span><span class="sp"></span>${f.autor === EU.id || GER ? `<button class="lgh" data-rsfdel="${f.id}">apagar</button>` : ''}</div><p>${esc(f.texto).replace(/\n/g, '<br>')}</p></div>`).join('') || '<div class="card"><div class="empty">Nenhum feedback da turma ainda.</div></div>'}`;
+  } else {
+    const colunas = [...et.map((e, i) => [String(i), e]), ['cont', 'Contratados'], ['fora', 'Fora do processo']];
+    const cartao = (c) => { const evs = EV.filter((e) => e.candidato_id === c.id), com = evs.filter((e) => e.tipo === 'comentario' || e.tipo === 'feedback').length;
+      return `<div class="tk rsc" data-rsc="${c.id}" draggable="true"><b>${esc(c.nome)}</b><div class="sm mut">${esc(c.origem || '')}${c.indicado_por ? ' · ' + esc(c.indicado_por) : ''}</div>
+        <div class="sm mut rsci">${com ? `<span>💬 ${com}</span>` : ''}${c.situacao === 'fora' && c.motivo ? `<span>${esc(c.motivo)}</span>` : ''}</div></div>`; };
+    corpo = `<div class="kb rskb">${colunas.map(([k, nm]) => { const l = C.filter((c) => col(c) === k); return `<section class="kbc ${k === 'cont' ? 'rsok' : k === 'fora' ? 'rsfora' : ''}" data-rscol="${k}"><div class="kbh"><b>${esc(nm)}</b><span>${l.length}</span></div>${l.map(cartao).join('') || '<div class="sm mut" style="padding:8px 2px">—</div>'}</section>`; }).join('')}</div>`;
+  }
+  return cab + conv + abas + corpo;
+}
+
+/* ---------- ações ---------- */
+const evento = (cid, tipo, texto) => sb.from('candidato_eventos').insert({ candidato_id: cid, tipo, texto, autor: EU.id, autor_nome: EU.nome });
+const nomeCol = (t, k) => (k === 'cont' ? 'Contratados' : k === 'fora' ? 'Fora do processo' : t.etapas[+k] || 'Etapa ' + (+k + 1));
+
+async function moverPara(c, k, render, motivo) {
+  const t = T.find((x) => x.id === c.turma_id), de = nomeCol(t, col(c));
+  if (k === col(c)) return;
+  if (k === 'cont') {
+    if (!GER) return toast('Só o suporte ou o STO cadastram o contratado como agente.');
+    if (!confirm(`Contratar ${c.nome}? O sistema cadastra como agente da equipe da turma (ramal e acesso você faz em Configurações).`)) return;
+    const { error } = await sb.rpc('contratar_candidato', { p_id: c.id }); if (error) return toast(error.message);
+    toast(`${c.nome} cadastrado como agente.`); return render();
+  }
+  if (k === 'fora') return formFora(c, render);
+  const etapa = +k, dados = { etapa, situacao: 'ativo', motivo: null, atualizado_em: new Date().toISOString() };
+  const { error } = await sb.from('candidatos').update(dados).eq('id', c.id); if (error) return toast(error.message);
+  await evento(c.id, etapa > (c.situacao === 'ativo' ? c.etapa : -1) ? 'aprovado' : 'etapa', `${de} → ${t.etapas[etapa]}${motivo ? ' · ' + motivo : ''}`);
+  render();
+}
+function formFora(c, render) {
+  modal(`<h2>${esc(c.nome)} sai do processo</h2><form class="form" id="frsf"><label class="f">Motivo<select id="rsfm"><option>Reprovado</option><option>Desistiu</option><option>Não compareceu</option><option>Outro</option></select></label>
+    <label class="f">Observação (opcional)<input id="rsfo"></label><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Confirmar</button></div></form>`);
+  $('#frsf').addEventListener('submit', async (ev) => {
+    ev.preventDefault(); const t = T.find((x) => x.id === c.turma_id), mot = [$('#rsfm').value, $('#rsfo').value.trim()].filter(Boolean).join(': ');
+    const { error } = await sb.from('candidatos').update({ situacao: 'fora', motivo: mot, atualizado_em: new Date().toISOString() }).eq('id', c.id); if (error) return toast(error.message);
+    await evento(c.id, 'reprovado', `${nomeCol(t, col(c))} · ${mot}`); closeM(); render();
+  });
+}
+
+function formCandidato(t, render, c) {
+  modal(`<h2>${c ? 'Editar candidato' : 'Novo candidato'}</h2><form class="form" id="frsc">
+    <label class="f">Nome<input id="rscn" required maxlength="120" value="${esc(c?.nome || '')}"></label>
+    <label class="f">Contato<input id="rscc" maxlength="120" value="${esc(c?.contato || '')}" placeholder="Telefone ou e-mail"></label>
+    <div class="fr"><label class="f">Origem<select id="rsco"><option value="">—</option>${ORIGENS.map((o) => `<option ${c?.origem === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label>
+    <label class="f" id="rsciw">Quem indicou<input id="rsci" list="rsagn" value="${esc(c?.indicado_por || '')}" placeholder="Nome de quem indicou"><datalist id="rsagn">${[...new Set(AGN)].map((n) => `<option value="${esc(n)}">`).join('')}</datalist></label></div>
+    ${c ? '' : `<label class="f">Etapa<select id="rsce">${t.etapas.map((e, i) => `<option value="${i}">${esc(e)}</option>`).join('')}</select></label>`}
+    <div class="err" id="rscerr"></div><div class="foot">${c ? '<button type="button" class="btn dng" id="rscdel">Excluir candidato</button>' : ''}<button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
+  const ind = () => { $('#rsciw').style.display = $('#rsco').value === 'Indicação' ? '' : 'none'; }; ind(); $('#rsco').onchange = ind;
+  $('#rscdel')?.addEventListener('click', async () => { if (!confirm(`Excluir ${c.nome} e todo o histórico?`)) return; const { error } = await sb.from('candidatos').delete().eq('id', c.id); if (error) return toast(error.message); closeM(); toast('Candidato excluído.'); render(); });
+  $('#frsc').addEventListener('submit', async (ev) => {
+    ev.preventDefault(); const nome = $('#rscn').value.trim(); if (!nome) return ($('#rscerr').textContent = 'Informe o nome.');
+    const dados = { nome, contato: $('#rscc').value.trim() || null, origem: $('#rsco').value || null, indicado_por: $('#rsco').value === 'Indicação' ? $('#rsci').value.trim() || null : null };
+    const r = c ? await sb.from('candidatos').update({ ...dados, atualizado_em: new Date().toISOString() }).eq('id', c.id) : await sb.from('candidatos').insert({ ...dados, turma_id: t.id, etapa: +$('#rsce').value });
+    if (r.error) return ($('#rscerr').textContent = r.error.message);
+    closeM(); toast(c ? 'Candidato atualizado.' : 'Candidato adicionado.'); render();
+  });
+}
+
+function verCandidato(c, render) {
+  const t = T.find((x) => x.id === c.turma_id), evs = EV.filter((e) => e.candidato_id === c.id).slice().reverse(), k = col(c);
+  const prox = c.situacao === 'ativo' ? (c.etapa < t.etapas.length - 1 ? String(c.etapa + 1) : 'cont') : null;
+  const rot = { etapa: 'Mudou de etapa', aprovado: 'Aprovado', reprovado: 'Saiu do processo', contratado: 'Contratado', comentario: 'Comentário', feedback: 'Feedback' };
+  modal(`<div class="row" style="gap:10px"><span class="av">${esc(ini(c.nome))}</span><div><h2 style="margin:0">${esc(c.nome)}</h2><div class="sm mut">${esc(nomeCol(t, k))}${c.contato ? ' · ' + esc(c.contato) : ''}${c.origem ? ' · ' + esc(c.origem) : ''}${c.indicado_por ? ' (' + esc(c.indicado_por) + ')' : ''}</div></div><span class="sp"></span>${GER ? '<button class="btn s" id="rscedt">Editar</button>' : ''}</div>
+    ${c.situacao === 'ativo' ? `<div class="row" style="gap:8px;margin:14px 0 4px;flex-wrap:wrap"><button class="btn p" id="rsapr">${prox === 'cont' ? (GER ? 'Aprovar e contratar' : 'Aprovar') : `Aprovar → ${esc(t.etapas[+prox])}`}</button><button class="btn" id="rsrep">Reprovar ou desistência</button></div>` : c.situacao === 'fora' ? `<p class="sm"><span class="tag ln">fora do processo</span> ${esc(c.motivo || '')}</p>` : '<p class="sm"><span class="tag ok">contratado</span> cadastrado como agente</p>'}
+    <form class="form" id="frsev" style="margin-top:12px"><div class="row" style="gap:8px"><select id="rsevt" style="max-width:160px"><option value="comentario">Comentário</option><option value="feedback">Feedback</option></select><span class="sp"></span></div>
+      <textarea id="rsevx" rows="2" placeholder="Escreva um comentário ou feedback sobre o candidato"></textarea><div class="row"><span class="sp"></span><button class="btn s p">Enviar</button></div></form>
+    <div class="rstl">${evs.map((e) => `<div class="${e.tipo}"><div class="sm"><b>${rot[e.tipo]}</b> <span class="mut">· ${esc(e.autor_nome || '')} · ${fdt(new Date(e.criado_em).toLocaleString('sv').replace(' ', 'T'))}</span>${e.autor === EU.id || GER ? ` <button class="lgh" data-rsevdel="${e.id}">apagar</button>` : ''}</div>${e.texto ? `<div>${esc(e.texto).replace(/\n/g, '<br>')}</div>` : ''}</div>`).join('') || '<p class="sm mut">Sem histórico ainda.</p>'}</div>
+    <div class="foot"><button class="btn" data-close>Fechar</button></div>`, true);
+  $('#rscedt')?.addEventListener('click', () => formCandidato(t, render, c));
+  $('#rsapr')?.addEventListener('click', async () => { if (prox === 'cont' && !GER) { await evento(c.id, 'aprovado', `Aprovado em ${t.etapas[c.etapa]} (aguardando contratação)`); toast('Aprovação registrada.'); closeM(); return render(); } closeM(); moverPara(c, prox, render); });
+  $('#rsrep')?.addEventListener('click', () => formFora(c, render));
+  $('#frsev').addEventListener('submit', async (ev) => {
+    ev.preventDefault(); const tx = $('#rsevx').value.trim(); if (!tx) return;
+    const { error } = await evento(c.id, $('#rsevt').value, tx); if (error) return toast(error.message);
+    await render(); const c2 = C.find((x) => x.id === c.id); if (c2) verCandidato(c2, render);
+  });
+  document.querySelector('.rstl').addEventListener('click', async (ev) => { const id = ev.target.closest('[data-rsevdel]')?.dataset.rsevdel; if (!id) return; const { error } = await sb.from('candidato_eventos').delete().eq('id', id); if (error) return toast(error.message); await render(); const c2 = C.find((x) => x.id === c.id); if (c2) verCandidato(c2, render); });
+}
+
+function formTurma(render, t) {
+  modal(`<h2>${t ? 'Editar turma' : 'Nova turma'}</h2><form class="form" id="frst">
+    <label class="f">Nome<input id="rstn" required maxlength="80" value="${esc(t?.nome || '')}" placeholder="Ex.: Turma 12 · janeiro"></label>
+    <div class="fr"><label class="f">Equipe de destino<select id="rste"><option value="">—</option>${EQ.map((e) => `<option value="${e.id}" ${t?.equipe_id === e.id ? 'selected' : ''}>${esc(e.nome)}</option>`).join('')}</select></label>
+    <label class="f">Início<input type="date" id="rsti" value="${t?.inicio || ''}"></label></div>
+    <div class="f"><span>Heads responsáveis</span><div class="chips" style="margin-top:6px">${LID.map((l) => `<label class="chip nb" style="cursor:pointer"><input type="checkbox" name="rsth" value="${l.id}" ${t?.heads?.includes(l.id) ? 'checked' : ''} style="margin:0 6px 0 0">${esc(l.nome)}</label>`).join('') || '<span class="sm mut">Nenhum head cadastrado.</span>'}</div></div>
+    ${t ? '' : '<label class="f">Quantas etapas<input type="number" id="rstq" min="1" max="12" value="5"><small class="mut">Começam como "Etapa 1, Etapa 2…" e dá para renomear depois em Etapas.</small></label>'}
+    <div class="err" id="rsterr"></div><div class="foot">${t ? '<button type="button" class="btn dng" id="rstdel">Excluir turma</button>' : ''}<button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
+  $('#rstdel')?.addEventListener('click', async () => { if (!confirm(`Excluir a turma ${t.nome}, os candidatos e os feedbacks?`)) return; const { error } = await sb.from('turmas').delete().eq('id', t.id); if (error) return toast(error.message); UI.turma = null; closeM(); render(); });
+  $('#frst').addEventListener('submit', async (ev) => {
+    ev.preventDefault(); const nome = $('#rstn').value.trim(); if (!nome) return ($('#rsterr').textContent = 'Dê um nome.');
+    const dados = { nome, equipe_id: $('#rste').value || null, inicio: $('#rsti').value || null, heads: [...document.querySelectorAll('[name=rsth]:checked')].map((x) => x.value) };
+    if (!t) { const q = Math.min(12, Math.max(1, +$('#rstq').value || 5)); dados.etapas = [...Array(q)].map((_, i) => `Etapa ${i + 1}`); }
+    const r = t ? await sb.from('turmas').update(dados).eq('id', t.id) : await sb.from('turmas').insert(dados).select('id').single();
+    if (r.error) return ($('#rsterr').textContent = r.error.message);
+    if (!t) UI.turma = r.data.id; closeM(); toast('Turma salva.'); render();
+  });
+}
+
+function formEtapas(t, render) {
+  const usadas = (i) => C.filter((c) => c.situacao === 'ativo' && c.etapa === i).length;
+  const linha = (e, i) => `<div class="row rset" style="gap:8px;margin-top:8px"><span class="sm mut" style="width:22px">${i + 1}.</span><input value="${esc(e)}" maxlength="40" style="flex:1"><span class="sm mut" style="width:70px">${usadas(i)} cand.</span></div>`;
+  modal(`<h2>Etapas do funil</h2><p class="sm mut" style="margin-top:0">Renomeie à vontade. Só dá para tirar a última etapa quando ela estiver vazia.</p><form class="form" id="frse"><div id="rsel">${t.etapas.map(linha).join('')}</div>
+    <div class="row" style="gap:8px;margin-top:8px"><button type="button" class="lgh" id="rsemais">+ etapa</button><button type="button" class="lgh" id="rsemenos">− última etapa</button></div>
+    <div class="err" id="rseerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
+  $('#rsemais').onclick = () => { const n = document.querySelectorAll('.rset').length; if (n >= 12) return; $('#rsel').insertAdjacentHTML('beforeend', linha(`Etapa ${n + 1}`, n)); };
+  $('#rsemenos').onclick = () => { const l = [...document.querySelectorAll('.rset')]; if (l.length <= 1) return; if (usadas(l.length - 1)) return ($('#rseerr').textContent = 'A última etapa tem candidatos. Mova-os antes de tirar.'); l.pop().remove(); };
+  $('#frse').addEventListener('submit', async (ev) => {
+    ev.preventDefault(); const et = [...document.querySelectorAll('.rset input')].map((x, i) => x.value.trim() || `Etapa ${i + 1}`);
+    const { error } = await sb.from('turmas').update({ etapas: et }).eq('id', t.id); if (error) return ($('#rseerr').textContent = error.message);
+    closeM(); toast('Etapas salvas.'); render();
+  });
+}
+
+let arrastaRs = null;
+export async function acoesRecrutamento(e, ctx, render) {
+  if (ctx.rota !== 'recrutamento') return;
+  const t = UI.turma ? T.find((x) => x.id === UI.turma) : null;
+  if (e.type === 'change' && e.target.id === 'rsstat' && t) { const { error } = await sb.from('turmas').update({ status: e.target.value }).eq('id', t.id); if (error) return toast(error.message); toast('Situação da turma atualizada.'); return render(); }
+  if (e.type === 'click' && e.target.closest('#rsdsalva') && t) {
+    const tx = $('#rsdt').value.trim(); if (!tx) return toast('Escreva o feedback do dia.');
+    const { error } = await sb.from('turma_feedbacks').insert({ turma_id: t.id, data: $('#rsdd').value || today(), texto: tx, autor: EU.id, autor_nome: EU.nome }); if (error) return toast(error.message);
+    toast('Feedback registrado.'); return render();
+  }
+  if (e.type !== 'click') return;
+  const b = e.target.closest('button, [data-rsc]'); if (!b) return;
+  if (b.dataset.rsf) { UI.filtro = b.dataset.rsf; return render(); }
+  if (b.dataset.rst) { UI.turma = b.dataset.rst; UI.aba = 'funil'; return render(); }
+  if (b.id === 'rsvolta') { UI.turma = null; return render(); }
+  if (b.dataset.rsa) { UI.aba = b.dataset.rsa; return render(); }
+  if (b.id === 'rsnova' && GER) return formTurma(render);
+  if (b.id === 'rsedt' && GER && t) return formTurma(render, t);
+  if (b.id === 'rsetp' && GER && t) return formEtapas(t, render);
+  if (b.id === 'rscand' && GER && t) return formCandidato(t, render);
+  if (b.dataset.rsfdel) { const { error } = await sb.from('turma_feedbacks').delete().eq('id', b.dataset.rsfdel); if (error) return toast(error.message); return render(); }
+  if (b.dataset.rsc) { const c = C.find((x) => x.id === b.dataset.rsc); if (c) return verCandidato(c, render); }
+}
+/* arrastar candidatos entre as colunas do funil */
+export function ativarArrastoRs(render) {
+  if (window.__rsArrasto) return; window.__rsArrasto = true;
+  document.addEventListener('dragstart', (e) => { const c = e.target.closest?.('[data-rsc]'); if (!c) return; arrastaRs = c.dataset.rsc; c.classList.add('arr'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', arrastaRs); });
+  document.addEventListener('dragend', (e) => { e.target.closest?.('[data-rsc]')?.classList.remove('arr'); document.querySelectorAll('.kbc.alvo').forEach((x) => x.classList.remove('alvo')); });
+  document.addEventListener('dragover', (e) => { const col2 = arrastaRs && e.target.closest?.('[data-rscol]'); if (!col2) return; e.preventDefault(); document.querySelectorAll('.kbc.alvo').forEach((x) => x !== col2 && x.classList.remove('alvo')); col2.classList.add('alvo'); });
+  document.addEventListener('drop', (e) => { const col2 = arrastaRs && e.target.closest?.('[data-rscol]'); if (!col2) return; e.preventDefault(); col2.classList.remove('alvo'); const c = C.find((x) => x.id === arrastaRs); arrastaRs = null; if (c) moverPara(c, col2.dataset.rscol, render); });
+}

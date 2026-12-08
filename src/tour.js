@@ -40,6 +40,7 @@ const TELA = {
     lider: 'Passe tarefas para os agentes da equipe e acompanhe quem está em dia. Em "Minhas tarefas" ficam as suas.',
     agente: 'Tarefas que você recebeu e as que você criar para si. Mova o card e marque o checklist.' },
   qualidade: { _: 'Ocorrências por equipe e agente, com a sugestão da matriz. Multas viram desconto no salário do mês.' },
+  recrutamento: { _: 'Turmas de seleção: funil por etapas, candidatos com comentários e aprovações, e os feedbacks da turma no treinamento.', lider: 'As turmas em que você é responsável: acompanhe o funil, comente e aprove candidatos, e veja os feedbacks do treinamento.', suporte: 'Crie turmas, adicione candidatos, mova pelo funil e registre os feedbacks do treinamento. Contratado vira agente com um clique.' },
   importacoes: { _: 'Envie o CSV da telefonia e o CSV de leads do Master. A aba Pendências mostra o que precisa ser confirmado.' },
   relatorios: { _: 'Relatórios comparando períodos, por operação, equipe ou agente.' },
   configuracoes: { _: 'Cadastros, acessos (links de primeiro acesso) e parâmetros do sistema.' },
