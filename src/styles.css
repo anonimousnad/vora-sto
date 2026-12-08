@@ -735,3 +735,15 @@ button.prow.fbr:last-child{border-bottom:0}
 .chip .chx{width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;margin-left:4px;font-size:14px;line-height:1;color:var(--ink);opacity:.55;background:transparent;border:0;cursor:pointer}
 .chip .chx:hover{opacity:1;background:rgba(0,0,0,.08);color:var(--cot)}
 .btn.dng{color:var(--cot);border-color:var(--cot)}
+/* rosca interativa */
+.dn path[data-dn]{cursor:pointer;transition:opacity .15s,transform .15s;transform-origin:90px 90px}
+.dn.foco path[data-dn]:not(.on){opacity:.35}
+.dn path[data-dn].on{transform:scale(1.04)}
+.dn .dl>div[data-dn]{cursor:default;border-radius:6px;transition:background .15s}
+.dn .dl>div[data-dn].on{background:var(--bg)}
+/* potencial por dia: caixinha ao passar o mouse */
+#fpot{position:relative}
+.pgt{display:none;position:absolute;top:6px;pointer-events:none;background:var(--sf);border:1px solid var(--ln);border-radius:10px;padding:8px 10px;font-size:12.5px;box-shadow:0 6px 18px rgba(0,0,0,.12);min-width:130px;z-index:2}
+.pgt div{display:flex;align-items:center;gap:6px;margin-top:4px}
+.pgt div i{width:9px;height:9px;border-radius:3px;display:inline-block}
+.pgt div b{margin-left:auto}

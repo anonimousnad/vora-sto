@@ -47,8 +47,8 @@ const gauge = (p, label) => { const a = Math.PI * (1 - Math.min(p, 100) / 100), 
 const donut = (parts, centro, sub) => {
   parts = parts.filter((p) => p[1] > 0); if (!parts.length) return '<div class="empty">Sem dados.</div>';
   let a0 = -Math.PI / 2; const R = 70, r = 44, tot = parts.reduce((s, p) => s + p[1], 0);
-  const seg = parts.map(([n, v, c]) => { const a1 = a0 + 2 * Math.PI * v / tot, lg = a1 - a0 > Math.PI ? 1 : 0; const P = (rad, a) => `${(90 + rad * Math.cos(a)).toFixed(2)} ${(90 + rad * Math.sin(a)).toFixed(2)}`; const d = `M${P(R, a0)}A${R} ${R} 0 ${lg} 1 ${P(R, a1 - 0.0001)}L${P(r, a1 - 0.0001)}A${r} ${r} 0 ${lg} 0 ${P(r, a0)}Z`; a0 = a1; return `<path d="${d}" fill="${c}" stroke="var(--sf)" stroke-width="1.5"><title>${esc(n)} ${n1(v / tot * 100)}%</title></path>`; }).join('');
-  return `<div class="dn"><svg viewBox="0 0 180 180" role="img" aria-label="${esc(sub)}">${seg}<text x="90" y="88" text-anchor="middle" font-size="20" font-weight="600" font-family="Sora,sans-serif" fill="var(--ink)">${centro}</text><text x="90" y="106" text-anchor="middle" font-size="11" fill="var(--mut)">${esc(sub)}</text></svg><div class="dl">${parts.map(([n, v, c]) => `<div><i style="background:${c}"></i><span>${esc(n)}</span><b>${n1(v / tot * 100)}%</b></div>`).join('')}</div></div>`;
+  const seg = parts.map(([n, v, c], k) => { const a1 = a0 + 2 * Math.PI * v / tot, lg = a1 - a0 > Math.PI ? 1 : 0; const P = (rad, a) => `${(90 + rad * Math.cos(a)).toFixed(2)} ${(90 + rad * Math.sin(a)).toFixed(2)}`; const d = `M${P(R, a0)}A${R} ${R} 0 ${lg} 1 ${P(R, a1 - 0.0001)}L${P(r, a1 - 0.0001)}A${r} ${r} 0 ${lg} 0 ${P(r, a0)}Z`; a0 = a1; return `<path d="${d}" fill="${c}" stroke="var(--sf)" stroke-width="1.5" data-dn="${k}" data-v="${nf(v)}" data-p="${n1(v / tot * 100)}%" data-n="${esc(n)}"></path>`; }).join('');
+  return `<div class="dn"><svg viewBox="0 0 180 180" role="img" aria-label="${esc(sub)}">${seg}<text class="dnc" data-o="${centro}" x="90" y="88" text-anchor="middle" font-size="20" font-weight="600" font-family="Sora,sans-serif" fill="var(--ink)">${centro}</text><text class="dns" data-o="${esc(sub)}" x="90" y="106" text-anchor="middle" font-size="11" fill="var(--mut)">${esc(sub)}</text></svg><div class="dl">${parts.map(([n, v, c], k) => `<div data-dn="${k}"><i style="background:${c}"></i><span>${esc(n)}</span><b>${n1(v / tot * 100)}%</b></div>`).join('')}</div></div>`;
 };
 const metaBars = (eqs) => { const S2 = Math.max(100, ...eqs.map((e) => e.metaP)); return `<div class="mb2">${eqs.map((e) => { const p = Math.round(e.metaP); const base = Math.min(p, 100) / S2 * 100, ex = Math.max(0, p - 100) / S2 * 100; return `<div class="mrow"><span>${esc(e.nome)}</span><div class="mtr" role="img" aria-label="${p}% da meta"><span class="mt" style="width:${100 / S2 * 100}%"></span><span class="mf ${ex ? '' : 'full'}" style="width:${base}%"></span>${ex ? `<span class="me" style="left:${base}%;width:${ex}%"></span>` : ''}</div><span class="v"><b>${p}%</b><small>${p >= 100 ? `+${p - 100} p.p. acima` : `faltam ${100 - p} p.p.`}</small></span></div>`; }).join('')}</div><div class="legend"><span><i style="background:var(--gr)"></i>Até a meta</span><span><i style="background:var(--ok)"></i>Acima da meta</span><span><i style="background:var(--sf2)"></i>Meta</span></div>`; };
 
@@ -61,7 +61,24 @@ export function desenharPotencial() {
     const acc = Dd.map(() => 0);
     POT.forEach(([n, c], k) => { const lo = acc.slice(); Dd.forEach((x, i) => (acc[i] += x.v[k])); const up = Dd.map((x, i) => `${X(i).toFixed(1)},${Y(acc[i]).toFixed(1)}`), dn = Dd.map((x, i) => `${X(i).toFixed(1)},${Y(lo[i]).toFixed(1)}`).reverse(); g += `<polygon points="${up.concat(dn).join(' ')}" fill="${c}" opacity=".9"><title>${n}</title></polygon>`; });
     const step = W < 520 ? 4 : 2; Dd.forEach((x, i) => { if (i % step === 0) g += `<text x="${X(i)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="var(--mut)">${fd(x.d)}</text>`; });
+    g += `<line class="pgl" x1="0" x2="0" y1="${mt}" y2="${H - mb}" stroke="var(--ink)" stroke-dasharray="3 3" opacity="0"/>${Dd.map((x, i) => `<g class="pgp" data-i="${i}" opacity="0">${POT.map((_, k) => { const ac = x.v.slice(0, k + 1).reduce((a, b) => a + b, 0); return x.v[k] ? `<circle cx="${X(i)}" cy="${Y(ac)}" r="3.5" fill="${POT[k][1]}" stroke="var(--sf)" stroke-width="1.5"/>` : ''; }).join('')}</g>`).join('')}`;
+    g += `<rect x="${ml}" y="${mt}" width="${W - ml - mr}" height="${H - mt - mb}" fill="transparent" class="pga"/>`;
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = g;
+    // passar o mouse: linha no dia mais próximo e caixinha com as contas de cada potencial
+    let tip = s.querySelector('.pgt'); if (!tip) { tip = document.createElement('div'); tip.className = 'pgt'; s.appendChild(tip); }
+    const area = svg.querySelector('.pga'), lin = svg.querySelector('.pgl');
+    const mostrar = (ev) => {
+      const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) * (W / r.width);
+      const i = Math.max(0, Math.min(Dd.length - 1, Math.round((px - ml) / ((W - ml - mr) / (Dd.length - 1))))), x = Dd[i];
+      lin.setAttribute('x1', X(i)); lin.setAttribute('x2', X(i)); lin.setAttribute('opacity', '.35');
+      svg.querySelectorAll('.pgp').forEach((g2) => g2.setAttribute('opacity', +g2.dataset.i === i ? '1' : '0'));
+      const tot = x.v.reduce((a, b) => a + b, 0);
+      tip.innerHTML = `<b>${fd(x.d)}</b> · ${tot} conta${tot === 1 ? '' : 's'}${POT.map(([n, c], k) => x.v[k] ? `<div><i style="background:${c}"></i>${esc(n)}<b>${x.v[k]}</b></div>` : '').reverse().join('')}`;
+      tip.style.display = 'block';
+      const left = X(i) * (r.width / W); tip.style.left = Math.min(Math.max(left + 12, 0), r.width - tip.offsetWidth) + 'px'; if (left + 12 + tip.offsetWidth > r.width) tip.style.left = Math.max(0, left - tip.offsetWidth - 12) + 'px';
+    };
+    area.addEventListener('mousemove', mostrar);
+    area.addEventListener('mouseleave', () => { tip.style.display = 'none'; lin.setAttribute('opacity', '0'); svg.querySelectorAll('.pgp').forEach((g2) => g2.setAttribute('opacity', '0')); });
   };
   draw(); new ResizeObserver(draw).observe(s);
 }
@@ -211,4 +228,18 @@ export function acoesResultados(e, ctx, render) {
   }
   const b = t.closest('button'); if (!b) return;
   const seg = b.closest('#tr'); if (seg && b.dataset.v) { UI.tab = b.dataset.v; render(); }
+}
+
+/* rosca interativa: ao passar o mouse na fatia ou na legenda, o centro mostra a quantidade e o percentual */
+if (!window.__dnHover) {
+  window.__dnHover = true;
+  const marcar = (alvo, on) => {
+    const box = alvo.closest('.dn'); if (!box) return; const k = alvo.dataset.dn, fat = box.querySelector(`path[data-dn="${k}"]`);
+    box.classList.toggle('foco', on);
+    box.querySelectorAll('[data-dn]').forEach((x) => x.classList.toggle('on', on && x.dataset.dn === k));
+    const c = box.querySelector('.dnc'), sb2 = box.querySelector('.dns');
+    if (on && fat) { c.textContent = fat.dataset.v; sb2.textContent = `${fat.dataset.n} · ${fat.dataset.p}`; } else { c.textContent = c.dataset.o; sb2.textContent = sb2.dataset.o; }
+  };
+  document.addEventListener('mouseover', (e) => { const t = e.target.closest?.('.dn [data-dn]'); if (t) marcar(t, true); });
+  document.addEventListener('mouseout', (e) => { const t = e.target.closest?.('.dn [data-dn]'); if (t && !t.contains(e.relatedTarget)) marcar(t, false); });
 }
