@@ -20,10 +20,10 @@ export function baloes(nome) {
   document.getElementById('festa')?.remove();
   const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const el = document.createElement('div'); el.id = 'festa';
-  const n = quieto ? 0 : 22;
+  const n = quieto ? 14 : 22;   // com "reduzir animações" ligado no computador: menos balões, subindo devagar e sem balançar
   el.innerHTML = Array.from({ length: n }, (_, i) => {
-    const x = Math.round(Math.random() * 96), t = (5.5 + Math.random() * 4).toFixed(2), d = (Math.random() * 3.2).toFixed(2), s = Math.round(46 + Math.random() * 40), sw = (2.2 + Math.random() * 2).toFixed(2);
-    return `<i class="bl" style="left:${x}%;width:${s}px;animation-duration:${t}s;animation-delay:${d}s"><b style="animation-duration:${sw}s">${balao(CORES[i % CORES.length])}</b></i>`;
+    const x = Math.round(Math.random() * 96), t = ((quieto ? 9 : 5.5) + Math.random() * 4).toFixed(2), d = (Math.random() * 3.2).toFixed(2), s = Math.round(46 + Math.random() * 40), sw = (2.2 + Math.random() * 2).toFixed(2);
+    return `<i class="bl" style="left:${x}%;width:${s}px;animation-duration:${t}s;animation-delay:${d}s"><b style="${quieto ? 'animation:none' : `animation-duration:${sw}s`}">${balao(CORES[i % CORES.length])}</b></i>`;
   }).join('') + `<div class="fcard" role="dialog" aria-label="Feliz aniversário"><div class="fem">🎉</div><h2>Feliz aniversário, ${esc(nome)}!</h2><p>Toda a VORA deseja um dia incrível pra você.</p><button class="btn p" id="festaok">Obrigado!</button></div>`;
   document.body.appendChild(el);
   const fechar = () => { el.classList.add('sai'); setTimeout(() => el.remove(), 600); };
