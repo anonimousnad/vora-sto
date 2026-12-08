@@ -368,6 +368,6 @@ function calendario(mes) {
   return `<div class="card"><div class="row" style="gap:8px"><h2 style="margin:0">Calendário</h2><span class="sp"></span>
       <div class="lgd sm"><span><i class="ni"></i>aniversário</span><span><i class="ca"></i>tempo de casa</span><span><i class="fe"></i>férias</span></div>
       <button class="btn s" data-cal="${prev}" aria-label="Mês anterior">‹</button><b style="min-width:130px;text-align:center">${MES[m - 1]} ${y}</b><button class="btn s" data-cal="${next}" aria-label="Próximo mês">›</button></div>
-    <div class="cal"><div class="cw">dom</div><div class="cw">seg</div><div class="cw">ter</div><div class="cw">qua</div><div class="cw">qui</div><div class="cw">sex</div><div class="cw">sáb</div>${cel.join('')}</div></div>`;
+    <div class="calp"><div class="cw">dom</div><div class="cw">seg</div><div class="cw">ter</div><div class="cw">qua</div><div class="cw">qui</div><div class="cw">sex</div><div class="cw">sáb</div>${cel.join('')}</div></div>`;
 }
 const diaDe2 = (iso, y, m) => Math.min(+iso.slice(8, 10), new Date(y, m, 0).getDate());   // 29/02 cai no 28 em ano comum
