@@ -883,3 +883,18 @@ table.fut tr.clk:hover td{background:var(--sf2)}
 .otp button.on{border-color:var(--co);background:var(--co2)}
 .otp button.on b{color:var(--cot)}
 @media(max-width:600px){.otp{grid-template-columns:1fr}}
+/* recrutamento: treinamento */
+.rstr{display:grid;gap:10px}
+.rstri{border:1px solid var(--ln);border-radius:12px;padding:10px 12px;display:grid;gap:8px}
+.rstri textarea{min-height:0}
+.rsav{display:flex;gap:4px}
+.rsav button{border:1px solid var(--ln);background:var(--sf);border-radius:20px;padding:3px 10px;font-size:12.5px;cursor:pointer;color:var(--mut);font:inherit;font-size:12.5px}
+.rsav button.on.ok{background:var(--ok2);color:var(--ok);border-color:var(--ok)}
+.rsav button.on.yl{background:#fdf0c8;color:#7a5a00;border-color:#e7c766}
+.rsav button.on.co{background:var(--co2);color:var(--cot);border-color:var(--co)}
+.rsacp{width:100%;text-align:left;background:none;border:0;font:inherit;color:inherit;cursor:pointer;display:flex;gap:10px;align-items:center}
+.rsdots{display:flex;gap:3px}
+.rsdots i{width:10px;height:10px;border-radius:50%;background:var(--ln)}
+.rsdots i.ok{background:var(--ok)}.rsdots i.yl{background:#e7b93a}.rsdots i.co{background:var(--co)}
+.rsfg,.rsfi{border-top:1px solid var(--ln);padding-top:8px;margin-top:8px}
+.rsfg p,.rsfi p{margin:4px 0 0}

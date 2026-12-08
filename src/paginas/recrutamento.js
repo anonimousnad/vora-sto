@@ -5,7 +5,12 @@ import { sb } from '../sb.js';
 import { $, esc, fdy, fdt, today, toast, modal, closeM, ini } from '../ui.js';
 import { linkParaCandidato } from './funcionarios.js';
 
-const UI = { turma: null, aba: 'funil', filtro: 'abertas' };
+const UI = { turma: null, aba: 'funil', filtro: 'abertas', diaT: null };
+const AV = { bom: ['Bom', 'ok'], regular: ['Regular', 'yl'], atencao: ['Atenção', 'co'] };
+const tagAv = (a) => a && AV[a] ? `<span class="tag ${AV[a][1]}">${AV[a][0]}</span>` : '';
+// etapa de treinamento: a marcada na turma; se não houver, a primeira com "trein" no nome
+const etapaTreino = (t) => t.etapa_treino ?? (t.etapas || []).findIndex((e) => /trein/i.test(e));
+const emTreino = (t, c) => { const i = etapaTreino(t); return c.situacao === 'ativo' && (i >= 0 ? c.etapa >= i : t.status === 'treinamento'); };
 const ORIGENS = ['Indicação', 'Anúncio', 'Redes sociais', 'Site de vagas', 'Outro'];
 const STATUS = { aberta: ['Seleção', 'yl'], treinamento: ['Treinamento', 'co'], encerrada: ['Encerrada', 'ln'] };
 let T = [], C = [], EV = [], FBT = [], EQ = [], LID = [], AGN = [], GER = false, EU = null;
@@ -61,13 +66,10 @@ async function telaTurma(t) {
     <div class="ctrls">${GER ? `<select id="rsstat" aria-label="Situação da turma">${Object.entries(STATUS).map(([k, [nm]]) => `<option value="${k}" ${t.status === k ? 'selected' : ''}>${nm}</option>`).join('')}</select>
       <button class="btn s" id="rsedt">Editar turma</button><button class="btn s" id="rsetp">Etapas</button><button class="btn p" id="rscand">Novo candidato</button>` : `<span class="tag ${s[1]}">${s[0]}</span>`}</div></div>`;
   const conv = `<div class="rscv">${et.map((e, i) => { const ate = C.filter((c) => c.situacao === 'contratado' || (c.etapa >= i)).length; return `<div><span>${esc(e)}</span><b>${ate}</b></div>`; }).join('<i>›</i>')}<i>›</i><div class="ok"><span>Contratados</span><b>${n('cont')}</b></div><div class="fora"><span>Fora do processo</span><b>${n('fora')}</b></div></div>`;
-  const abas = `<div class="tabs">${[['funil', 'Funil'], ['diario', `Feedbacks da turma${FBT.length ? ' · ' + FBT.length : ''}`]].map(([k, nm]) => `<button data-rsa="${k}" class="${UI.aba === k ? 'on' : ''}">${nm}</button>`).join('')}</div>`;
+  const abas = `<div class="tabs">${[['funil', 'Funil'], ['diario', `Treinamento${C.some((c) => emTreino(t, c)) ? ' · ' + C.filter((c) => emTreino(t, c)).length + ' em treino' : ''}`]].map(([k, nm]) => `<button data-rsa="${k}" class="${UI.aba === k ? 'on' : ''}">${nm}</button>`).join('')}</div>`;
   let corpo;
-  if (UI.aba === 'diario') {
-    corpo = `<div class="card"><form class="form" id="frsd"><div class="fr"><label class="f" style="max-width:180px">Dia<input type="date" id="rsdd" value="${today()}"></label><span></span></div>
-      <label class="f">Como foi o dia da turma<textarea id="rsdt" rows="3" placeholder="O que foi trabalhado, como a turma reagiu, o que reforçar…"></textarea></label><div class="row"><span class="sp"></span><button type="button" class="btn p" id="rsdsalva">Registrar</button></div></form></div>
-      ${FBT.map((f) => `<div class="card rsfb"><div class="row" style="gap:8px"><b>${fdy(f.data)}</b><span class="sm mut">${esc(f.autor_nome || '')}</span><span class="sp"></span>${f.autor === EU.id || GER ? `<button class="lgh" data-rsfdel="${f.id}">apagar</button>` : ''}</div><p>${esc(f.texto).replace(/\n/g, '<br>')}</p></div>`).join('') || '<div class="card"><div class="empty">Nenhum feedback da turma ainda.</div></div>'}`;
-  } else {
+  if (UI.aba === 'diario') corpo = telaTreino(t);
+  else {
     const colunas = [...et.map((e, i) => [String(i), e]), ['cont', 'Contratados'], ['fora', 'Fora do processo']];
     const cartao = (c) => { const evs = EV.filter((e) => e.candidato_id === c.id), com = evs.filter((e) => e.tipo === 'comentario' || e.tipo === 'feedback').length;
       return `<div class="tk rsc" data-rsc="${c.id}" draggable="true"><b>${esc(c.nome)}</b><div class="sm mut">${esc(c.origem || '')}${c.indicado_por ? ' · ' + esc(c.indicado_por) : ''}</div>
@@ -135,7 +137,7 @@ function verCandidato(c, render) {
     ${c.situacao === 'ativo' ? `<div class="row" style="gap:8px;margin:14px 0 4px;flex-wrap:wrap"><button class="btn p" id="rsapr">${prox === 'cont' ? (GER ? 'Aprovar e contratar' : 'Aprovar') : `Aprovar → ${esc(t.etapas[+prox])}`}</button><button class="btn" id="rsrep">Reprovar ou desistência</button></div>` : c.situacao === 'fora' ? `<p class="sm"><span class="tag ln">fora do processo</span> ${esc(c.motivo || '')}</p>` : `<div class="row" style="gap:8px;margin:12px 0 4px"><span class="tag ok">contratado</span><span class="sm">cadastrado como agente</span><span class="sp"></span>${EU.perfil === 'suporte' ? '<button class="btn s" id="rsadm">Link de admissão</button>' : ''}</div>`}
     <form class="form" id="frsev" style="margin-top:12px"><div class="row" style="gap:8px"><select id="rsevt" style="max-width:160px"><option value="comentario">Comentário</option><option value="feedback">Feedback</option></select><span class="sp"></span></div>
       <textarea id="rsevx" rows="2" placeholder="Escreva um comentário ou feedback sobre o candidato"></textarea><div class="row"><span class="sp"></span><button class="btn s p">Enviar</button></div></form>
-    <div class="rstl">${evs.map((e) => `<div class="${e.tipo}"><div class="sm"><b>${rot[e.tipo]}</b> <span class="mut">· ${esc(e.autor_nome || '')} · ${fdt(new Date(e.criado_em).toLocaleString('sv').replace(' ', 'T'))}</span>${e.autor === EU.id || GER ? ` <button class="lgh" data-rsevdel="${e.id}">apagar</button>` : ''}</div>${e.texto ? `<div>${esc(e.texto).replace(/\n/g, '<br>')}</div>` : ''}</div>`).join('') || '<p class="sm mut">Sem histórico ainda.</p>'}</div>
+    <div class="rstl">${evs.map((e) => `<div class="${e.tipo}"><div class="sm"><b>${rot[e.tipo]}${e.data ? ' do treinamento · ' + fdy(e.data) : ''}</b> ${tagAv(e.avaliacao)} <span class="mut">· ${esc(e.autor_nome || '')} · ${fdt(new Date(e.criado_em).toLocaleString('sv').replace(' ', 'T'))}</span>${e.autor === EU.id || GER ? ` <button class="lgh" data-rsevdel="${e.id}">apagar</button>` : ''}</div>${e.texto ? `<div>${esc(e.texto).replace(/\n/g, '<br>')}</div>` : ''}</div>`).join('') || '<p class="sm mut">Sem histórico ainda.</p>'}</div>
     <div class="foot"><button class="btn" data-close>Fechar</button></div>`, true);
   $('#rscedt')?.addEventListener('click', () => formCandidato(t, render, c));
   $('#rsadm')?.addEventListener('click', () => linkParaCandidato(c));
@@ -173,25 +175,63 @@ function formEtapas(t, render) {
   const linha = (e, i) => `<div class="row rset" style="gap:8px;margin-top:8px"><span class="sm mut" style="width:22px">${i + 1}.</span><input value="${esc(e)}" maxlength="40" style="flex:1"><span class="sm mut" style="width:70px">${usadas(i)} cand.</span></div>`;
   modal(`<h2>Etapas do funil</h2><p class="sm mut" style="margin-top:0">Renomeie à vontade. Só dá para tirar a última etapa quando ela estiver vazia.</p><form class="form" id="frse"><div id="rsel">${t.etapas.map(linha).join('')}</div>
     <div class="row" style="gap:8px;margin-top:8px"><button type="button" class="lgh" id="rsemais">+ etapa</button><button type="button" class="lgh" id="rsemenos">− última etapa</button></div>
+    <label class="f" style="margin-top:10px">Etapa do treinamento<select id="rsetr"><option value="">Detectar pelo nome ("Treinamento")</option>${t.etapas.map((e, i) => `<option value="${i}" ${t.etapa_treino === i ? 'selected' : ''}>${i + 1}. ${esc(e)}</option>`).join('')}</select><small class="mut">Quem está nesta etapa (ou depois) aparece para receber feedback individual na aba Treinamento.</small></label>
     <div class="err" id="rseerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
   $('#rsemais').onclick = () => { const n = document.querySelectorAll('.rset').length; if (n >= 12) return; $('#rsel').insertAdjacentHTML('beforeend', linha(`Etapa ${n + 1}`, n)); };
   $('#rsemenos').onclick = () => { const l = [...document.querySelectorAll('.rset')]; if (l.length <= 1) return; if (usadas(l.length - 1)) return ($('#rseerr').textContent = 'A última etapa tem candidatos. Mova-os antes de tirar.'); l.pop().remove(); };
   $('#frse').addEventListener('submit', async (ev) => {
     ev.preventDefault(); const et = [...document.querySelectorAll('.rset input')].map((x, i) => x.value.trim() || `Etapa ${i + 1}`);
-    const { error } = await sb.from('turmas').update({ etapas: et }).eq('id', t.id); if (error) return ($('#rseerr').textContent = error.message);
+    const tr = $('#rsetr').value === '' ? null : Math.min(+$('#rsetr').value, et.length - 1);
+    const { error } = await sb.from('turmas').update({ etapas: et, etapa_treino: tr }).eq('id', t.id); if (error) return ($('#rseerr').textContent = error.message);
     closeM(); toast('Etapas salvas.'); render();
   });
 }
+
+/* ---------- treinamento: feedback do dia (turma + cada pessoa em treino) e acompanhamento individual ---------- */
+function telaTreino(t) {
+  const tr = C.filter((c) => emTreino(t, c)), it = etapaTreino(t), dia = UI.diaT || today();
+  const FI = EV.filter((e) => e.tipo === 'feedback' && e.data && C.some((c) => c.id === e.candidato_id && c.turma_id === t.id));
+  const nomeC = (id) => C.find((c) => c.id === id)?.nome || '';
+  const aviso = it < 0 && t.status !== 'treinamento' ? `<div class="note" style="margin-bottom:12px">Nenhuma etapa marcada como treinamento. ${GER ? 'Marque em "Etapas".' : 'O suporte marca em "Etapas".'}</div>` : '';
+  const form = `<div class="card"><form class="form" id="frsd"><div class="row" style="gap:10px;align-items:flex-end"><h2 style="margin:0">Feedback do dia</h2><span class="sp"></span><label class="f" style="max-width:170px">Dia<input type="date" id="rsdd" value="${dia}"></label></div>
+    <label class="f">Turma (geral)<textarea id="rsdt" rows="2" placeholder="O que foi trabalhado, como a turma reagiu, o que reforçar…"></textarea></label>
+    ${tr.length ? `<div class="lbl" style="margin-top:4px">Cada pessoa em treinamento${it >= 0 ? ` <span class="mut">(${esc(t.etapas[it])} em diante)</span>` : ''}</div>
+    <div class="rstr">${tr.map((c) => `<div class="rstri" data-trc="${c.id}"><div class="row" style="gap:8px"><span class="av sm">${esc(ini(c.nome))}</span><b>${esc(c.nome)}</b><span class="sp"></span>
+      <div class="rsav" role="radiogroup" aria-label="Avaliação de ${esc(c.nome)}">${Object.entries(AV).map(([k, [n, cl]]) => `<button type="button" role="radio" aria-checked="false" data-av="${k}" class="${cl}">${n}</button>`).join('')}</div></div>
+      <textarea rows="2" placeholder="Como ${esc(c.nome.split(' ')[0])} foi hoje: pontos fortes, o que melhorar…"></textarea></div>`).join('')}</div>` : '<div class="empty sm">Ninguém em treinamento nesta turma agora.</div>'}
+    <div class="row"><span class="sp"></span><button type="button" class="btn p" id="rsdsalva">Registrar feedbacks do dia</button></div></form></div>`;
+  const acomp = tr.length ? `<div class="card"><h2>Acompanhamento individual</h2><div class="list">${tr.map((c) => { const fs = FI.filter((e) => e.candidato_id === c.id).sort((a, b) => (a.data < b.data ? -1 : 1)), ult = fs[fs.length - 1];
+      return `<button class="li rsacp" data-rsc="${c.id}"><span class="av sm">${esc(ini(c.nome))}</span><div class="tx"><b class="sm">${esc(c.nome)}</b><div class="sm mut">${fs.length ? `${fs.length} feedback${fs.length > 1 ? 's' : ''} · último em ${fdy(ult.data)}` : 'sem feedback ainda'}</div></div>
+        <span class="rsdots">${fs.slice(-10).map((e) => `<i class="${AV[e.avaliacao]?.[1] || 'ln'}" data-tip="${fdy(e.data)}${e.avaliacao ? ' · ' + AV[e.avaliacao][0] : ''}"></i>`).join('')}</span></button>`; }).join('')}</div></div>` : '';
+  const dias = [...new Set([...FBT.map((f) => f.data), ...FI.map((e) => e.data)])].sort().reverse();
+  const hist = dias.map((d) => { const g = FBT.filter((f) => f.data === d), ind = FI.filter((e) => e.data === d);
+    return `<div class="card rsfb"><div class="row" style="gap:8px"><b>${fdy(d)}</b><span class="sm mut">${ind.length ? pl(ind.length, 'feedback individual', 'feedbacks individuais') : ''}</span></div>
+      ${g.map((f) => `<div class="rsfg"><div class="sm"><b>Turma</b> <span class="mut">· ${esc(f.autor_nome || '')}</span>${f.autor === EU.id || GER ? ` <button class="lgh" data-rsfdel="${f.id}">apagar</button>` : ''}</div><p>${esc(f.texto).replace(/\n/g, '<br>')}</p></div>`).join('')}
+      ${ind.map((e) => `<div class="rsfi"><div class="sm"><b>${esc(nomeC(e.candidato_id))}</b> ${tagAv(e.avaliacao)} <span class="mut">· ${esc(e.autor_nome || '')}</span>${e.autor === EU.id || GER ? ` <button class="lgh" data-rsedel="${e.id}">apagar</button>` : ''}</div>${e.texto ? `<p>${esc(e.texto).replace(/\n/g, '<br>')}</p>` : ''}</div>`).join('')}</div>`; }).join('');
+  return aviso + `<div class="grid g21 mb">${form}${acomp}</div>` + (hist || '<div class="card"><div class="empty">Nenhum feedback do treinamento ainda.</div></div>');
+}
+const pl = (n, a, b) => `${n} ${n === 1 ? a : b}`;
 
 let arrastaRs = null;
 export async function acoesRecrutamento(e, ctx, render) {
   if (ctx.rota !== 'recrutamento') return;
   const t = UI.turma ? T.find((x) => x.id === UI.turma) : null;
   if (e.type === 'change' && e.target.id === 'rsstat' && t) { const { error } = await sb.from('turmas').update({ status: e.target.value }).eq('id', t.id); if (error) return toast(error.message); toast('Situação da turma atualizada.'); return render(); }
+  if (e.type === 'click' && e.target.closest('[data-av]') && t) {
+    const b = e.target.closest('[data-av]'), on = b.getAttribute('aria-checked') !== 'true';
+    b.parentElement.querySelectorAll('[data-av]').forEach((x) => { x.setAttribute('aria-checked', 'false'); x.classList.remove('on'); });
+    if (on) { b.setAttribute('aria-checked', 'true'); b.classList.add('on'); }
+    return;
+  }
+  if (e.type === 'change' && e.target.id === 'rsdd') { UI.diaT = e.target.value; return; }
   if (e.type === 'click' && e.target.closest('#rsdsalva') && t) {
-    const tx = $('#rsdt').value.trim(); if (!tx) return toast('Escreva o feedback do dia.');
-    const { error } = await sb.from('turma_feedbacks').insert({ turma_id: t.id, data: $('#rsdd').value || today(), texto: tx, autor: EU.id, autor_nome: EU.nome }); if (error) return toast(error.message);
-    toast('Feedback registrado.'); return render();
+    const dia = $('#rsdd').value || today(), tx = $('#rsdt').value.trim();
+    const ind = [...document.querySelectorAll('[data-trc]')].map((r) => ({ candidato_id: r.dataset.trc, tipo: 'feedback', data: dia, avaliacao: r.querySelector('[data-av][aria-checked="true"]')?.dataset.av || null, texto: r.querySelector('textarea').value.trim() || null, autor: EU.id, autor_nome: EU.nome }))
+      .filter((x) => x.avaliacao || x.texto);
+    if (!tx && !ind.length) return toast('Escreva o feedback da turma ou de alguém em treinamento.');
+    if (tx) { const { error } = await sb.from('turma_feedbacks').insert({ turma_id: t.id, data: dia, texto: tx, autor: EU.id, autor_nome: EU.nome }); if (error) return toast(error.message); }
+    if (ind.length) { const { error } = await sb.from('candidato_eventos').insert(ind); if (error) return toast(error.message); }
+    UI.diaT = dia; toast(`Feedback registrado${ind.length ? ` (${ind.length} individua${ind.length > 1 ? 'is' : 'l'})` : ''}.`); return render();
   }
   if (e.type !== 'click') return;
   const b = e.target.closest('button, [data-rsc]'); if (!b) return;
@@ -203,6 +243,7 @@ export async function acoesRecrutamento(e, ctx, render) {
   if (b.id === 'rsedt' && GER && t) return formTurma(render, t);
   if (b.id === 'rsetp' && GER && t) return formEtapas(t, render);
   if (b.id === 'rscand' && GER && t) return formCandidato(t, render);
+  if (b.dataset.rsedel) { if (!confirm('Apagar este feedback?')) return; const { error } = await sb.from('candidato_eventos').delete().eq('id', b.dataset.rsedel); if (error) return toast(error.message); return render(); }
   if (b.dataset.rsfdel) { const { error } = await sb.from('turma_feedbacks').delete().eq('id', b.dataset.rsfdel); if (error) return toast(error.message); return render(); }
   if (b.dataset.rsc) { const c = C.find((x) => x.id === b.dataset.rsc); if (c) return verCandidato(c, render); }
 }
