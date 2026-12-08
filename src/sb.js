@@ -1,12 +1,17 @@
 /* Conexão com o Supabase. URL e chave são PÚBLICAS: quem protege os dados são o login e as regras de acesso (RLS). */
 import { createClient } from '@supabase/supabase-js';
+import { demoAtivo, demoFetch } from './demo.js';
 
 export const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || '';
 export const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
 export const configurado = !!(SUPABASE_URL && SUPABASE_KEY);
 
+// Modo demonstração (só o STO entra): cliente separado, sem guardar sessão e com o banco simulado no navegador
+const DEMO = demoAtivo();
 export const sb = configurado
-  ? createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } })
+  ? DEMO
+    ? createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false, autoRefreshToken: false, storageKey: 'sto-demo' }, global: { fetch: demoFetch } })
+    : createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } })
   : null;
 
 /* Login derivado do nome (mesma regra da função aceitar-convite) */

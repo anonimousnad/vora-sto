@@ -163,10 +163,17 @@ export async function paginaResumo(ctx) {
   }
   for (const k of camp) {
     const fx2 = (k.parametros.faixas || []).slice().sort((a, b) => a.min - b.min), c = {};
-    for (const r of (CW || []).filter((r) => r.data >= k.inicio && r.data <= k.fim && (!k.equipes || k.equipes.includes(r.equipe_id)))) c[r.agente_id] = (c[r.agente_id] || 0) + 1;
-    const quase = ags.filter((a) => !k.equipes || k.equipes.includes(a.equipe_id)).map((a) => { const n = c[a.id] || 0, prox = fx2.find((f) => f.min > n); return { a, n, prox }; })
-      .filter((x) => x.prox && x.prox.min - x.n <= 2).sort((a, b) => (a.prox.min - a.n) - (b.prox.min - b.n));
-    if (quase.length) perto.push(`<div class="li"><span class="dot g"></span><div class="tx"><b class="sm">${esc(k.nome)}</b> <span class="sm mut">até ${fdy(k.fim).slice(0, 5)}</span><div class="sm">${quase.slice(0, 6).map((x) => `${esc(x.a.nome)}: ${x.n} conta${x.n === 1 ? '' : 's'}, falta${x.prox.min - x.n > 1 ? 'm' : ''} ${x.prox.min - x.n} para R$ ${x.prox.valor.toLocaleString('pt-BR')}`).join(' · ')}</div></div></div>`);
+    const naCamp = (eq) => !k.equipes?.length || k.equipes.includes(eq);          // sem equipes marcadas = todas
+    for (const r of (CW || []).filter((r) => r.data >= k.inicio && r.data <= k.fim && naCamp(r.equipe_id))) c[r.agente_id] = (c[r.agente_id] || 0) + 1;
+    const lst = ags.filter((a) => naCamp(eqDe(a))).map((a) => { const n = c[a.id] || 0; return { a, n, prox: fx2.find((f) => f.min > n), bateu: fx2.filter((f) => f.min <= n).pop() }; });
+    const quase = lst.filter((x) => x.prox && x.n > 0).sort((a, b) => (a.prox.min - a.n) - (b.prox.min - b.n) || b.n - a.n).slice(0, 6);
+    const bateram = lst.filter((x) => x.bateu).sort((a, b) => b.n - a.n);
+    const dr = Math.round((new Date(k.fim + 'T12:00:00') - new Date(hoje0 + 'T12:00:00')) / 864e5);
+    const prazo = dr <= 0 ? 'termina hoje' : dr === 1 ? 'termina amanhã' : `termina em ${dr} dias (${fdy(k.fim).slice(0, 5)})`;
+    const faixasTxt = fx2.map((f) => `${f.min} contas = R$ ${(+f.valor).toLocaleString('pt-BR')}`).join(' · ');
+    perto.push(`<div class="li"><span class="dot g"></span><div class="tx"><b class="sm">${esc(k.nome)}</b> <span class="sm mut">${prazo} · ${faixasTxt}</span>
+      <div class="sm">${quase.length ? quase.map((x) => `${esc(x.a.nome)}: ${x.n} conta${x.n === 1 ? '' : 's'}, falta${x.prox.min - x.n > 1 ? 'm' : ''} <b>${x.prox.min - x.n}</b> para R$ ${(+x.prox.valor).toLocaleString('pt-BR')}`).join(' · ') : 'Ninguém com conta na campanha ainda.'}</div>
+      ${bateram.length ? `<div class="sm mut">Já garantiram: ${bateram.map((x) => `${esc(x.a.nome)} (R$ ${(+x.bateu.valor).toLocaleString('pt-BR')})`).join(', ')}</div>` : ''}</div></div>`);
   }
   if (['lider', 'diretoria'].includes(perfil)) {
     const { data: PO } = await sb.rpc('pote_semana', { p_seg: segW });

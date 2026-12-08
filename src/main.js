@@ -23,6 +23,7 @@ import { paginaFinanceiro, acoesFinanceiro } from './paginas/financeiro.js';
 import { paginaPromocoes, acoesPromocoes } from './paginas/promocoes.js';
 import { paginaPote, acoesPote } from './paginas/pote.js';
 import { paginaRecrutamento, acoesRecrutamento, ativarArrastoRs } from './paginas/recrutamento.js';
+import { demoAtivo, entrarDemo, sairDemo, PERFIS_DEMO } from './demo.js';
 import { paginaFuncionarios, acoesFuncionarios, paginaResumoSuporte, telaAdmissao, ligarAdmissao, ativarMascaras } from './paginas/funcionarios.js';
 import { paginaFolha, acoesFolha } from './paginas/folha.js';
 import { acoesPagamento, contarPagamentos } from './paginas/pagamento.js';
@@ -88,7 +89,7 @@ function shell(corpo) {
     const it = ROTAS.filter(([h]) => hs.includes(h) && pode(h) && !(h === 'eu' && (gn === 'Resultado') !== (p.perfil === 'agente')) && !(h === 'agente' && !['financeiro', 'suporte'].includes(p.perfil)));
     return it.length ? `<div class="ng">${gn}</div>` + it.map(([h, n0, i]) => { const n = h === 'eu' && p.perfil !== 'agente' ? 'Perfil do agente' : n0; return `<a href="#${h}" title="${n}" class="${ctx.rota === h || (h === 'importacoes' && ctx.rota === 'alertas') ? 'on' : ''}">${ic(i)}<span>${n}</span>${h === 'ligacoes' && ctx.naoOuvidas ? `<span class="bd">${ctx.naoOuvidas}</span>` : ''}${h === 'funcionarios' && ctx.admPend ? `<span class="bd">${ctx.admPend}</span>` : ''}${h === 'importacoes' && ctx.pendencias ? `<span class="bd">${ctx.pendencias}</span>` : ''}${((h === 'head' && ctx.perfil.perfil !== 'agente') || (h === 'eu' && ctx.perfil.perfil === 'agente')) && ctx.pagamentos ? `<span class="bd">${ctx.pagamentos}</span>` : ''}</a>`; }).join('') : '';
   }).join('')}</nav>
- <div class="me"><span class="av">${esc(ini(p.nome))}</span><div><b>${esc(p.nome)}</b><span>${PERFIS[p.perfil].nome}${p.reserva ? ' · reserva' : ''}</span></div><button id="vertour" title="Ver o tour do sistema">Tour</button><button id="sair">Sair</button></div></aside>
+ <div class="me"><span class="av">${esc(ini(p.nome))}</span><div><b>${esc(p.nome)}</b><span>${PERFIS[p.perfil].nome}${p.reserva ? ' · reserva' : ''}</span></div>${p.perfil === 'admin' && !demoAtivo() ? '<button id="verComo" title="Ver as telas de outro perfil com dados fictícios">Ver como</button>' : ''}<button id="vertour" title="Ver o tour do sistema">Tour</button><button id="sair">Sair</button></div></aside>
  <main class="main">${corpo}</main></div>`;
 }
 
@@ -170,7 +171,7 @@ export async function render() {
   if (ctx.perfil.perfil === 'admin') { const { count } = await sb.from('apuracao_pendencias').select('*', { count: 'exact', head: true }); ctx.pendencias = count || 0; }
   const [corpo, nao, pg, pm] = await Promise.all([pagina(ctx.rota), contarNaoOuvidas(ctx).catch(() => 0), contarPagamentos(ctx).catch(() => 0), pendenciasMes(ctx).catch(() => [])]);
   ctx.naoOuvidas = nao; ctx.pagamentos = pg; ctx.pendMes = pm;
-  app.innerHTML = shell(faixaPendencias(pm) + corpo);
+  app.innerHTML = shell(faixaDemo() + faixaPendencias(pm) + corpo);
   if (pm.length && !tourPendente(ctx.perfil)) avisarPendencias(ctx, pm);
   if (!tourPendente(ctx.perfil)) avisoPote(ctx).catch(() => {});
   if (mesma) { window.scrollTo(0, y); const m = document.querySelector('.main'); if (m) m.scrollTop = ym; } else window.scrollTo(0, 0);
@@ -230,6 +231,7 @@ document.addEventListener('click', async (e) => {
   const t = e.target.closest('button,a,[data-close],[data-pag],[data-mv],[data-ficha],[data-fnp],[data-rsc],[data-fu],summary');
   if (!t) return;
   if (t.matches('[data-close]') || e.target.id === 'ov') { closeM(); return; }
+  if (t.id === 'sair' && demoAtivo()) return sairDemo();
   if (t.id === 'sair') { await sb.auth.signOut(); ctx.perfil = null; location.hash = 'login'; render(); return; }
   if (t.id === 'colbtn') { ctx.col = !ctx.col; localStorage.setItem('sto.col', ctx.col ? '1' : '0'); document.querySelector('.shell')?.classList.toggle('col', ctx.col); return; }
   if (t.id === 'mopen') { $('#side')?.classList.toggle('open'); return; }
@@ -267,6 +269,7 @@ window.addEventListener('hashchange', render);
 /* início */
 (async () => {
   if (configurado) {
+    if (demoAtivo()) await sb.auth.signInWithPassword({ email: 'demo@demo', password: 'demo' });
     await carregarPerfil();
     ligarArrastar(ctx, render);
     sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') { ctx.perfil = null; render(); } });
@@ -292,6 +295,21 @@ setInterval(() => { if (Date.now() - AUTO.tela >= 180e3) atualizarTela(); }, 30e
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - AUTO.tela > 60e3) { atualizarTela(); novidades(); } });
 
 const rotuloTour = (r, a) => a.textContent.trim();
+/* modo demonstração: faixa no topo para trocar de perfil ou sair */
+function faixaDemo() {
+  const d = demoAtivo(); if (!d) return '';
+  return `<div class="demof"><b>Demonstração</b><span>dados fictícios · nada aqui vai para o banco</span><span class="sp"></span>
+    <label>Ver como <select id="demoSel">${PERFIS_DEMO.map(([k, n]) => `<option value="${k}" ${k === d ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    <button class="btn s" id="demoSair">Voltar para o meu perfil</button></div>`;
+}
+document.addEventListener('change', (e) => { if (e.target.id === 'demoSel') entrarDemo(e.target.value); });
+document.addEventListener('click', (e) => {
+  if (e.target.closest('#demoSair')) return sairDemo();
+  if (!e.target.closest('#verComo') || ctx.perfil?.perfil !== 'admin') return;
+  modal(`<h2>Ver como outro perfil</h2><p class="sm mut" style="margin-top:0">Abre as telas do perfil escolhido com dados fictícios, só neste navegador. Nada é gravado no banco e os dados reais não aparecem. Para voltar, use "Voltar para o meu perfil" na faixa do topo.</p>
+    <div class="demog">${PERFIS_DEMO.map(([k, n]) => `<button class="btn" data-demo="${k}">${n}</button>`).join('')}</div>`);
+  document.querySelectorAll('[data-demo]').forEach((b) => b.addEventListener('click', () => entrarDemo(b.dataset.demo)));
+});
 document.addEventListener('click', (e) => {
   if (e.target.closest('#vertour')) return iniciarTour(ctx, rotuloTour);
   const m = e.target.closest('[data-mcfg]'); if (!m) return;

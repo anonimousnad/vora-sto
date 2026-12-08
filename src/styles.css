@@ -844,3 +844,11 @@ table.fut tr.clk:hover td{background:var(--sf2)}
 .auth.adm .ckl{color:#A7A4B0}
 .auth.adm .err{color:#ff8a73}
 @media(max-width:700px){.lgd{display:none}.cal .cd{min-height:54px}.cal .ce{font-size:0;height:6px;padding:0}}
+/* modo demonstração */
+.demof{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#1d1d26;color:#F4F1EC;border-radius:12px;padding:10px 14px;margin-bottom:18px;font-size:13.5px}
+.demof b{background:var(--co);color:#fff;border-radius:6px;padding:2px 8px;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.demof>span:not(.sp){color:#A7A4B0}
+.demof label{display:flex;gap:8px;align-items:center;color:#A7A4B0}
+.demof select{background:#111116;color:#F4F1EC;border:1px solid #30303A;border-radius:8px;min-height:32px;padding:0 8px}
+.demog{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:12px}
+.demof .btn{background:#F4F1EC;color:#111116;border-color:#F4F1EC}

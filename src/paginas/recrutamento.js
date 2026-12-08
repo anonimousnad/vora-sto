@@ -3,6 +3,7 @@
    acompanham, comentam e aprovam. Do candidato guardamos só nome, contato e origem. */
 import { sb } from '../sb.js';
 import { $, esc, fdy, fdt, today, toast, modal, closeM, ini } from '../ui.js';
+import { linkParaCandidato } from './funcionarios.js';
 
 const UI = { turma: null, aba: 'funil', filtro: 'abertas' };
 const ORIGENS = ['Indicação', 'Anúncio', 'Redes sociais', 'Site de vagas', 'Outro'];
@@ -87,7 +88,9 @@ async function moverPara(c, k, render, motivo) {
     if (!GER) return toast('Só o suporte ou o STO cadastram o contratado como agente.');
     if (!confirm(`Contratar ${c.nome}? O sistema cadastra como agente da equipe da turma (ramal e acesso você faz em Configurações).`)) return;
     const { error } = await sb.rpc('contratar_candidato', { p_id: c.id }); if (error) return toast(error.message);
-    toast(`${c.nome} cadastrado como agente.`); return render();
+    toast(`${c.nome} cadastrado como agente.`); await render();
+    if (EU.perfil === 'suporte') linkParaCandidato(c);   // já abre o link de admissão para enviar
+    return;
   }
   if (k === 'fora') return formFora(c, render);
   const etapa = +k, dados = { etapa, situacao: 'ativo', motivo: null, atualizado_em: new Date().toISOString() };
@@ -129,12 +132,13 @@ function verCandidato(c, render) {
   const prox = c.situacao === 'ativo' ? (c.etapa < t.etapas.length - 1 ? String(c.etapa + 1) : 'cont') : null;
   const rot = { etapa: 'Mudou de etapa', aprovado: 'Aprovado', reprovado: 'Saiu do processo', contratado: 'Contratado', comentario: 'Comentário', feedback: 'Feedback' };
   modal(`<div class="row" style="gap:10px"><span class="av">${esc(ini(c.nome))}</span><div><h2 style="margin:0">${esc(c.nome)}</h2><div class="sm mut">${esc(nomeCol(t, k))}${c.contato ? ' · ' + esc(c.contato) : ''}${c.origem ? ' · ' + esc(c.origem) : ''}${c.indicado_por ? ' (' + esc(c.indicado_por) + ')' : ''}</div></div><span class="sp"></span>${GER ? '<button class="btn s" id="rscedt">Editar</button>' : ''}</div>
-    ${c.situacao === 'ativo' ? `<div class="row" style="gap:8px;margin:14px 0 4px;flex-wrap:wrap"><button class="btn p" id="rsapr">${prox === 'cont' ? (GER ? 'Aprovar e contratar' : 'Aprovar') : `Aprovar → ${esc(t.etapas[+prox])}`}</button><button class="btn" id="rsrep">Reprovar ou desistência</button></div>` : c.situacao === 'fora' ? `<p class="sm"><span class="tag ln">fora do processo</span> ${esc(c.motivo || '')}</p>` : '<p class="sm"><span class="tag ok">contratado</span> cadastrado como agente</p>'}
+    ${c.situacao === 'ativo' ? `<div class="row" style="gap:8px;margin:14px 0 4px;flex-wrap:wrap"><button class="btn p" id="rsapr">${prox === 'cont' ? (GER ? 'Aprovar e contratar' : 'Aprovar') : `Aprovar → ${esc(t.etapas[+prox])}`}</button><button class="btn" id="rsrep">Reprovar ou desistência</button></div>` : c.situacao === 'fora' ? `<p class="sm"><span class="tag ln">fora do processo</span> ${esc(c.motivo || '')}</p>` : `<div class="row" style="gap:8px;margin:12px 0 4px"><span class="tag ok">contratado</span><span class="sm">cadastrado como agente</span><span class="sp"></span>${EU.perfil === 'suporte' ? '<button class="btn s" id="rsadm">Link de admissão</button>' : ''}</div>`}
     <form class="form" id="frsev" style="margin-top:12px"><div class="row" style="gap:8px"><select id="rsevt" style="max-width:160px"><option value="comentario">Comentário</option><option value="feedback">Feedback</option></select><span class="sp"></span></div>
       <textarea id="rsevx" rows="2" placeholder="Escreva um comentário ou feedback sobre o candidato"></textarea><div class="row"><span class="sp"></span><button class="btn s p">Enviar</button></div></form>
     <div class="rstl">${evs.map((e) => `<div class="${e.tipo}"><div class="sm"><b>${rot[e.tipo]}</b> <span class="mut">· ${esc(e.autor_nome || '')} · ${fdt(new Date(e.criado_em).toLocaleString('sv').replace(' ', 'T'))}</span>${e.autor === EU.id || GER ? ` <button class="lgh" data-rsevdel="${e.id}">apagar</button>` : ''}</div>${e.texto ? `<div>${esc(e.texto).replace(/\n/g, '<br>')}</div>` : ''}</div>`).join('') || '<p class="sm mut">Sem histórico ainda.</p>'}</div>
     <div class="foot"><button class="btn" data-close>Fechar</button></div>`, true);
   $('#rscedt')?.addEventListener('click', () => formCandidato(t, render, c));
+  $('#rsadm')?.addEventListener('click', () => linkParaCandidato(c));
   $('#rsapr')?.addEventListener('click', async () => { if (prox === 'cont' && !GER) { await evento(c.id, 'aprovado', `Aprovado em ${t.etapas[c.etapa]} (aguardando contratação)`); toast('Aprovação registrada.'); closeM(); return render(); } closeM(); moverPara(c, prox, render); });
   $('#rsrep')?.addEventListener('click', () => formFora(c, render));
   $('#frsev').addEventListener('submit', async (ev) => {

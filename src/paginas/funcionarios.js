@@ -95,8 +95,9 @@ export function ativarMascaras() {
 }
 
 /* ---------- formulário público de admissão (#admissao?t=…) ---------- */
-const casca = (h) => `<div class="auth adm"><div class="ah">${LOGO(22)}<span>Admissão</span></div><div class="am">${h}</div><div class="af"><span>VORA Group · seus dados ficam visíveis só para o suporte e a gestão da sua área</span></div></div>`;
+const casca = (h) => `<div class="auth adm"><div class="ah">${LOGO(22, '')}<span>Admissão</span></div><div class="am">${h}</div><div class="af"><span>VORA Group · seus dados ficam visíveis só para o suporte e a gestão da sua área</span></div></div>`;
 export async function telaAdmissao(token) {
+  document.title = 'VORA · Admissão';
   const { data, error } = await sb.rpc('ver_admissao', { p_token: token });
   const l = data?.[0];
   if (error || !l) return casca('<div><h2>Link inválido</h2><p class="lead">Confira se copiou o link completo ou peça um novo ao suporte.</p></div>');
@@ -272,6 +273,17 @@ async function verLinks(render, novo) {
   $('#fulg')?.addEventListener('submit', async (ev) => { ev.preventDefault(); const { data: tk, error } = await sb.rpc('criar_link_admissao', { p_nome: $('#fuln').value.trim() || null }); if (error) return toast(error.message); verLinks(render, tk); });
   $('#fulkc')?.addEventListener('click', async () => { try { await navigator.clipboard.writeText(url); toast('Link copiado.'); } catch { $('#fulkv').select(); } });
   document.querySelectorAll('[data-fulx]').forEach((b) => b.addEventListener('click', async () => { const { error } = await sb.from('admissao_links').delete().eq('id', b.dataset.fulx); if (error) return toast(error.message); verLinks(render, novo); }));
+}
+
+/* link de admissão a partir do candidato contratado (Recrutamento): já vai com o nome e a equipe da turma */
+export async function linkParaCandidato(c) {
+  const { data: tk, error } = await sb.rpc('criar_link_admissao', { p_nome: c.nome, p_candidato: c.id });
+  if (error) return toast(error.message);
+  const url = `${location.origin}${location.pathname}#admissao?t=${tk}`;
+  modal(`<h2>Link de admissão · ${esc(c.nome)}</h2><p class="sm mut" style="margin-top:0">Envie para a pessoa preencher os dados pessoais. O cadastro chega em Funcionários, em "Aguardando conferência", já com a equipe da turma. O link vale uma vez, por 7 dias.</p>
+    <div class="fulk"><input readonly id="fulkv" value="${esc(url)}"><button class="btn p s" id="fulkc">Copiar</button><a class="btn s" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`Olá, ${c.nome.split(' ')[0]}! Bem-vindo(a) à VORA. Preencha seu formulário de admissão por este link (vale por 7 dias): ${url}`)}">WhatsApp</a></div>
+    <div class="sm mut">O link aparece só agora. Se perder, gere outro.</div><div class="foot"><button class="btn" data-close>Fechar</button></div>`);
+  $('#fulkc').addEventListener('click', async () => { try { await navigator.clipboard.writeText(url); toast('Link copiado.'); } catch { $('#fulkv').select(); } });
 }
 
 /* ---------- setores ---------- */
