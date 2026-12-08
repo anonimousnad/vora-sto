@@ -87,6 +87,6 @@ export async function avisoPote(ctx) {
   const txt = lider && +lider.pontos > 0
     ? `1º lugar na semana: ${lider.nome} com ${lider.pontos} pontos${+lider.pontos < min ? ` (faltam ${min - lider.pontos} para o mínimo)` : ''}.`
     : 'Nenhuma equipe pontuou ainda nesta semana.';
-  aviso(`Pote de ouro: ${brl(P.cofre)} no cofre`, txt, p.perfil === 'lider' ? 'pote' : p.perfil === 'agente' ? 'eu' : 'promocoes', 'venda pote');
+  aviso(`Pote de ouro: ${brl(P.cofre)} no cofre`, txt, p.perfil === 'lider' ? 'pote' : p.perfil === 'agente' ? 'eu' : 'promocoes', 'venda potav');
   somDinheiro();
 }
