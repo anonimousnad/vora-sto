@@ -18,7 +18,7 @@ import { acoesEquipes } from './paginas/equipes.js';
 import { paginaLigacoes, acoesLigacoes, contarNaoOuvidas } from './paginas/ligacoes.js';
 import { paginaHead, acoesHead } from './paginas/head.js';
 import { paginaEu, acoesEu } from './paginas/eu.js';
-import { paginaTarefas, acoesTarefas } from './paginas/tarefas.js';
+import { paginaTarefas, acoesTarefas, ativarArrasto } from './paginas/tarefas.js';
 import { paginaFinanceiro, acoesFinanceiro } from './paginas/financeiro.js';
 import { paginaPromocoes, acoesPromocoes } from './paginas/promocoes.js';
 import { paginaPote, acoesPote } from './paginas/pote.js';
@@ -289,3 +289,5 @@ document.addEventListener('click', (e) => {
   const x = ctx.pendMes?.[+m.dataset.mcfg]; if (!x) return;
   if (x.acao === 'du') formDiasUteis(x.mes, render); else location.hash = x.rota;
 });
+
+ativarArrasto(() => render());

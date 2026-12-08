@@ -47,7 +47,7 @@ export async function paginaTarefas(ctx) {
     const it = t.checklist || [], feitos = it.filter((x) => x.ok).length;
     const venc = t.prazo && t.status !== 'feito' && t.prazo < hoje, hojeP = t.prazo === hoje && t.status !== 'feito';
     const i = COLS.findIndex(([k]) => k === t.status);
-    return `<div class="tk ${venc ? 'venc' : ''}" data-tk="${t.id}">
+    return `<div class="tk ${venc ? 'venc' : ''}" data-tk="${t.id}"${MODO.move ? ' draggable="true"' : ''}>
       <button class="tkt" data-tabrir="${t.id}">${esc(t.titulo)}</button>
       ${MODO.quem ? `<div class="sm mut">${esc(nomeDe(t))}</div>` : ''}
       <div class="tkm">${t.prazo ? `<span class="tag ${venc ? 'co' : hojeP ? 'yl' : 'ln'}">${venc ? 'Venceu ' : hojeP ? 'Hoje · ' : 'Até '}${fdy(t.prazo)}</span>` : ''}${it.length ? `<span class="sm mut">☑ ${feitos}/${it.length}</span>` : ''}</div>
@@ -70,7 +70,7 @@ export async function paginaTarefas(ctx) {
        <select id="tag" aria-label="Agente"><option value="">Todos os agentes</option>${AGS.filter((a) => !UI.eq || a.equipe_id === UI.eq).map((a) => `<option value="${a.id}" ${UI.ag === a.id ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</select>`
     : MODO.quem === 'conta' ? `<select id="tpara" aria-label="Para"><option value="">Todos</option>${CONTAS.map((c) => `<option value="${c.id}" ${UI.para === c.id ? 'selected' : ''}>${esc(c.nome)} · ${c.perfil === 'admin' ? 'STO' : 'head' + (c.equipe ? ' · ' + esc(c.equipe) : '')}</option>`).join('')}</select>` : '';
   const abasH = abas.length > 1 ? `<div class="tabs">${abas.map(([k, n]) => { const q = k === 'minhas' ? T.filter((t) => (pf === 'agente' ? t.agente_id : t.para_perfil === eu) && t.status !== 'feito').length : 0; return `<button data-taba="${k}" class="${UI.aba === k ? 'on' : ''}">${n}${q ? ` · ${q}` : ''}</button>`; }).join('')}</div>` : '';
-  const quadro = `<div class="kb">${COLS.map(([k, n]) => { const l = vis.filter((t) => t.status === k); return `<section class="kbc"><div class="kbh"><b>${n}</b><span>${l.length}</span></div>${l.map(card).join('') || '<div class="kbv">Nada aqui.</div>'}</section>`; }).join('')}</div>`;
+  const quadro = `<div class="kb">${COLS.map(([k, n]) => { const l = vis.filter((t) => t.status === k); return `<section class="kbc" data-kcol="${k}"><div class="kbh"><b>${n}</b><span>${l.length}</span></div>${l.map(card).join('') || '<div class="kbv">Nada aqui.</div>'}</section>`; }).join('')}</div>`;
   const sub = UI.aba === 'minhas' ? 'As que passaram para você e as que você criou para si. Mova o card conforme for fazendo e marque o checklist.'
     : UI.aba === 'gestao' ? 'Tarefas que a diretoria passa para o STO e os heads.' : pf === 'diretoria' ? 'Tarefas que os heads e o STO passaram para os agentes.' : 'Tarefas com prazo e checklist para os agentes.';
   return `<div class="top"><div><h1>${abas.length === 1 ? 'Minhas tarefas' : 'Tarefas'}</h1><div class="sub">${sub}</div></div><div class="ctrls">${filtros}${MODO.cria ? '<button class="btn p" id="tnova">Nova tarefa</button>' : ''}</div></div>${abasH}${acomp}${quadro}`;
@@ -154,4 +154,27 @@ export async function acoesTarefas(e, ctx, render) {
     const { error } = await sb.from('tarefas').delete().eq('id', b.dataset.tdel); if (error) return toast(error.message);
     closeM(); toast('Tarefa excluída.'); render();
   }
+}
+
+/* arrastar o card com o mouse de uma coluna para outra */
+let arrastando = null;
+export function ativarArrasto(render) {
+  if (window.__kbArrasto) return; window.__kbArrasto = true;
+  document.addEventListener('dragstart', (e) => {
+    const c = e.target.closest?.('.tk[draggable="true"]'); if (!c) return;
+    arrastando = c.dataset.tk; c.classList.add('arr'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', arrastando);
+  });
+  document.addEventListener('dragend', (e) => { e.target.closest?.('.tk')?.classList.remove('arr'); document.querySelectorAll('.kbc.alvo').forEach((x) => x.classList.remove('alvo')); arrastando = null; });
+  document.addEventListener('dragover', (e) => {
+    const col = arrastando && e.target.closest?.('.kbc[data-kcol]'); if (!col) return;
+    e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+    document.querySelectorAll('.kbc.alvo').forEach((x) => x !== col && x.classList.remove('alvo')); col.classList.add('alvo');
+  });
+  document.addEventListener('drop', (e) => {
+    const col = arrastando && e.target.closest?.('.kbc[data-kcol]'); if (!col) return;
+    e.preventDefault(); col.classList.remove('alvo');
+    const id = arrastando; arrastando = null;
+    const t = (MODO.lista || []).find((x) => x.id === id);
+    if (t && t.status !== col.dataset.kcol) mover(id, col.dataset.kcol, render);
+  });
 }

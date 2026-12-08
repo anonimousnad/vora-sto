@@ -726,3 +726,6 @@ button.prow.fbr:last-child{border-bottom:0}
 .mcfg .btn{margin-left:auto}
 .me>div:not(.av){flex:1;min-width:0;overflow:hidden}
 .me>div:not(.av) b,.me>div:not(.av) span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tk[draggable="true"]{cursor:grab}
+.tk.arr{opacity:.45}
+.kbc.alvo{outline:2px dashed var(--co);outline-offset:-2px;background:var(--co2)}
