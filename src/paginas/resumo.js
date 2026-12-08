@@ -1,6 +1,6 @@
 /* Resumo do dia: produtividade por equipe, faixas, discagens por hora, closers e pontos de atenção (alertas) */
 import { sb } from '../sb.js';
-import { $, esc, hm, fd, fdy, WDL, dow, addD, nf, today, pl, ic } from '../ui.js';
+import { $, esc, hm, fd, fdy, WDL, dow, addD, nf, today, pl, ic, MES } from '../ui.js';
 
 const UI = { dia: null };
 let HORAS = Array(14).fill(0);
@@ -14,7 +14,7 @@ export async function paginaResumo(ctx) {
   try {
     [eq, ag, ld, cf, ap] = await Promise.all([
       sb.from('equipes').select('*').eq('ativo', true).order('ordem'),
-      sb.from('agentes').select('id, nome, papel, equipe_id, escopo_equipe_id, ativo, ordem').order('ordem'),
+      sb.from('agentes').select('id, nome, papel, equipe_id, escopo_equipe_id, ativo, ordem, entrada').order('ordem'),
       sb.from('liderancas').select('*'),
       sb.from('configuracoes').select('*'),
       sb.from('apuracao_dia').select('data').order('data'),
@@ -46,12 +46,14 @@ export async function paginaResumo(ctx) {
 
   // ---- dados do mês: resultados, metas, qualidade e habilidades ----
   const mesAtual = today().slice(0, 7);
-  const [rcR, rrR, ocR, hbR, avR] = await Promise.all([
+  const desde90 = new Date(Date.now() - 90 * 864e5).toLocaleDateString('sv');
+  const [rcR, rrR, ocR, hbR, avR, ultR] = await Promise.all([
     sb.from('resultados_contas').select('agente_id, equipe_id, cadencia, faturamento, data').eq('mes', mesAtual + '-01'),
     sb.from('resultados_resumo').select('chave, valor').eq('mes', mesAtual + '-01'),
     perfil === 'closer' ? Promise.resolve({ data: [] }) : sb.from('ocorrencias').select('agente_id, providencia, aplicada_em, data_auditoria').gte('data_auditoria', mesAtual + '-01'),
     sb.from('habilidades').select('id, nome').order('ordem'),
     sb.from('avaliacoes_habilidade').select('agente_id, habilidade_id, nota, origem, data, criado_em').order('data').order('criado_em'),
+    sb.from('resultados_contas').select('agente_id, data').gte('data', desde90).not('agente_id', 'is', null).order('data', { ascending: false }).limit(5000),
   ]);
   const RC = rcR.data || [], RES = Object.fromEntries((rrR.data || []).map((x) => [x.chave, x.valor])), OC = ocR.data || [];
   const metaEq = (e) => { const k = Object.keys(RES).find((k) => k.startsWith('meta_equipe:') && N(k.slice(12)).split(' ')[0] === N(e.nome).split(' ')[0]); return k ? +RES[k] : null; };
@@ -87,12 +89,8 @@ export async function paginaResumo(ctx) {
   const lista = (nomes) => nomes.length <= 1 ? nomes.join('') : nomes.slice(0, -1).join(', ') + ' e ' + nomes[nomes.length - 1];
   const porEquipe = (itens) => { const g = {}; itens.forEach((x) => (g[eqDe(x.a)] ??= []).push(x)); return Object.entries(g); };
   const n1 = (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
-  // produtividade: faixa baixa no dia
-  if (datas.includes(d)) {
-    const baixos = ags.filter((a) => M[d]?.[a.id] && faixa(M[d][a.id].tempo) === 'Baixa').map((a) => ({ a, t: M[d][a.id].tempo }));
-    porEquipe(baixos).forEach(([e, l]) => { const med = l.reduce((s, x) => s + x.t, 0) / l.length;
-      alertas.push({ tp: 'Produtividade', cor: 'g', tx: `${lista(l.map((x) => x.a.nome))} (${EQN(e)}) ${l.length > 1 ? 'estão' : 'está'} com média de ${hm(med)} de tempo falado em ${fdy(d)}. Para sair da faixa baixa e chegar a ${hm(baixa)}, ${l.length > 1 ? 'precisam' : 'precisa'} de mais ${hm(baixa - med)} por dia.`, sub: 'faixa de produtividade' }); });
-  }
+  // (alertas de produtividade saíram do resumo: aqui ficam só resultado, cadência e acompanhamento)
+
   // cadência do mês
   const porAg = {}; for (const r of RC) if (r.agente_id && r.cadencia != null) { const x = (porAg[r.agente_id] ??= { s: 0, n: 0 }); x.s += r.cadencia; x.n++; }
   const cadAlta = Object.entries(porAg).map(([id, x]) => ({ a: AG(id), m: x.s / x.n })).filter((x) => x.a && vis(x.a) && x.m > alertaCad);
@@ -134,11 +132,25 @@ export async function paginaResumo(ctx) {
     minhas = `<div class="card mb mp"><div class="row"><h2 style="margin:0">Minhas pendências</h2>${it.length ? `<span class="tag co">${it.length}</span>` : ''}</div>${it.length ? `<div class="list">${it.join('')}</div>` : '<div class="empty">Nada pendente.</div>'}</div>`;
   }
 
+  // ---- sem venda: zerados no mês e mais de 5 dias sem vender (estratégico: quem precisa de atenção agora) ----
+  const hoje0 = today(), ult = {}; for (const r of ultR.data || []) if (r.data && !ult[r.agente_id]) ult[r.agente_id] = r.data;
+  const diasDe = (iso) => Math.round((new Date(hoje0 + 'T12:00:00') - new Date(iso + 'T12:00:00')) / 864e5);
+  const doMes = new Set(RC.map((r) => r.agente_id));
+  const zerados = ags.filter((a) => !doMes.has(a.id)), parados = ags.filter((a) => doMes.has(a.id) && ult[a.id] && diasDe(ult[a.id]) > 5).sort((a, b) => ult[a.id].localeCompare(ult[b.id]));
+  const pill = (a, txt) => `<a class="svp" href="#agente" data-ficha="${a.id}"><b>${esc(a.nome)}</b><span>${txt}</span></a>`;
+  const porEq = (l, f) => equipes.map((e) => [e, l.filter((a) => eqDe(a) === e.id)]).filter(([, x]) => x.length).map(([e, x]) => `<div class="sveq"><span class="sm mut">${esc(e.nome)}</span><div class="svl">${x.map(f).join('')}</div></div>`).join('');
+  const semVenda = (zerados.length || parados.length) ? `<div class="card mb"><div class="row"><h2 style="margin:0">Sem venda</h2><span class="sp"></span><span class="sm mut">mês de ${MES[+mesAtual.slice(5) - 1]}</span></div>
+    <div class="grid g2" style="margin-top:10px"><div><div class="row" style="gap:8px"><b>Zerados no mês</b><span class="tag co">${zerados.length}</span></div>
+      ${zerados.length ? porEq(zerados, (a) => pill(a, a.entrada && a.entrada >= mesAtual + '-01' ? `entrou em ${fdy(a.entrada).slice(0, 5)}` : ult[a.id] ? `última venda há ${diasDe(ult[a.id])} dias` : 'sem venda nos últimos 90 dias')) : '<p class="sm mut">Todos já venderam no mês.</p>'}</div>
+    <div><div class="row" style="gap:8px"><b>Mais de 5 dias sem vender</b><span class="tag yl">${parados.length}</span></div>
+      ${parados.length ? porEq(parados, (a) => pill(a, `${diasDe(ult[a.id])} dias · última em ${fdy(ult[a.id]).slice(0, 5)}`)) : '<p class="sm mut">Ninguém parado há mais de 5 dias.</p>'}</div></div></div>` : '';
+
   const nomesFx = (k) => ags.filter((a) => M[d]?.[a.id] && faixa(M[d][a.id].tempo) === k).map((a) => esc(a.nome)).join(', ') || '—';
   const f0 = fx(ags);
   const perCtl = `<div class="pc"><button class="btn s" data-rd="-1" aria-label="Dia anterior">${ic('chev', 16)}</button><input type="date" id="rdia" value="${d}" aria-label="Data"><button class="btn s" data-rd="1" aria-label="Próximo dia"><span style="display:inline-flex;transform:rotate(180deg)">${ic('chev', 16)}</span></button></div>`;
   return `<div class="top"><div><h1>Resumo</h1><div class="sub">${WDL[dow(d)][0].toUpperCase() + WDL[dow(d)].slice(1)}, ${fdy(d)}</div></div><div class="ctrls">${perCtl}</div></div>
   ${minhas}
+  ${semVenda}
   <div class="card mb"><div class="row"><h2 style="margin:0">Pontos de atenção</h2><span class="sp"></span>${alertas.length ? `<span class="tag co">${alertas.length}</span>` : ''}</div>${alertas.length ? `<div class="list">${alertas.map((a) => `<div class="li"><span class="dot ${a.cor}"></span><div class="tx"><b class="sm">${esc(a.tx)}</b><div class="sm mut">${esc(a.tp)} · ${a.sub}</div></div></div>`).join('')}</div>` : '<div class="empty">Nenhum ponto de atenção.</div>'}</div>
   <div class="grid g2 mb">${equipes.map(team).join('')}</div>
   <div class="grid g2 mb"><div class="card"><h2>Faixa de produtividade</h2>${stack(f0)}

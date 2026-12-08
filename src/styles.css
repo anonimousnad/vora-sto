@@ -781,3 +781,10 @@ button.rst:hover{border-color:var(--co)}
 .rstl>.feedback{border-left-color:var(--co)}
 .aviso.pote{border-left-color:#D99A0E;background:linear-gradient(0deg,#FFF8E6,#FFF8E6)}
 .aviso.pote b::before{content:'';display:inline-block;width:10px;height:10px;border-radius:50%;background:#F2B705;margin-right:6px;box-shadow:0 0 0 2px #FBE08A}
+/* resumo: sem venda */
+.sveq{margin-top:10px}
+.svl{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+a.svp{display:inline-flex;flex-direction:column;gap:1px;padding:7px 11px;border:1px solid var(--ln);border-radius:10px;text-decoration:none;color:var(--ink);background:var(--sf);min-width:120px}
+a.svp:hover{border-color:var(--co)}
+a.svp b{font-size:13.5px}
+a.svp span{font-size:11.5px;color:var(--mut)}
