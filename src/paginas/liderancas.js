@@ -9,7 +9,7 @@ export async function lidStats() {
     sb.from('agentes').select('id, nome, equipe_id, papel, ativo'),
     sb.from('feedbacks').select('agente_id, status, prazo, aplicado_em, atribuido_a, criado_em, conteudo'),
     sb.from('solicitacoes').select('*'),
-    sb.from('ocorrencias').select('agente_id, erro_id, data_auditoria, aplicacao_responsavel, providencia, aplicada_em'),
+    sb.from('ocorrencias').select('agente_id, erro_id, tipo, motivo, data_auditoria, aplicacao_responsavel, providencia, aplicada_em'),
     sb.from('erros_catalogo').select('id, curto'),
   ]);
   const AG = (id) => (ag.data || []).find((a) => a.id === id)?.nome || '';
@@ -33,7 +33,7 @@ export async function lidStats() {
       acP: acL.length, ocP: ocL.length,
       pendL: pendL.map((f) => ({ ag: AG(f.agente_id), tx: f.conteudo?.tipo || 'Feedback', ideia: f.conteudo?.ideia || '', prazo: f.prazo, venc: f.prazo && new Date(f.prazo) < new Date() })),
       acL: acL.map((x) => ({ ag: AG(x.agente_id), tx: x.texto, prazo: x.prazo })),
-      ocL: ocL.map((o) => ({ ag: AG(o.agente_id), tx: ER(o.erro_id), prov: o.providencia, d: o.data_auditoria })),
+      ocL: ocL.map((o) => ({ ag: AG(o.agente_id), tx: o.tipo === 'administrativa' ? (o.motivo || 'Administrativa') : ER(o.erro_id), prov: o.providencia, d: o.data_auditoria })),
       recentes: recentes.map((f) => ({ ag: AG(f.agente_id), tx: f.conteudo?.tipo || 'Feedback', d: f.aplicado_em })) };
   });
 }

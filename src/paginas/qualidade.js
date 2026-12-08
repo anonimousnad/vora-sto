@@ -5,7 +5,9 @@ import { $, esc, fdy, ini, today, MES, ic, toast, modal, closeM } from '../ui.js
 const UI = { tab: 'oc', team: null, open: {} };
 let D = null;
 const MATRIZ = { LEVE: { v: 30, passos: ['Advertência verbal', 'Advertência escrita', 'Advertência escrita', 'Multa'] }, GRAVE: { v: 30, passos: ['Advertência escrita', 'Multa', 'Perda da conta'] }, 'MUITO GRAVE': { v: 60, passos: ['Multa e/ou perda da conta'] } };
-const PROV = ['Advertência verbal', 'Advertência escrita', 'Multa', 'Perda da conta', 'Multa e/ou perda da conta', 'Demissão', 'Sem providência'];
+const PROV = ['Advertência verbal', 'Advertência escrita', 'Multa', 'Perda da conta', 'Multa e/ou perda da conta', 'Suspensão', 'Demissão', 'Sem providência'];
+const MOTIVOS = ['Atraso', 'Falta não justificada', 'Saída antecipada', 'Pausa ou intervalo excedido', 'Conduta ou postura', 'Uso indevido do celular', 'Descumprimento de regra interna', 'Desrespeito a colega ou gestor', 'Outro'];
+const adm = (o) => o?.tipo === 'administrativa';
 const fdt = (iso) => iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 const gtag = (g) => `<span class="tag ${g === 'LEVE' ? '' : g === 'GRAVE' ? 'co' : 'dk'}">${g === 'MUITO GRAVE' ? 'Muito grave' : g[0] + g.slice(1).toLowerCase()}</span>`;
 const cap = (s) => s ? s[0] + s.slice(1).toLowerCase() : '';
@@ -27,6 +29,7 @@ async function carregar() {
 }
 const AG = (id) => D.agentes.find((a) => a.id === id);
 const ER = (id) => D.erros.find((e) => e.id === id);
+const titulo = (o) => adm(o) ? (o.motivo || 'Ocorrência administrativa') : (ER(o.erro_id)?.curto || 'Erro');
 const EQ = (id) => D.equipes.find((e) => e.id === id);
 const quem = (x) => !x || x === 'sto' ? 'STO' : D.liderancas.find((l) => l.id === x)?.nome || 'Head';
 // recorrência: posição da ocorrência no mês do agente (qualquer erro)
@@ -58,8 +61,8 @@ export async function paginaQualidade(ctx) {
         .sort((a, b) => b.d - a.d || b.p - a.p || b.l[0].data_auditoria.localeCompare(a.l[0].data_auditoria));
       const card = (o) => {
         const er = ER(o.erro_id), n = nMes(o), st = ocSt(o);
-        return `<div class="fbc ${st === 'Aguardando decisão' ? 'venc' : st === 'Aguardando aplicação' ? 'pend' : ''}" style="cursor:default"><div class="fbh"><div><b>${esc(er?.curto || 'Erro')}</b><small>${esc(cap(er?.categoria))} · auditoria ${fdy(o.data_auditoria)}${o.cliente ? ' · cliente ' + esc(o.cliente) : ''}</small></div>${er ? gtag(er.gravidade) : ''}</div>
-        <div class="fs"><div class="lbl">Providência</div><p class="c2">${n}ª ocorrência do mês · sugestão: ${esc(sugerir(er, n))}${o.providencia ? ` · decidida: <b>${esc(o.providencia)}</b>` : ''}</p></div>
+        return `<div class="fbc ${st === 'Aguardando decisão' ? 'venc' : st === 'Aguardando aplicação' ? 'pend' : ''}" style="cursor:default"><div class="fbh"><div><b>${esc(titulo(o))}</b><small>${adm(o) ? `Administrativa · ${fdy(o.data_auditoria)}` : `${esc(cap(er?.categoria))} · auditoria ${fdy(o.data_auditoria)}${o.cliente ? ' · cliente ' + esc(o.cliente) : ''}`}</small></div>${adm(o) ? '<span class="tag ln">Administrativa</span>' : er ? gtag(er.gravidade) : ''}</div>
+        <div class="fs"><div class="lbl">Providência</div><p class="c2">${n}ª ocorrência do mês${adm(o) ? '' : ` · sugestão: ${esc(sugerir(er, n))}`}${o.providencia ? ` · decidida: <b>${esc(o.providencia)}</b>` : ''}${+o.desconto ? ` · multa de ${brl0(o.desconto)}` : ''}</p></div>
         <div class="fbf"><span>${octag(st)}</span><span style="display:flex;gap:6px">${st === 'Aguardando aplicação' && podeConfirmar(ctx, o) ? `<button class="btn s p" data-oca="${o.id}">Confirmar aplicação</button>` : ''}<button class="btn s" data-oc="${o.id}">Abrir</button></span></div></div>`;
       };
       body = `${meuEq ? '' : `<div style="margin-bottom:14px"><button class="btn s" data-qteam="">${ic('chev', 16)} Todas as equipes</button></div>`}<h2>${esc(EQ(UI.team)?.nome || '')}</h2>${blocks.map((b) => { const a = AG(b.ag); return `<details class="agb ${b.d ? 'venc' : b.p ? 'pend' : ''}" data-qab="${b.ag}" ${UI.open[b.ag] ? 'open' : ''}><summary><span class="av">${esc(ini(a?.nome || '?'))}</span><b>${esc(a?.nome || '')}</b><span class="agc">${b.d ? `<span class="tag co">${b.d} a decidir</span>` : ''}${b.p ? `<span class="tag ln">${b.p} a aplicar</span>` : ''}<span class="tag">${b.l.length} ocorrência${b.l.length > 1 ? 's' : ''}</span></span><span class="sp"></span><span class="sm mut">última em ${fdy(b.l.map((o) => o.data_auditoria).sort().pop())}</span></summary><div class="fbg">${b.l.map(card).join('')}</div></details>`; }).join('') || '<div class="card"><div class="empty">Nenhuma ocorrência nesta equipe.</div></div>'}`;
@@ -71,7 +74,7 @@ export async function paginaQualidade(ctx) {
     <div class="scroll"><table class="t"><thead><tr><th>Gravidade</th><th>1ª</th><th>2ª</th><th>3ª</th><th>4ª</th><th class="n">Valor da multa</th></tr></thead><tbody>${Object.entries(MATRIZ).map(([g, m]) => `<tr><td>${gtag(g)}</td>${[0, 1, 2, 3].map((i) => `<td class="sm">${m.passos[i] ? esc(m.passos[i]) : '<span class="mut">' + esc(m.passos[m.passos.length - 1]) + '</span>'}</td>`).join('')}<td class="n">R$ ${m.v}</td></tr>`).join('')}</tbody></table></div>
     <p class="sm mut" style="margin-top:10px">* Demissão: somente para o erro "Nome ou localização real".</p></div>`;
   }
-  return `<div class="top"><div><h1>Qualidade e auditorias</h1><div class="sub">O sistema sugere a providência pela matriz. A decisão é da administradora e a aplicação é confirmada por ela ou pelo head atribuído.</div></div><div class="ctrls">${CRIA.includes(ctx.perfil.perfil) ? '<button class="btn p" id="novaoc">Nova ocorrência</button>' : ''}</div></div>
+  return `<div class="top"><div><h1>Qualidade e auditorias</h1><div class="sub">Ocorrências técnicas (erros nas ligações, com sugestão da matriz) e administrativas (atraso, falta, conduta e outros motivos). Multas viram desconto no salário do mês.</div></div><div class="ctrls">${CRIA.includes(ctx.perfil.perfil) ? '<button class="btn p" id="novaoc">Nova ocorrência</button>' : ''}</div></div>
   <div class="tabs" id="tq">${[['oc', 'Ocorrências'], ['cat', 'Catálogo de erros'], ['mat', 'Matriz de recorrência']].map(([k, n]) => `<button data-v="${k}" class="${UI.tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>${body}`;
 }
 
@@ -79,38 +82,61 @@ async function ver(ctx, o) {
   const er = ER(o.erro_id);
   let audio = '';
   if (o.audio_path) { const { data } = await sb.storage.from('audios').createSignedUrl(o.audio_path, 3600); if (data?.signedUrl) audio = /\.(wav|mp3|mp2|ogg|m4a)$/i.test(o.audio_path) ? `<audio controls src="${data.signedUrl}" style="width:100%;margin-top:10px"></audio>` : `<p><a href="${data.signedUrl}" target="_blank" rel="noopener">Abrir evidência</a></p>`; }
-  modal(`<h2>${esc(AG(o.agente_id)?.nome || '')} · ${esc(er?.curto || '')}</h2><dl class="meta"><dt>Gravidade</dt><dd>${er ? gtag(er.gravidade) : '—'}</dd><dt>Ligação</dt><dd>${o.data_ligacao ? fdy(o.data_ligacao) : '—'}</dd><dt>Auditoria</dt><dd>${fdy(o.data_auditoria)}</dd>${o.cliente ? `<dt>Cliente</dt><dd>${esc(o.cliente)}</dd>` : ''}<dt>Providência</dt><dd>${esc(o.providencia || 'A decidir')}${+o.desconto ? ` · desconto de ${brl0(o.desconto)} no salário` : ''}</dd><dt>Aplicação</dt><dd>${esc(quem(o.aplicacao_responsavel))}${o.aplicada_em ? ' · confirmada em ' + fdt(o.aplicada_em) : ''}</dd></dl>${o.descricao ? `<div class="quote" style="white-space:pre-line;margin-top:14px">${esc(o.descricao)}</div>` : ''}${o.observacao ? `<p class="sm" style="margin-top:10px">${esc(o.observacao)}</p>` : ''}${audio}
+  modal(`<h2>${esc(AG(o.agente_id)?.nome || '')} · ${esc(titulo(o))}</h2><dl class="meta"><dt>Tipo</dt><dd>${adm(o) ? 'Administrativa' : 'Erro técnico na ligação'}</dd>${adm(o) ? `<dt>Data do ocorrido</dt><dd>${fdy(o.data_auditoria)}</dd>` : `<dt>Gravidade</dt><dd>${er ? gtag(er.gravidade) : '—'}</dd><dt>Ligação</dt><dd>${o.data_ligacao ? fdy(o.data_ligacao) : '—'}</dd><dt>Auditoria</dt><dd>${fdy(o.data_auditoria)}</dd>`}${o.cliente ? `<dt>Cliente</dt><dd>${esc(o.cliente)}</dd>` : ''}<dt>Providência</dt><dd>${esc(o.providencia || 'A decidir')}${+o.desconto ? ` · multa de ${brl0(o.desconto)} descontada no salário` : ''}</dd><dt>Aplicação</dt><dd>${esc(quem(o.aplicacao_responsavel))}${o.aplicada_em ? ' · confirmada em ' + fdt(o.aplicada_em) : ''}</dd></dl>${o.descricao ? `<div class="quote" style="white-space:pre-line;margin-top:14px">${esc(o.descricao)}</div>` : ''}${o.observacao ? `<p class="sm" style="margin-top:10px">${esc(o.observacao)}</p>` : ''}${audio}
   <div class="foot">${podeEditar(ctx, o) ? `<button class="btn" data-ocedit="${o.id}">Editar</button>` : ''}<button class="btn" data-close>Fechar</button></div>`, true);
 }
 
-function form(ctx, render, o) {
-  const v = o || { agente_id: '', cliente: '', data_ligacao: '', data_auditoria: today(), erro_id: '', descricao: '', observacao: '', providencia: '', aplicacao_responsavel: 'sto' };
-  const cats = [...new Set(D.erros.map((e) => e.categoria))];
+function form(ctx, render, o, tipoIni) {
+  const v = o || { tipo: tipoIni || 'tecnica', agente_id: '', cliente: '', data_ligacao: '', data_auditoria: today(), erro_id: '', motivo: '', descricao: '', observacao: '', providencia: '', aplicacao_responsavel: 'sto' };
+  const cats = [...new Set(D.erros.map((e) => e.categoria))], outro = v.motivo && !MOTIVOS.includes(v.motivo);
   modal(`<h2>${o ? 'Ocorrência' : 'Nova ocorrência'}</h2><form class="form" id="foc">
+  <div class="otp" id="otipo" role="radiogroup" aria-label="Tipo de ocorrência">${[['tecnica', 'Erro técnico na ligação', 'Auditoria de ligação, com o catálogo de erros e a matriz'], ['administrativa', 'Administrativa ou disciplinar', 'Atraso, falta, conduta, regra interna e outros motivos']].map(([k, n, d]) => `<button type="button" role="radio" data-ot="${k}" aria-checked="${(v.tipo || 'tecnica') === k}" class="${(v.tipo || 'tecnica') === k ? 'on' : ''}"><b>${n}</b><span>${d}</span></button>`).join('')}</div>
   <div class="fr"><label class="f">Agente<select id="oag" required><option value="">Escolher</option>${D.agentes.filter((a) => a.papel === 'agente' && (a.ativo || a.id === v.agente_id) && (ctx.perfil.perfil !== 'lider' || a.equipe_id === D.liderancas.find((l) => l.id === ctx.perfil.lideranca_id)?.equipe_id)).map((a) => `<option value="${a.id}" ${v.agente_id === a.id ? 'selected' : ''}>${esc(a.nome)} · ${esc(EQ(a.equipe_id)?.nome || '')}</option>`).join('')}</select></label>
-  <label class="f">Cliente (se houver)<input type="text" id="ocli" value="${esc(v.cliente || '')}"></label></div>
-  <div class="fr"><label class="f">Data da ligação<input type="date" id="olig" value="${v.data_ligacao || ''}"></label><label class="f">Data da auditoria<input type="date" id="oaud" value="${v.data_auditoria}" required></label></div>
-  <label class="f">Erro<select id="oerr" required><option value="">Escolher no catálogo</option>${cats.map((c) => `<optgroup label="${esc(c)}">${D.erros.filter((e) => e.categoria === c).map((e) => `<option value="${e.id}" ${+v.erro_id === e.id ? 'selected' : ''}>${esc(e.curto)} · ${e.gravidade}</option>`).join('')}</optgroup>`).join('')}</select></label>
+  <label class="f"><span id="oaudl">Data da auditoria</span><input type="date" id="oaud" value="${v.data_auditoria}" required></label></div>
+  <div class="ot-tec"><div class="fr"><label class="f">Data da ligação<input type="date" id="olig" value="${v.data_ligacao || ''}"></label><label class="f">Cliente (se houver)<input type="text" id="ocli" value="${esc(v.cliente || '')}"></label></div>
+  <label class="f">Erro<select id="oerr"><option value="">Escolher no catálogo</option>${cats.map((c) => `<optgroup label="${esc(c)}">${D.erros.filter((e) => e.categoria === c).map((e) => `<option value="${e.id}" ${+v.erro_id === e.id ? 'selected' : ''}>${esc(e.curto)} · ${e.gravidade}</option>`).join('')}</optgroup>`).join('')}</select></label></div>
+  <div class="ot-adm"><div class="fr"><label class="f">Motivo<select id="omot"><option value="">Escolher</option>${MOTIVOS.map((m) => `<option ${v.motivo === m || (m === 'Outro' && outro) ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
+  <label class="f" id="omotow">Qual motivo<input id="omoto" maxlength="80" value="${outro ? esc(v.motivo) : ''}" placeholder="Descreva em poucas palavras"></label></div></div>
   <div id="osug" class="note"></div>
-  <label class="f">Descrição / trecho da ligação<textarea id="odesc" rows="6">${esc(v.descricao || '')}</textarea></label>
+  <label class="f"><span id="odescl">Descrição / trecho da ligação</span><textarea id="odesc" rows="5">${esc(v.descricao || '')}</textarea></label>
   <label class="f">Observações<textarea id="oobs" rows="2">${esc(v.observacao || '')}</textarea></label>
   <div class="fr"><label class="f">Providência decidida<select id="oprov"><option value="">Ainda não decidida</option>${PROV.map((p) => `<option ${v.providencia === p ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
-  <label class="f">Quem aplica e confirma<select id="oatr"><option value="sto">STO</option>${D.liderancas.filter((l) => l.ativo).map((l) => `<option value="${l.id}" ${v.aplicacao_responsavel === l.id ? 'selected' : ''}>${esc(l.nome)}</option>`).join('')}</select></label>
-  ${ctx.perfil.perfil === 'admin' ? '<label class="f">Áudio ou evidência<input type="file" id="oevi"></label>' : ''}</div>
-  <label class="f" id="odw">Desconto no salário (R$)<input id="odes" inputmode="decimal" value="${v.desconto != null ? String(v.desconto).replace('.', ',') : ''}" placeholder="Sem desconto"><small class="mut">Entra no cálculo salarial do mês da auditoria e sai na folha.</small></label>
+  <label class="f">Quem aplica e confirma<select id="oatr"><option value="sto">STO</option>${D.liderancas.filter((l) => l.ativo).map((l) => `<option value="${l.id}" ${v.aplicacao_responsavel === l.id ? 'selected' : ''}>${esc(l.nome)}</option>`).join('')}</select></label></div>
+  <label class="f" id="odw">Valor da multa (R$)<input id="odes" inputmode="decimal" value="${v.desconto != null ? String(v.desconto).replace('.', ',') : ''}" placeholder="0,00"><small class="mut">É descontado do salário do mês da ocorrência e sai na folha.</small></label>
+  ${ctx.perfil.perfil === 'admin' ? '<label class="f">Áudio ou evidência<input type="file" id="oevi"></label>' : ''}
   <div class="err" id="oerr2"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`, true);
+  let tipo = v.tipo || 'tecnica';
+  const temMulta = () => /multa/i.test($('#oprov').value);
   const sug = () => {
-    const ag = $('#oag').value, er = ER(+$('#oerr').value), aud = $('#oaud').value;
+    const ag = $('#oag').value, aud = $('#oaud').value, a = adm({ tipo });
     if (ag && !o && !$('#oatr').dataset.touched) { const l = D.liderancas.find((x) => x.equipe_id === AG(ag)?.equipe_id); if (l) $('#oatr').value = l.id; }
+    $('#odw').style.display = temMulta() || +String($('#odes').value).replace(',', '.') ? '' : 'none';
+    $('#omotow').style.display = $('#omot').value === 'Outro' ? '' : 'none';
+    const cnt = ag ? D.ocorr.filter((x) => x.agente_id === ag && x.data_auditoria.slice(0, 7) === aud.slice(0, 7) && x.id !== o?.id && x.data_auditoria <= aud).length + 1 : 0;
+    if (a) { $('#osug').innerHTML = ag ? `Esta é a ${cnt}ª ocorrência de ${esc(AG(ag).nome)} no mês (somando técnicas e administrativas).${temMulta() ? ' Informe o valor da multa: ele entra como desconto no salário.' : ''}` : 'Escolha o agente e o motivo.'; return; }
+    const er = ER(+$('#oerr').value);
     if (!ag || !er) { $('#osug').innerHTML = 'Escolha agente e erro para ver a gravidade e a sugestão da matriz.'; return; }
-    const cnt = D.ocorr.filter((x) => x.agente_id === ag && x.data_auditoria.slice(0, 7) === aud.slice(0, 7) && x.id !== o?.id && x.data_auditoria <= aud).length + 1;
-    if (/multa/i.test($('#oprov').value) && !$('#odes').value && MATRIZ[er.gravidade]) $('#odes').value = MATRIZ[er.gravidade].v;
+    if (temMulta() && !$('#odes').value && MATRIZ[er.gravidade]) $('#odes').value = MATRIZ[er.gravidade].v;
     $('#osug').innerHTML = `<b>${esc(cap(er.categoria))} · ${er.gravidade}</b>. Esta é a ${cnt}ª ocorrência de ${esc(AG(ag).nome)} no mês. Sugestão da matriz: <b>${esc(sugerir(er, cnt))}</b>. Decida abaixo.`;
   };
-  ['#oag', '#oerr', '#oaud', '#oprov'].forEach((s) => $(s).addEventListener('change', sug)); $('#oatr').addEventListener('change', (e) => (e.target.dataset.touched = 1)); sug();
+  const ajTipo = () => {
+    const a = tipo === 'administrativa';
+    document.querySelectorAll('#otipo [data-ot]').forEach((b) => { const on = b.dataset.ot === tipo; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+    document.querySelector('.ot-tec').style.display = a ? 'none' : ''; document.querySelector('.ot-adm').style.display = a ? '' : 'none';
+    $('#oerr').required = !a; $('#omot').required = a;
+    $('#oaudl').textContent = a ? 'Data do ocorrido' : 'Data da auditoria';
+    $('#odescl').textContent = a ? 'O que aconteceu' : 'Descrição / trecho da ligação';
+    sug();
+  };
+  document.querySelectorAll('#otipo [data-ot]').forEach((b) => b.addEventListener('click', () => { tipo = b.dataset.ot; ajTipo(); }));
+  ['#oag', '#oerr', '#oaud', '#oprov', '#omot', '#odes'].forEach((s2) => $(s2).addEventListener('change', sug)); $('#oatr').addEventListener('change', (e) => (e.target.dataset.touched = 1)); ajTipo();
   $('#foc').addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    const x = { agente_id: $('#oag').value, cliente: $('#ocli').value.trim() || null, data_ligacao: $('#olig').value || null, data_auditoria: $('#oaud').value, erro_id: +$('#oerr').value, descricao: $('#odesc').value, observacao: $('#oobs').value, providencia: $('#oprov').value || null, aplicacao_responsavel: $('#oatr').value, desconto: (() => { const t = $('#odes').value.trim(); if (!t) return null; const n = +t.replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'); return isNaN(n) || n <= 0 ? null : Math.round(n * 100) / 100; })() };
+    const a = tipo === 'administrativa', mot = $('#omot').value === 'Outro' ? ($('#omoto').value.trim() || 'Outro') : $('#omot').value;
+    const desconto = (() => { const t = $('#odes').value.trim(); if (!t) return null; const n = +t.replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'); return isNaN(n) || n <= 0 ? null : Math.round(n * 100) / 100; })();
+    if (temMulta() && !desconto) return ($('#oerr2').textContent = 'Informe o valor da multa.');
+    const x = { tipo, agente_id: $('#oag').value, data_auditoria: $('#oaud').value, descricao: $('#odesc').value, observacao: $('#oobs').value, providencia: $('#oprov').value || null, aplicacao_responsavel: $('#oatr').value, desconto,
+      cliente: a ? null : $('#ocli').value.trim() || null, data_ligacao: a ? null : $('#olig').value || null, erro_id: a ? null : +$('#oerr').value, motivo: a ? mot : null };
     if (o && o.providencia !== x.providencia) { x.aplicada_em = null; x.aplicada_por = null; }
     const r = o ? await sb.from('ocorrencias').update(x).eq('id', o.id).select('id').single() : await sb.from('ocorrencias').insert({ ...x, criado_por: ctx.perfil.id }).select('id').single();
     if (r.error) return ($('#oerr2').textContent = r.error.message);

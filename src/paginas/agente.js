@@ -156,8 +156,8 @@ export async function paginaAgente(ctx) {
     const erN = (id) => (er.data || []).find((x) => x.id === id);
     const pode = ['admin', 'suporte', 'diretoria', 'lider'].includes(perfil);
     corpo = `<div class="card">${pode ? '<div class="row mb"><span class="sp"></span><button class="btn p s" id="fanoc">Nova ocorrência</button></div>' : ''}
-      ${OC.length ? OC.map((o) => `<button class="prow fbr" data-faoc="${o.id}"><span class="prt"><b>${esc(erN(o.erro_id)?.curto || 'Ocorrência')}</b><span class="sm mut">${fdy(o.data_auditoria)} · ${esc(o.providencia || 'providência a decidir')}${o.providencia && o.providencia !== 'Sem providência' && !o.aplicada_em ? ' · aguardando aplicação' : ''}</span></span>
-        <span class="prv">${+o.desconto ? `<span class="tag co">desconto ${brl2(o.desconto)}</span>` : '<span class="sm mut">sem desconto</span>'}</span></button>`).join('') : '<div class="empty">Nenhuma ocorrência.</div>'}</div>`;
+      ${OC.length ? OC.map((o) => `<button class="prow fbr" data-faoc="${o.id}"><span class="prt"><b>${esc(o.tipo === 'administrativa' ? (o.motivo || 'Ocorrência administrativa') : (erN(o.erro_id)?.curto || 'Ocorrência'))}</b><span class="sm mut">${o.tipo === 'administrativa' ? 'Administrativa · ' : ''}${fdy(o.data_auditoria)} · ${esc(o.providencia || 'providência a decidir')}${o.providencia && o.providencia !== 'Sem providência' && !o.aplicada_em ? ' · aguardando aplicação' : ''}</span></span>
+        <span class="prv">${+o.desconto ? `<span class="tag co">multa ${brl2(o.desconto)}</span>` : '<span class="sm mut">sem desconto</span>'}</span></button>`).join('') : '<div class="empty">Nenhuma ocorrência.</div>'}</div>`;
   } else if (FA.aba === 'salario') {
     let X = null; try { X = (await calcularMes(mes)).pessoas.find((x) => x.pessoa === 'ag:' + a.id); } catch (e) { corpo = `<div class="card">${esc(e.message)}</div>`; }
     if (X && !X.regraOk) corpo = '<div class="card"><div class="empty">A regra salarial dos agentes ainda não foi cadastrada.</div></div>';

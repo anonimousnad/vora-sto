@@ -40,7 +40,7 @@ export async function paginaRelatorios(ctx) {
     rr = await sb.from('resultados_resumo').select('*').gte('mes', mIni).lte('mes', P.fim);
     ldd = (await sb.from('leads_dia').select('data, agente_id, qtd').gte('data', mIni).lte('data', P.fim)).data || [];
     pd = await todas(() => sb.from('produtividade_dia').select('data, agente_id, tempo, contatos, atendidas, discagens').gte('data', P.aIni).lte('data', P.fim).order('data').order('agente_id'));
-    oc = perfil === 'closer' ? { data: [] } : await sb.from('ocorrencias').select('agente_id, erro_id, data_auditoria, providencia').gte('data_auditoria', P.ini).lte('data_auditoria', P.fim);
+    oc = perfil === 'closer' ? { data: [] } : await sb.from('ocorrencias').select('agente_id, erro_id, tipo, motivo, data_auditoria, providencia').gte('data_auditoria', P.ini).lte('data_auditoria', P.fim);
   } catch (e) { return `<div class="card">Não foi possível montar o relatório: ${esc(e.message)}</div>`; }
   const cfg = Object.fromEntries((cf.data || []).map((x) => [x.chave, x.valor]));
   const metaInd = +(cfg.meta_individual ?? 7), alerta = +(cfg.alerta_cadencia_dias ?? 7);
@@ -98,7 +98,7 @@ export async function paginaRelatorios(ctx) {
 
   // ocorrências por tipo
   const { data: er } = await sb.from('erros_catalogo').select('id, curto');
-  const ocCat = {}; (oc.data || []).filter((o) => ids.has(o.agente_id)).forEach((o) => { const c = er?.find((e) => e.id === o.erro_id)?.curto || 'Erro'; ocCat[c] = (ocCat[c] || 0) + 1; });
+  const ocCat = {}; (oc.data || []).filter((o) => ids.has(o.agente_id)).forEach((o) => { const c = o.tipo === 'administrativa' ? (o.motivo || 'Administrativa') : er?.find((e) => e.id === o.erro_id)?.curto || 'Erro'; ocCat[c] = (ocCat[c] || 0) + 1; });
   const ocTop = Object.entries(ocCat).sort((a, b) => b[1] - a[1])[0];
 
   // leitura e ações
