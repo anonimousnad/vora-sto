@@ -18,7 +18,7 @@ const AG = (id) => D.agentes.find((a) => a.id === id);
 
 const linhas = (lista) => lista.map((a, i) => `<tr class="${a.ativo ? '' : 'inat'}"><td>${i + 1}</td>
   <td><div class="who"><span class="av">${esc(ini(a.nome))}</span><div><b>${esc(a.nome)}</b><small>${a.papel === 'closer' ? esc(a.rotulo || D.equipes.find((e) => e.id === a.escopo_equipe_id)?.nome || 'Geral') : ''}</small></div></div></td>
-  <td><div class="chips">${(a.agente_ramais || []).sort((x, y) => x.desde.localeCompare(y.desde)).map((r) => `<span class="chip" title="desde ${fdy(r.desde)}${r.ate ? ' até ' + fdy(r.ate) : ''}">${esc(r.ramal)}${r.ate ? ' até ' + fdy(r.ate).slice(0, 5) : ''}<button data-rmr="${r.id}" aria-label="Remover ramal">×</button></span>`).join('')}<button class="btn s" data-addr="${a.id}">+ ramal</button></div></td>
+  <td><div class="chips">${(a.agente_ramais || []).sort((x, y) => x.desde.localeCompare(y.desde)).map((r) => `<span class="chip" title="desde ${fdy(r.desde)}${r.ate ? ' até ' + fdy(r.ate) : ''}">${esc(r.ramal)}${r.ate ? ' até ' + fdy(r.ate).slice(0, 5) : ''}<button data-rmr="${r.id}" class="chx" title="Apagar ou encerrar o ramal" aria-label="Apagar ramal">×</button></span>`).join('')}<button class="btn s" data-addr="${a.id}">+ ramal</button></div></td>
   <td><div class="chips">${(a.agente_nomes || []).map((n) => `<span class="chip">${esc(n.nome)}<button data-rmn="${n.id}" aria-label="Remover nome">×</button></span>`).join('')}<button class="btn s" data-addn="${a.id}">+ nome</button></div></td>
   <td><button class="btn s" data-tog="${a.id}">${a.ativo ? 'Ativo' : 'Inativo'}</button></td>
   <td><button class="btn s" data-edag="${a.id}">Editar</button></td></tr>`).join('');
@@ -59,9 +59,9 @@ export async function acoesCadastro(e, render) {
   }
   if (t.dataset.rmr) {
     const r = D.agentes.flatMap((a) => (a.agente_ramais || []).map((x) => ({ ...x, a }))).find((x) => x.id === t.dataset.rmr);
-    modal(`<h2>Ramal ${esc(r.ramal)} · ${esc(r.a.nome)}</h2><p class="sm">Remover apaga o vínculo (as ligações desse ramal deixam de contar para ${esc(r.a.nome)}). Encerrar mantém o histórico até a data escolhida.</p>
-    <form class="form" id="fe"><label class="f">Encerrar em<input type="date" id="ea" value="${today()}"></label><div class="foot"><button type="button" class="btn" id="rmdel">Remover</button><button class="btn p">Encerrar nesta data</button></div></form>`);
-    $('#rmdel').onclick = async () => { const { error } = await sb.from('agente_ramais').delete().eq('id', r.id); closeM(); if (error) return toast(error.message); marcar(render, `Ramal ${r.ramal} removido de ${r.a.nome}.`); };
+    modal(`<h2>Ramal ${esc(r.ramal)} · ${esc(r.a.nome)}</h2><p class="sm"><b>Apagar</b> tira o ramal do agente de vez: as ligações desse ramal deixam de contar para ${esc(r.a.nome)}. Use quando o ramal foi cadastrado errado.<br><b>Encerrar</b> mantém o histórico até a data escolhida. Use quando o agente trocou de ramal ou saiu.</p>
+    <form class="form" id="fe"><label class="f">Encerrar em<input type="date" id="ea" value="${today()}"></label><div class="foot"><button type="button" class="btn dng" id="rmdel">Apagar ramal</button><button class="btn p">Encerrar nesta data</button></div></form>`);
+    $('#rmdel').onclick = async () => { const { error } = await sb.from('agente_ramais').delete().eq('id', r.id); closeM(); if (error) return toast(error.message); marcar(render, `Ramal ${r.ramal} apagado de ${r.a.nome}.`); };
     $('#fe').addEventListener('submit', async (ev) => { ev.preventDefault(); const { error } = await sb.from('agente_ramais').update({ ate: $('#ea').value }).eq('id', r.id); closeM(); if (error) return toast(error.message); marcar(render, `Ramal ${r.ramal} encerrado.`); });
     return;
   }

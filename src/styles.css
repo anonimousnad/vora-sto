@@ -732,3 +732,6 @@ button.prow.fbr:last-child{border-bottom:0}
 /* mover pelo mouse: os atalhos ‹ › só aparecem em telas de toque (celular), onde não dá para arrastar */
 .tk .tka{display:none}
 @media (hover:none){.tk .tka{display:flex}}
+.chip .chx{width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;margin-left:4px;font-size:14px;line-height:1;color:var(--ink);opacity:.55;background:transparent;border:0;cursor:pointer}
+.chip .chx:hover{opacity:1;background:rgba(0,0,0,.08);color:var(--cot)}
+.btn.dng{color:var(--cot);border-color:var(--cot)}
