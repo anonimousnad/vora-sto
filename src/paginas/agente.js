@@ -113,7 +113,7 @@ export async function paginaAgente(ctx) {
     const p = pDia[iso], st = mkDia[iso];
     const cls = p ? { Baixa: 'bx', Alta: 'al', Intermediária: '' }[faixa(p.tempo)] : st ? 'mk' : iso > hoje ? 'fu' : 'vz';
     const tit = p ? `${fdy(iso)}: ${hm(p.tempo)} falado · ${p.contatos} contatos · ${p.discagens} discagens` : st ? `${fdy(iso)}: ${st}` : fdy(iso);
-    cel += `<div class="d ${cls}" title="${esc(tit)}"><b>${k}</b>${p ? hm(p.tempo) : st ? esc(st) : ''}</div>`;
+    cel += `<div class="d ${cls}" data-tip="${esc(tit)}"><b>${k}</b>${p ? hm(p.tempo) : st ? esc(st) : ''}</div>`;
   }
   const faltas = Object.values(mkDia).filter((s) => s === 'Falta').length;
   const cal = `<div class="card"><div class="row"><h2 style="margin:0">Calendário</h2><span class="sp"></span><span class="sm mut">${P.length} dia${P.length !== 1 ? 's' : ''} com atividade${faltas ? ` · ${faltas} falta${faltas > 1 ? 's' : ''}` : ''}</span></div>

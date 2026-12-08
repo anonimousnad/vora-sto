@@ -747,3 +747,7 @@ button.prow.fbr:last-child{border-bottom:0}
 .pgt div{display:flex;align-items:center;gap:6px;margin-top:4px}
 .pgt div i{width:9px;height:9px;border-radius:3px;display:inline-block}
 .pgt div b{margin-left:auto}
+.dtip{display:none;position:fixed;z-index:95;max-width:280px;background:var(--gr);color:#fff;font-size:12.5px;line-height:1.4;padding:7px 10px;border-radius:8px;pointer-events:none;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+.cal .d[data-tip]{cursor:default}
+.cal .d[data-tip]:hover{outline:2px solid var(--co);outline-offset:-2px}
+.mrow[data-tip]:hover .mf{filter:brightness(1.15)}

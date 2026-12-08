@@ -291,3 +291,17 @@ document.addEventListener('click', (e) => {
 });
 
 ativarArrasto(() => render());
+
+/* dica ao passar o mouse em qualquer elemento com data-tip (calendário da ficha, meta por equipe…) */
+{
+  const tip = document.createElement('div'); tip.className = 'dtip'; document.body.appendChild(tip);
+  document.addEventListener('mouseover', (e) => {
+    const el = e.target.closest?.('[data-tip]'); if (!el || !el.dataset.tip) return;
+    tip.textContent = el.dataset.tip; tip.style.display = 'block';
+    const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8) + 'px';
+    tip.style.top = (r.top - h - 8 < 8 ? r.bottom + 8 : r.top - h - 8) + 'px';
+  });
+  document.addEventListener('mouseout', (e) => { const el = e.target.closest?.('[data-tip]'); if (el && !el.contains(e.relatedTarget)) tip.style.display = 'none'; });
+  addEventListener('scroll', () => { tip.style.display = 'none'; }, true);
+}
