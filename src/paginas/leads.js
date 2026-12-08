@@ -30,7 +30,7 @@ function lerCSV(t) {
 }
 /* PDF com tabela: lê o texto no navegador e remonta linhas e colunas pela posição na página.
    As colunas saem do cabeçalho (a linha com mais itens no começo); cabeçalhos repetidos em cada página são ignorados. */
-async function lerPDF(file) {
+async function linhasPDF(file) {
   const pdfjs = await import('pdfjs-dist');
   const w = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
   pdfjs.GlobalWorkerOptions.workerSrc = w.default;
@@ -48,6 +48,44 @@ async function lerPDF(file) {
       atual.itens.push(it);
     }
   }
+  linhas.dataRel = dataRel;
+  return linhas;
+}
+
+/* Relatório "Desempenho" do Master CRM: blocos por equipe, cada agente numa linha com o avatar (iniciais),
+   o nome e os números. Lê só o nome e a coluna RECEBIDOS do bloco (a posição do título diz qual número é),
+   ignorando cartões de resumo, menu lateral, títulos de equipe e rodapé. O período vem do próprio relatório. */
+function lerMaster(linhas) {
+  const todos = linhas.flatMap((l) => l.itens.map((i) => i.s)).join(' \n ');
+  if (!/RECEBIDOS/.test(N(todos))) return null;
+  const br = (d) => d.split('/').reverse().join('-');
+  let ini = null, fim = null, m = todos.match(/(\d{2}\/\d{2}\/\d{4})\s*a\s*(\d{2}\/\d{2}\/\d{4})/);
+  if (m) { ini = br(m[1]); fim = br(m[2]); }
+  else if ((m = todos.match(/de=(\d{4}-\d{2}-\d{2})&\w+=(\d{4}-\d{2}-\d{2})/))) { ini = m[1]; fim = m[2]; }
+  // total do cartão "Leads recebidos" (para conferir se a lista de agentes veio inteira)
+  let total = null;
+  for (const l of linhas) { const t = l.itens.find((i) => N(i.s) === 'LEADS RECEBIDOS'); if (!t) continue;
+    const v = linhas.filter((x) => x.pg === l.pg && x.y < l.y && x.y > l.y - 40).flatMap((x) => x.itens).find((i) => Math.abs(i.x - t.x) < 6 && /^\d[\d.]*$/.test(i.s));
+    if (v) { total = +v.s.replace(/\./g, ''); break; } }
+  let col = null; const out = [];
+  for (const l of linhas) {
+    const it = l.itens.slice().sort((a, b) => a.x - b.x);
+    const rec = it.find((i) => N(i.s) === 'RECEBIDOS');
+    if (rec) { const prox = it.filter((i) => i.x > rec.x + 5).map((i) => i.x); col = { de: rec.x - 15, ate: prox.length ? Math.min(...prox) - 5 : rec.x + 80 }; continue; }
+    if (!col) continue;
+    const k = it.findIndex((i, j) => /^[A-ZÀ-Ý]{1,3}$/.test(i.s) && it[j + 1] && /[a-zà-ÿ]/.test(it[j + 1].s));
+    if (k < 0) continue;
+    const nome = it[k + 1].s, v = it.find((i) => i.x >= col.de && i.x < col.ate && i.x > it[k + 1].x);
+    if (!v) continue;
+    const t = v.s.trim(); let n;
+    if (/^[-—–]$/.test(t)) n = 0; else if (/^\d[\d.]*$/.test(t)) n = +t.replace(/\./g, ''); else continue;
+    out.push({ nome, n });
+  }
+  return out.length ? { ini, fim, total, linhas: out } : null;
+}
+
+async function lerPDF(file) {
+  const linhas = await linhasPDF(file), dataRel = linhas.dataRel;
   if (!linhas.length) return [];
   // cabeçalho: entre as primeiras linhas, a que tem palavras de título; senão a com mais itens
   const prim = linhas.slice(0, 15);
@@ -84,6 +122,8 @@ function dataDoNome(nome) {
   let m = n.match(/(20\d{2})[-_. ]?(\d{2})[-_. ]?(\d{2})/); if (m && +m[2] <= 12 && +m[3] <= 31) return `${m[1]}-${m[2]}-${m[3]}`;
   m = n.match(/(\d{1,2})[-_. ](\d{1,2})[-_. ](20\d{2}|\d{2})(?!\d)/); if (m && +m[2] <= 12 && +m[1] <= 31) return `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
   m = n.match(/(?<!\d)(\d{2})(\d{2})(20\d{2})(?!\d)/); if (m && +m[2] <= 12 && +m[1] <= 31) return `${m[3]}-${m[2]}-${m[1]}`;
+  m = n.match(/(?<!\d)(\d{1,2})[-_.](\d{1,2})(?![\d])/);   // sem ano (ex.: "01.12"): ano atual, ou o anterior se o mês ainda não chegou
+  if (m && +m[2] >= 1 && +m[2] <= 12 && +m[1] >= 1 && +m[1] <= 31) { const h = new Date(); const y = +m[2] > h.getMonth() + 1 ? h.getFullYear() - 1 : h.getFullYear(); return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; }
   return null;
 }
 
@@ -98,6 +138,10 @@ const adivinha = (cab, re) => cab.findIndex((h) => re.test(N(h)));
 export async function importarLeads(file, render) {
   const pdf = /\.pdf$/i.test(file.name) || file.type === 'application/pdf';
   if (!pdf && !/\.csv$/i.test(file.name)) return toast('Envie o relatório em PDF ou CSV.');
+  if (pdf) {
+    let L, M; try { L = await linhasPDF(file); M = lerMaster(L); } catch (e) { return toast('Não foi possível ler o arquivo: ' + e.message); }
+    if (M) return importarMaster(M, file.name, L.dataRel, render);
+  }
   let rows;
   try { rows = pdf ? await lerPDF(file) : lerCSV(await file.text()); } catch (e) { return toast('Não foi possível ler o arquivo: ' + e.message); }
   if (rows.length < 2) return toast(pdf ? 'Não encontrei uma tabela neste PDF. Se ele for uma imagem escaneada, peça a versão em CSV.' : 'O arquivo está vazio.');
@@ -189,6 +233,42 @@ export async function importarLeads(file, render) {
     closeM(); toast(agg.acum ? `Leads do mês atualizados até ${fdy(agg.datas[0])}.` : `Leads importados: ${nf(linhas.reduce((s, x) => s + x.qtd, 0))} em ${agg.datas.length} dia${agg.datas.length > 1 ? 's' : ''}.`); render();
   });
   if (auto) $('#flm').requestSubmit();
+}
+
+/* grava o relatório do Master: período de um dia = leads daquele dia; período desde o dia 1 = acumulado do mês */
+async function importarMaster(M, nomeArq, dataPdf, render) {
+  const [ag, an] = await Promise.all([sb.from('agentes').select('id, nome').eq('papel', 'agente'), sb.from('agente_nomes').select('agente_id, nome')]);
+  if (ag.error) return toast(ag.error.message);
+  const nomes = {}; for (const a of ag.data || []) nomes[N(a.nome)] = a.id; for (const x of an.data || []) nomes[N(x.nome)] ??= x.agente_id;
+  const achar = (v) => { const n = N(v); if (nomes[n]) return nomes[n]; const k = Object.keys(nomes).filter((x) => x.split(' ')[0] === n.split(' ')[0] && x.split(' ').slice(-1)[0] === n.split(' ').slice(-1)[0]); return k.length === 1 ? nomes[k[0]] : null; };
+  // sem período no relatório: é o acumulado do mês até a data do nome do arquivo (ou de quando o PDF foi gerado)
+  const semPer = !M.ini, dRef = dataDoNome(nomeArq) || dataPdf;
+  const ini = semPer ? (dRef ? dRef.slice(0, 8) + '01' : null) : M.ini, fim = semPer ? dRef : M.fim;
+  if (!ini || !fim) return toast('Não encontrei a data do relatório.');
+  const dia = ini === fim, acum = !dia && ini.slice(8) === '01' && ini.slice(0, 7) === fim.slice(0, 7);
+  const D = fim, tot = {}, fora = [];
+  for (const x of M.linhas) { const id = achar(x.nome); if (id) tot[id] = (tot[id] || 0) + x.n; else fora.push(x.nome); }
+  const ids = Object.keys(tot); if (!ids.length) return toast('Nenhum agente do relatório foi reconhecido.');
+  let linhas;
+  if (acum) {
+    const mIni = D.slice(0, 8) + '01';
+    const { data: antes, error: e1 } = await sb.from('leads_dia').select('agente_id, qtd').gte('data', mIni).lt('data', D).in('agente_id', ids); if (e1) return toast(e1.message);
+    const sa = {}; for (const x of antes || []) sa[x.agente_id] = (sa[x.agente_id] || 0) + x.qtd;
+    const refazer = ids.filter((id) => tot[id] < (sa[id] || 0));
+    const d1 = await sb.from('leads_dia').delete().gte('data', D).lte('data', D.slice(0, 8) + '31').in('agente_id', ids); if (d1.error) return toast(d1.error.message);
+    if (refazer.length) { const d2 = await sb.from('leads_dia').delete().gte('data', mIni).lt('data', D).in('agente_id', refazer); if (d2.error) return toast(d2.error.message); }
+    linhas = ids.map((id) => ({ data: D, agente_id: id, qtd: refazer.includes(id) ? tot[id] : tot[id] - (sa[id] || 0) }));
+  } else {
+    const d1 = await sb.from('leads_dia').delete().eq('data', D).in('agente_id', ids); if (d1.error) return toast(d1.error.message);
+    linhas = ids.map((id) => ({ data: D, agente_id: id, qtd: tot[id] }));
+  }
+  const ins = await sb.from('leads_dia').insert(linhas); if (ins.error) return toast(ins.error.message);
+  const soma = Object.values(tot).reduce((a, b) => a + b, 0);
+  const lidos = M.linhas.reduce((a, x) => a + x.n, 0);
+  if (M.total != null && lidos < M.total) aviso('Parte da lista ficou fora do PDF', `O relatório mostra ${nf(M.total)} leads recebidos, mas só ${nf(lidos)} estão nas linhas dos agentes. Gere o PDF com todas as páginas e envie de novo.`, '');
+  if (fora.length) aviso(`${fora.length} nome${fora.length > 1 ? 's' : ''} do relatório sem agente no sistema`, `Ficaram de fora: ${fora.join(', ')}. Cadastre como outro nome do agente e envie o relatório de novo.`, 'configuracoes');
+  toast(dia ? `Leads de ${fdy(D)}: ${nf(soma)} para ${ids.length} agentes.` : acum ? `Leads do mês atualizados até ${fdy(D)}: ${nf(soma)}.` : `Leads de ${fdy(ini)} a ${fdy(fim)} (${nf(soma)}) gravados em ${fdy(D)}.`);
+  render();
 }
 
 export async function resumoLeads() {
