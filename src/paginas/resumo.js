@@ -96,29 +96,12 @@ export async function paginaResumo(ctx) {
   const cadAlta = Object.entries(porAg).map(([id, x]) => ({ a: AG(id), m: x.s / x.n })).filter((x) => x.a && vis(x.a) && x.m > alertaCad);
   porEquipe(cadAlta).forEach(([e, l]) => { const med = l.reduce((s, x) => s + x.m, 0) / l.length;
     alertas.push({ tp: 'Cadência', cor: '', tx: `${lista(l.map((x) => x.a.nome))} (${EQN(e)}) ${l.length > 1 ? 'estão' : 'está'} com cadência média de ${n1(med)} dias no mês. Para voltar ao limite de ${alertaCad} dias, o follow-up precisa encurtar ${n1(med - alertaCad)} dia${med - alertaCad >= 2 ? 's' : ''}.`, sub: 'resultados do mês' }); });
-  // feedbacks vencidos
-  const venc = fbs.filter((f) => stF(f) === 'Vencido').map((f) => ({ a: AG(f.agente_id), f })).filter((x) => x.a && vis(x.a));
-  porEquipe(venc).forEach(([e, l]) => alertas.push({ tp: 'Feedback', cor: '', tx: `${l.length} card${l.length > 1 ? 's' : ''} vencido${l.length > 1 ? 's' : ''} na ${EQN(e)}: ${lista([...new Set(l.map((x) => x.a.nome))])}.`, sub: 'aplicar e confirmar' }));
-  // sem acompanhamento
-  const semDias = +(cfg.sem_acompanhamento_dias ?? 15);
-  if (fbs.length) {
-    const sem = ags.filter((a) => { const ult = fbs.filter((f) => f.agente_id === a.id && f.aplicado_em).map((f) => f.aplicado_em).sort().pop(); return !ult || Date.now() - new Date(ult) > semDias * 864e5; }).map((a) => ({ a }));
-    porEquipe(sem).forEach(([e, l]) => alertas.push({ tp: 'Acompanhamento', cor: 'g', tx: `${lista(l.map((x) => x.a.nome))} (${EQN(e)}) sem feedback aplicado há mais de ${semDias} dias.`, sub: 'feedbacks' }));
-  }
-  // resultado: equipes abaixo do ritmo da meta e o que falta por dia útil
-  equipes.forEach((e) => { const n = RC.filter((r) => r.equipe_id === e.id).length, m = metaEq(e); if (!m) return; const esp = Math.round(m * duPass / Math.max(duTot, 1)); const rest = Math.max(duTot - duPass, 0);
-    if (n < esp) alertas.unshift({ tp: 'Resultado', cor: '', tx: `${e.nome} está com ${n} contas (${Math.round(n / m * 100)}% da meta de ${m}); pelo ritmo deveria ter ${esp}. ${rest ? `Para fechar a meta, precisa de ${((m - n) / rest).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} contas por dia útil nos ${rest} dias restantes.` : `Faltaram ${m - n} contas.`}`, sub: 'resultados do mês' }); });
+  // (equipe abaixo do ritmo da meta: fica no card Projeção do mês)
   // resultado individual: agentes abaixo do ritmo da referência
   const refI = +(cfg.meta_individual ?? 7), espI = refI * duPass / Math.max(duTot, 1);
   if (RC.length) porEquipe(ags.map((a) => ({ a, n: RC.filter((r) => r.agente_id === a.id).length })).filter((x) => x.n < Math.floor(espI))).forEach(([e, l]) => {
     const med = l.reduce((s, x) => s + x.n, 0) / l.length;
     alertas.push({ tp: 'Resultado', cor: 'g', tx: `${lista(l.map((x) => x.a.nome))} (${EQN(e)}) ${l.length > 1 ? 'estão' : 'está'} com média de ${n1(med)} conta${med === 1 ? '' : 's'} no mês; pelo ritmo da referência de ${refI} deveria${l.length > 1 ? 'm' : ''} ter ${Math.floor(espI)}. ${l.length > 1 ? 'Precisam' : 'Precisa'} de mais ${n1(refI - med)} conta${refI - med >= 2 ? 's' : ''} até o fim do mês.`, sub: 'referência individual' }); });
-  // qualidade
-  porEquipe(OC.filter((o) => ocSt(o) !== 'ok').map((o) => ({ a: AG(o.agente_id), o })).filter((x) => x.a && vis(x.a))).forEach(([e, l]) => {
-    const dec = l.filter((x) => ocSt(x.o) === 'dec').length, ap = l.length - dec;
-    alertas.push({ tp: 'Qualidade', cor: '', tx: `${EQN(e)}: ${dec ? `${dec} ocorrência${dec > 1 ? 's' : ''} aguardando decisão` : ''}${dec && ap ? ' e ' : ''}${ap ? `${ap} aguardando aplicação` : ''} (${lista([...new Set(l.map((x) => x.a.nome))])}).`, sub: 'qualidade e auditorias' }); });
-  // habilidades: gap da equipe abaixo do nível de desenvolvimento
-  equipes.forEach((e) => { const g = gapDe(ags.filter((a) => a.equipe_id === e.id)); if (g && g.m < 2.5) alertas.push({ tp: 'Habilidades', cor: 'g', tx: `${e.nome}: ${g.h.nome.toLowerCase()} está com média ${n1(g.m)} (${g.n} avaliado${g.n > 1 ? 's' : ''}); para sair de "em desenvolvimento" precisa chegar a 2,5.`, sub: 'gap da equipe' }); });
   if (admin) { const { count } = await sb.from('apuracao_pendencias').select('*', { count: 'exact', head: true }); if (count) alertas.unshift({ tp: 'Pendências', cor: '', tx: `${count} ramal(is)/vínculo(s) em análise na leitura dos CSVs.`, sub: '<a href="#alertas">resolver em Pendências</a>' }); }
 
   // ---- minhas pendências (head e closer) ----
@@ -132,24 +115,75 @@ export async function paginaResumo(ctx) {
     minhas = `<div class="card mb mp"><div class="row"><h2 style="margin:0">Minhas pendências</h2>${it.length ? `<span class="tag co">${it.length}</span>` : ''}</div>${it.length ? `<div class="list">${it.join('')}</div>` : '<div class="empty">Nada pendente.</div>'}</div>`;
   }
 
-  // ---- sem venda: zerados no mês e mais de 5 dias sem vender (estratégico: quem precisa de atenção agora) ----
+  // ---- zerados: no mês e mais de 5 dias sem vender (estratégico: quem precisa de atenção agora) ----
   const hoje0 = today(), ult = {}; for (const r of ultR.data || []) if (r.data && !ult[r.agente_id]) ult[r.agente_id] = r.data;
   const diasDe = (iso) => Math.round((new Date(hoje0 + 'T12:00:00') - new Date(iso + 'T12:00:00')) / 864e5);
   const doMes = new Set(RC.map((r) => r.agente_id));
   const zerados = ags.filter((a) => !doMes.has(a.id)), parados = ags.filter((a) => doMes.has(a.id) && ult[a.id] && diasDe(ult[a.id]) > 5).sort((a, b) => ult[a.id].localeCompare(ult[b.id]));
   const pill = (a, txt) => `<a class="svp" href="#agente" data-ficha="${a.id}"><b>${esc(a.nome)}</b><span>${txt}</span></a>`;
   const porEq = (l, f) => equipes.map((e) => [e, l.filter((a) => eqDe(a) === e.id)]).filter(([, x]) => x.length).map(([e, x]) => `<div class="sveq"><span class="sm mut">${esc(e.nome)}</span><div class="svl">${x.map(f).join('')}</div></div>`).join('');
-  const semVenda = (zerados.length || parados.length) ? `<div class="card mb"><div class="row"><h2 style="margin:0">Sem venda</h2><span class="sp"></span><span class="sm mut">mês de ${MES[+mesAtual.slice(5) - 1]}</span></div>
-    <div class="grid g2" style="margin-top:10px"><div><div class="row" style="gap:8px"><b>Zerados no mês</b><span class="tag co">${zerados.length}</span></div>
+  const semVenda = (zerados.length || parados.length) ? `<div class="card mb"><div class="row"><h2 style="margin:0">Zerados</h2><span class="sp"></span><span class="sm mut">mês de ${MES[+mesAtual.slice(5) - 1]}</span></div>
+    <div class="grid g2" style="margin-top:10px"><div><div class="row" style="gap:8px"><b>No mês</b><span class="tag co">${zerados.length}</span></div>
       ${zerados.length ? porEq(zerados, (a) => pill(a, a.entrada && a.entrada >= mesAtual + '-01' ? `entrou em ${fdy(a.entrada).slice(0, 5)}` : ult[a.id] ? `última venda há ${diasDe(ult[a.id])} dias` : 'sem venda nos últimos 90 dias')) : '<p class="sm mut">Todos já venderam no mês.</p>'}</div>
-    <div><div class="row" style="gap:8px"><b>Mais de 5 dias sem vender</b><span class="tag yl">${parados.length}</span></div>
+    <div><div class="row" style="gap:8px"><b>Há mais de 5 dias</b><span class="tag yl">${parados.length}</span></div>
       ${parados.length ? porEq(parados, (a) => pill(a, `${diasDe(ult[a.id])} dias · última em ${fdy(ult[a.id]).slice(0, 5)}`)) : '<p class="sm mut">Ninguém parado há mais de 5 dias.</p>'}</div></div></div>` : '';
+
+  // ---- projeção do mês por equipe: ritmo atual, % da meta projetada e quantas contas por dia faltam ----
+  const [duR, prR] = await Promise.all([sb.from('dias_uteis_mes').select('dias').eq('mes', mesAtual + '-01').maybeSingle(), sb.from('promocoes').select('*').eq('ativo', true)]);
+  let msTot = 0, msPass = 0;
+  for (let k = 1; k <= ultDia; k++) { const iso = `${mesAtual}-${String(k).padStart(2, '0')}`; if (dow(iso) !== 0) { msTot++; if (iso < hoje0) msPass++; } }
+  const dTot = duR.data?.dias || msTot, dPass = Math.round(dTot * msPass / Math.max(msTot, 1)), dFalta = Math.max(dTot - dPass, 0);
+  const linhaProj = (nome, n, m) => {
+    const proj = dPass ? Math.round(n / dPass * dTot) : null, pm = m && proj != null ? Math.round(proj / m * 100) : null, porDia = m && n < m && dFalta && (pm == null || pm < 100) ? Math.ceil((m - n) / dFalta) : null;
+    const larg = (v) => Math.min(100, m ? v / m * 100 : 0);
+    return `<div class="pjr"><div class="row" style="gap:8px"><b>${esc(nome)}</b><span class="sp"></span><span class="sm">${n} contas${m ? ` de ${m}` : ''}</span></div>
+      ${m ? `<div class="pjb" data-tip="Agora: ${n} · Projeção: ${proj ?? '—'} · Meta: ${m}"><i class="ag" style="width:${larg(n)}%"></i><i class="pj" style="width:${larg(proj || 0)}%"></i></div>` : ''}
+      <div class="sm ${pm != null && pm < 100 ? '' : 'mut'}">${proj == null ? 'Projeção a partir do 2º dia útil.' : `No ritmo atual fecha com <b>${proj}</b>${pm != null ? ` (${pm}% da meta)` : ''}.`}${porDia ? ` Para bater a meta, precisa de <b>${porDia} conta${porDia > 1 ? 's' : ''} por dia</b> nos ${dFalta} dias úteis que faltam.` : m && n >= m ? ' <span class="tag ok">meta batida</span>' : pm >= 100 ? ' <span class="tag ok">no ritmo da meta</span>' : ''}</div></div>`;
+  };
+  const eqsProj = equipes.filter((e) => ags.some((a) => eqDe(a) === e.id));
+  const projecao = eqsProj.length ? `<div class="card mb"><div class="row"><h2 style="margin:0">Projeção do mês</h2><span class="sp"></span><span class="sm mut">${dPass} de ${dTot} dias úteis</span></div>
+    ${eqsProj.map((e) => linhaProj(e.nome, RC.filter((r) => r.equipe_id === e.id).length, metaEq(e))).join('')}
+    ${eqsProj.length > 1 ? linhaProj('Empresa', RC.filter((r) => eqsProj.some((e) => e.id === r.equipe_id)).length, eqsProj.reduce((s2, e) => s2 + (metaEq(e) || 0), 0) || null) : ''}</div>` : '';
+
+  // ---- perto de ganhar: rei da semana, campanhas do mês e pote de ouro ----
+  const segW = (() => { const x = new Date(hoje0 + 'T12:00:00'); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x.toLocaleDateString('sv'); })();
+  const PR = prR.data || [], camp = PR.filter((x) => x.tipo === 'faixas' && x.inicio && x.fim && x.inicio <= hoje0 && x.fim >= hoje0 && x.alvo !== 'heads'), rei = PR.find((x) => x.tipo === 'rei');
+  const desdeC = [segW, ...camp.map((x) => x.inicio)].sort()[0];
+  const { data: CW } = await sb.from('resultados_contas').select('agente_id, equipe_id, data, faturamento').gte('data', desdeC).lte('data', hoje0).not('agente_id', 'is', null);
+  const visId = new Set(ags.map((a) => a.id)), nomeAg = (id) => AG(id)?.nome || '';
+  const perto = [];
+  if (rei) {
+    const c = {}; for (const r of (CW || []).filter((r) => r.data >= segW)) { c[r.agente_id] ??= { n: 0, f: 0 }; c[r.agente_id].n++; c[r.agente_id].f += +r.faturamento || 0; }
+    const rk = Object.entries(c).sort((a, b) => b[1].n - a[1].n || b[1].f - a[1].f), min = +rei.parametros.minimo || 4;
+    if (rk.length) {
+      const [lid, lv] = rk[0];
+      const quase = rk.slice(1).filter(([id, v]) => visId.has(id) && v.n >= lv.n - 1 && v.n >= min - 1).slice(0, 5);
+      perto.push(`<div class="li"><span class="dot"></span><div class="tx"><b class="sm">Rei da semana</b><div class="sm">${lv.n >= min ? `Lidera <b>${esc(nomeAg(lid))}</b> com ${lv.n} contas.` : `Ninguém chegou às ${min} contas ainda; quem mais tem é <b>${esc(nomeAg(lid))}</b> (${lv.n}).`}${quase.length ? ` Na cola: ${quase.map(([id, v]) => `${esc(nomeAg(id))} (${v.n})`).join(', ')}.` : ''}</div></div></div>`);
+    }
+  }
+  for (const k of camp) {
+    const fx2 = (k.parametros.faixas || []).slice().sort((a, b) => a.min - b.min), c = {};
+    for (const r of (CW || []).filter((r) => r.data >= k.inicio && r.data <= k.fim && (!k.equipes || k.equipes.includes(r.equipe_id)))) c[r.agente_id] = (c[r.agente_id] || 0) + 1;
+    const quase = ags.filter((a) => !k.equipes || k.equipes.includes(a.equipe_id)).map((a) => { const n = c[a.id] || 0, prox = fx2.find((f) => f.min > n); return { a, n, prox }; })
+      .filter((x) => x.prox && x.prox.min - x.n <= 2).sort((a, b) => (a.prox.min - a.n) - (b.prox.min - b.n));
+    if (quase.length) perto.push(`<div class="li"><span class="dot g"></span><div class="tx"><b class="sm">${esc(k.nome)}</b> <span class="sm mut">até ${fdy(k.fim).slice(0, 5)}</span><div class="sm">${quase.slice(0, 6).map((x) => `${esc(x.a.nome)}: ${x.n} conta${x.n === 1 ? '' : 's'}, falta${x.prox.min - x.n > 1 ? 'm' : ''} ${x.prox.min - x.n} para R$ ${x.prox.valor.toLocaleString('pt-BR')}`).join(' · ')}</div></div></div>`);
+  }
+  if (['lider', 'diretoria'].includes(perfil)) {
+    const { data: PO } = await sb.rpc('pote_semana', { p_seg: segW });
+    if (PO?.semana) {
+      const minP = +PO.parametros.minimo || 50, l = (PO.equipes || []).filter((e) => !escopo || e.id === escopo);
+      const txt = l.map((e) => +e.pontos >= minP ? `${esc(e.nome)} já tem ${e.pontos} pontos` : `${esc(e.nome)}: ${e.pontos} pontos, faltam ${minP - e.pontos} (${Math.ceil((minP - e.pontos) / (+PO.parametros.ponto_meta || 10))} dia${Math.ceil((minP - e.pontos) / (+PO.parametros.ponto_meta || 10)) > 1 ? 's' : ''} de meta ou ${Math.ceil((minP - e.pontos) / (+PO.parametros.ponto_alto || 14))} cliente${Math.ceil((minP - e.pontos) / (+PO.parametros.ponto_alto || 14)) > 1 ? 's' : ''} alto)`).join(' · ');
+      if (txt) perto.push(`<div class="li"><span class="dot g"></span><div class="tx"><b class="sm">Pote de ouro</b> <span class="sm mut">R$ ${Math.round(PO.cofre).toLocaleString('pt-BR')} no cofre</span><div class="sm">${txt}</div></div></div>`);
+    }
+  }
+  const pertoCard = perto.length ? `<div class="card mb"><h2>Perto de ganhar</h2><div class="list">${perto.join('')}</div></div>` : '';
 
   const nomesFx = (k) => ags.filter((a) => M[d]?.[a.id] && faixa(M[d][a.id].tempo) === k).map((a) => esc(a.nome)).join(', ') || '—';
   const f0 = fx(ags);
   const perCtl = `<div class="pc"><button class="btn s" data-rd="-1" aria-label="Dia anterior">${ic('chev', 16)}</button><input type="date" id="rdia" value="${d}" aria-label="Data"><button class="btn s" data-rd="1" aria-label="Próximo dia"><span style="display:inline-flex;transform:rotate(180deg)">${ic('chev', 16)}</span></button></div>`;
   return `<div class="top"><div><h1>Resumo</h1><div class="sub">${WDL[dow(d)][0].toUpperCase() + WDL[dow(d)].slice(1)}, ${fdy(d)}</div></div><div class="ctrls">${perCtl}</div></div>
   ${minhas}
+  <div class="grid g2 mb rsm2">${projecao}${pertoCard}</div>
   ${semVenda}
   <div class="card mb"><div class="row"><h2 style="margin:0">Pontos de atenção</h2><span class="sp"></span>${alertas.length ? `<span class="tag co">${alertas.length}</span>` : ''}</div>${alertas.length ? `<div class="list">${alertas.map((a) => `<div class="li"><span class="dot ${a.cor}"></span><div class="tx"><b class="sm">${esc(a.tx)}</b><div class="sm mut">${esc(a.tp)} · ${a.sub}</div></div></div>`).join('')}</div>` : '<div class="empty">Nenhum ponto de atenção.</div>'}</div>
   <div class="grid g2 mb">${equipes.map(team).join('')}</div>

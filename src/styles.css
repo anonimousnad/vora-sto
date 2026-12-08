@@ -788,3 +788,12 @@ a.svp{display:inline-flex;flex-direction:column;gap:1px;padding:7px 11px;border:
 a.svp:hover{border-color:var(--co)}
 a.svp b{font-size:13.5px}
 a.svp span{font-size:11.5px;color:var(--mut)}
+/* resumo: projeção e perto de ganhar */
+.rsm2>.card{margin-bottom:0}
+.rsm2:empty{display:none}
+.pjr{padding:10px 0;border-top:1px solid var(--ln);display:flex;flex-direction:column;gap:6px}
+.pjr:first-of-type{border-top:0}
+.pjb{position:relative;height:10px;border-radius:99px;background:var(--sf2);overflow:hidden}
+.pjb i{position:absolute;left:0;top:0;bottom:0;border-radius:99px}
+.pjb i.pj{background:repeating-linear-gradient(45deg,rgba(255,90,54,.35) 0 6px,rgba(255,90,54,.18) 6px 12px)}
+.pjb i.ag{background:var(--gr);z-index:1}
