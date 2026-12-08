@@ -852,3 +852,14 @@ table.fut tr.clk:hover td{background:var(--sf2)}
 .demof select{background:#111116;color:#F4F1EC;border:1px solid #30303A;border-radius:8px;min-height:32px;padding:0 8px}
 .demog{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:12px}
 .demof .btn{background:#F4F1EC;color:#111116;border-color:#F4F1EC}
+/* aniversariantes em destaque */
+.card.funi{background:linear-gradient(160deg,#fff1ec 0%,var(--sf) 70%);border-color:#ffc9b8;box-shadow:inset 4px 0 0 var(--co)}
+.card.funi h2{color:var(--cot)}
+.card.funi .bd2{background:var(--co);color:#fff}
+.card.funi .fudia{color:var(--co)}
+.card.funi .li.fuhj{background:var(--co);color:#fff;border-radius:10px;padding:10px 12px;margin:4px -4px;border:0}
+.card.funi .li.fuhj .fudia,.card.funi .li.fuhj .tx,.card.funi .li.fuhj b{color:#fff}
+.card.funi .li.fuhj .tag{background:#fff;color:var(--co)}
+.cal .cd.cni{border-color:#ffb39e;background:linear-gradient(0deg,rgba(255,90,60,.08),rgba(255,90,60,.08)),var(--sf)}
+.cal .ce.ni{background:var(--co);color:#fff;font-weight:600}
+.lgd i.ni{background:var(--co)}

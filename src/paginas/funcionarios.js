@@ -324,10 +324,10 @@ export async function paginaResumoSuporte(ctx) {
   const fr = at.map((f) => ({ f, x: calcFerias(f, lancDe(f.id), hoje) })).filter((r) => r.x);
   const deFerias = fr.filter((r) => r.x.agora), comecam = fr.filter((r) => r.x.proxGozo && diasEntre(hoje, r.x.proxGozo.inicio) <= 30), venc = fr.filter((r) => r.x.venc).sort((a, b) => (a.x.venc.tipo === 'vencida' ? -1 : 1));
   const quando = (iso) => { const d = diaDe(iso), dh = diaDe(hoje); return d === dh ? '<span class="tag co">hoje</span>' : d > dh && d - dh <= 7 ? '<span class="tag yl">esta semana</span>' : d < dh ? '<span class="mut sm">já foi</span>' : ''; };
-  const li = (dia, txt, tag = '') => `<div class="li"><span class="fudia">${dia}</span><div class="tx sm">${txt}</div>${tag}</div>`;
+  const li = (dia, txt, tag = '') => `<div class="li${tag.includes('>hoje<') ? ' fuhj' : ''}"><span class="fudia">${dia}</span><div class="tx sm">${txt}</div>${tag}</div>`;
   const vazio = (t) => `<div class="empty sm">${t}</div>`;
 
-  const cNiver = `<div class="card"><div class="row"><h2 style="margin:0">Aniversariantes de ${MES[+mmH - 1]}</h2><span class="sp"></span><span class="bd2">${nivers.length}</span></div><div class="list">${nivers.length ? nivers.map((f) => li(fdy(f.nascimento).slice(0, 5), `<b>${esc(f.nome)}</b> · ${esc(nomeSetor(f.setor_id, f.equipe_id))} · faz ${anosEntre(f.nascimento, `${hoje.slice(0, 4)}-12-31`)} anos`, quando(f.nascimento))).join('') : vazio('Ninguém faz aniversário este mês.')}</div></div>`;
+  const cNiver = `<div class="card funi"><div class="row"><h2 style="margin:0">Aniversariantes de ${MES[+mmH - 1]}</h2><span class="sp"></span><span class="bd2">${nivers.length}</span></div><div class="list">${nivers.length ? nivers.map((f) => li(fdy(f.nascimento).slice(0, 5), `<b>${esc(f.nome)}</b> · ${esc(nomeSetor(f.setor_id, f.equipe_id))} · faz ${anosEntre(f.nascimento, `${hoje.slice(0, 4)}-12-31`)} anos`, quando(f.nascimento))).join('') : vazio('Ninguém faz aniversário este mês.')}</div></div>`;
   const cCasa = `<div class="card"><div class="row"><h2 style="margin:0">Tempo de casa em ${MES[+mmH - 1]}</h2><span class="sp"></span><span class="bd2">${casa.length}</span></div><div class="list">${casa.length ? casa.map((f) => { const n = anosEntre(f.admissao, `${mesH}-28`); return li(fdy(f.admissao).slice(0, 5), `<b>${esc(f.nome)}</b> completa <b>${pl(n, 'ano', 'anos')}</b> de casa · ${esc(nomeSetor(f.setor_id, f.equipe_id))}`, quando(f.admissao)); }).join('') : vazio('Ninguém completa ano de casa este mês.')}</div></div>`;
   const fItens = [
     ...venc.map((r) => li('', r.x.venc.tipo === 'vencida' ? `<b>${esc(r.f.nome)}</b>: ${r.x.saldo} dias de saldo, acima de um período. Confira se há férias vencidas.` : `<b>${esc(r.f.nome)}</b>: ${pl(r.x.venc.dias, 'dia vence', 'dias vencem')} em ${fdy(r.x.venc.em)}. Agende antes para não pagar em dobro.`, `<span class="tag ${r.x.venc.tipo === 'vencida' ? 'co' : 'yl'}">${r.x.venc.tipo === 'vencida' ? 'vencida' : 'vencendo'}</span>`)),
@@ -358,7 +358,7 @@ function calendario(mes) {
   for (let i = 0; i < ini0; i++) cel.push('<div class="cd vz"></div>');
   for (let d = 1; d <= ult; d++) {
     const iso = `${mes}-${String(d).padStart(2, '0')}`, e = ev[d] || [], fer = e.filter((x) => x[0] === 'fe'), out = e.filter((x) => x[0] !== 'fe');
-    cel.push(`<div class="cd${iso === hoje ? ' hj' : ''}${fer.length ? ' cfe' : ''}"${e.length ? ` data-tip="${esc(e.map((x) => x[1]).join(' · '))}"` : ''}><span class="cn">${d}</span>
+    cel.push(`<div class="cd${iso === hoje ? ' hj' : ''}${fer.length ? ' cfe' : ''}${out.some((x) => x[0] === 'ni') ? ' cni' : ''}"${e.length ? ` data-tip="${esc(e.map((x) => x[1]).join(' · '))}"` : ''}><span class="cn">${d}</span>
       ${out.slice(0, 2).map(([c, t]) => `<span class="ce ${c}">${esc(t.replace(/^Aniversário de /, '').split(':')[0].split(' ')[0])}</span>`).join('')}${out.length > 2 ? `<span class="ce mais">+${out.length - 2}</span>` : ''}${fer.length ? `<span class="ce fe">${fer.length === 1 ? esc(fer[0][1].split(' ')[0]) : fer.length + ' de férias'}</span>` : ''}</div>`);
   }
   return `<div class="card"><div class="row" style="gap:8px"><h2 style="margin:0">Calendário</h2><span class="sp"></span>
