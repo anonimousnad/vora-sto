@@ -1,0 +1,51 @@
+/* Agente: "Meus feedbacks" e "Minhas ocorrências", em páginas separadas do Meu perfil.
+   O agente vê só os próprios: feedbacks já aplicados e ocorrências já decididas (RLS). */
+import { sb } from '../sb.js';
+import { esc, fdy, modal, MES } from '../ui.js';
+import { mostrarFeedback } from './eu.js';
+
+let FB = [], OC = [], ER = [];
+const brl = (v) => 'R$ ' + (+v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const nomeMes = (iso) => `${MES[+iso.slice(5, 7) - 1]} de ${iso.slice(0, 4)}`;
+const porMes = (lst, data) => { const g = {}; for (const x of lst) (g[data(x).slice(0, 7)] ??= []).push(x); return Object.entries(g).sort((a, b) => (a[0] < b[0] ? 1 : -1)); };
+const semAgente = '<div class="card"><div class="empty">Sua conta ainda não está ligada a um agente. Fale com o STO.</div></div>';
+
+export async function paginaMeusFeedbacks(ctx) {
+  const ag = ctx.perfil.agente_id; if (!ag) return semAgente;
+  const { data, error } = await sb.from('feedbacks').select('*').eq('agente_id', ag).eq('status', 'aplicado').order('aplicado_em', { ascending: false }).limit(200);
+  if (error) return `<div class="card">Não foi possível carregar: ${esc(error.message)}</div>`;
+  FB = data || [];
+  const tipo = (f) => f.conteudo?.tipo || f.titulo || 'Feedback', pos = (f) => /positiv/i.test(tipo(f));
+  const nPos = FB.filter(pos).length;
+  return `<div class="top"><div><h1>Meus feedbacks</h1><div class="sub">Os feedbacks que o seu head aplicou com você. Clique para rever.</div></div></div>
+    ${FB.length ? `<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))"><div class="kpi hl"><div class="l">Feedbacks</div><div class="v">${FB.length}</div></div><div class="kpi"><div class="l">Positivos</div><div class="v">${nPos}</div></div><div class="kpi"><div class="l">De melhoria</div><div class="v">${FB.length - nPos}</div></div><div class="kpi"><div class="l">Último</div><div class="v" style="font-size:20px">${fdy(FB[0].aplicado_em)}</div></div></div>
+      ${porMes(FB, (f) => f.aplicado_em || f.criado_em).map(([m, l]) => `<div class="card mb"><h2>${nomeMes(m)}</h2><div class="list">${l.map((f) => `<button class="li efb" data-mfb="${f.id}"><span class="dot ${pos(f) ? 'k' : ''}"></span><span class="tx"><b class="sm">${esc(tipo(f))}</b><span class="sm mut"> · ${fdy(f.aplicado_em)}</span>${f.conteudo?.ideia ? `<div class="sm">${esc(f.conteudo.ideia)}</div>` : ''}</span></button>`).join('')}</div></div>`).join('')}`
+      : '<div class="card"><div class="empty">Você ainda não tem feedbacks aplicados.</div></div>'}`;
+}
+
+export async function paginaMinhasOcorrencias(ctx) {
+  const ag = ctx.perfil.agente_id; if (!ag) return semAgente;
+  const [o, e] = await Promise.all([
+    sb.from('ocorrencias').select('id, tipo, motivo, erro_id, data_auditoria, data_ligacao, providencia, desconto, descricao, aplicada_em').eq('agente_id', ag).order('data_auditoria', { ascending: false }),
+    sb.from('erros_catalogo').select('id, curto, gravidade'),
+  ]);
+  if (o.error) return `<div class="card">Não foi possível carregar: ${esc(o.error.message)}</div>`;
+  OC = o.data || []; ER = e.data || [];
+  const mes = new Date().toLocaleDateString('sv').slice(0, 7), doMes = OC.filter((x) => x.data_auditoria.slice(0, 7) === mes);
+  const multas = doMes.reduce((s, x) => s + (+x.desconto || 0), 0);
+  return `<div class="top"><div><h1>Minhas ocorrências</h1><div class="sub">Advertências, multas e outras providências registradas com você. Multas são descontadas do salário do mês.</div></div></div>
+    <div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))"><div class="kpi ${doMes.length ? 'hl' : ''}"><div class="l">No mês</div><div class="v">${doMes.length}</div></div><div class="kpi"><div class="l">Multas no mês</div><div class="v">${multas ? '− ' + brl(multas) : 'R$ 0,00'}</div></div><div class="kpi"><div class="l">Total registrado</div><div class="v">${OC.length}</div></div></div>
+    ${OC.length ? porMes(OC, (x) => x.data_auditoria).map(([m, l]) => `<div class="card mb"><h2>${nomeMes(m)}</h2><div class="list">${l.map((x) => `<button class="li" data-moc="${x.id}" style="width:100%;text-align:left;background:none;border:0;font:inherit;color:inherit;cursor:pointer"><span class="dot ${+x.desconto ? '' : 'g'}"></span><span class="tx"><b class="sm">${esc(titulo(x))}</b><span class="sm mut"> · ${fdy(x.data_auditoria)} · ${x.tipo === 'administrativa' ? 'administrativa' : 'ligação'}</span><div class="sm">${esc(x.providencia || '')}</div></span>${+x.desconto ? `<span class="tag co">multa ${brl(x.desconto)}</span>` : ''}</button>`).join('')}</div></div>`).join('')
+      : '<div class="card"><div class="empty">Nenhuma ocorrência registrada com você. Continue assim!</div></div>'}`;
+}
+const titulo = (x) => x.tipo === 'administrativa' ? (x.motivo || 'Ocorrência administrativa') : (ER.find((e) => e.id === x.erro_id)?.curto || 'Erro na ligação');
+
+export function acoesMeus(e, ctx) {
+  if (e.type !== 'click' || !['meusfeedbacks', 'minhasocorrencias'].includes(ctx.rota)) return;
+  const f = e.target.closest('[data-mfb]'); if (f) { const x = FB.find((y) => y.id === f.dataset.mfb); if (x) mostrarFeedback(x); return; }
+  const b = e.target.closest('[data-moc]'); if (!b) return;
+  const x = OC.find((y) => y.id === b.dataset.moc); if (!x) return;
+  modal(`<h2>${esc(titulo(x))}</h2><dl class="meta"><dt>Tipo</dt><dd>${x.tipo === 'administrativa' ? 'Administrativa' : 'Erro na ligação'}</dd><dt>Data</dt><dd>${fdy(x.data_auditoria)}${x.data_ligacao ? ` (ligação de ${fdy(x.data_ligacao)})` : ''}</dd>
+    <dt>Providência</dt><dd>${esc(x.providencia || '—')}</dd>${+x.desconto ? `<dt>Multa</dt><dd>${brl(x.desconto)}, descontada do salário de ${MES[+x.data_auditoria.slice(5, 7) - 1]}</dd>` : ''}</dl>
+    ${x.descricao ? `<div class="quote" style="white-space:pre-line;margin-top:14px">${esc(x.descricao)}</div>` : ''}<div class="foot"><button class="btn" data-close>Fechar</button></div>`);
+}

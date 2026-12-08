@@ -64,7 +64,7 @@ export async function paginaEu(ctx) {
   if (UI.calc === '') UI.calc = M.fat ? String(Math.round(M.fat)) : '';
 
   const kpi = (l2, v, n, cls = '') => `<div class="kpi ${cls}"><div class="l">${l2}</div><div class="v">${v}</div>${n ? `<div class="n">${n}</div>` : ''}</div>`;
-  const top = `<div class="top"><div><h1>${admin ? 'Perfil do agente' : 'Meu perfil'}</h1><div class="sub">Resultado, salário e feedbacks${admin ? ' do jeito que o agente vê' : ''}.</div></div>
+  const top = `<div class="top"><div><h1>${admin ? 'Perfil do agente' : 'Meu perfil'}</h1><div class="sub">Resultado e salário${admin ? ' do jeito que o agente vê' : ''}.</div></div>
     <div class="ctrls">${admin ? `<select id="eag" aria-label="Agente">${lista.map((x) => `<option value="${x.id}" ${x.id === a.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select>` : ''}<select id="emes" aria-label="Mês">${meses.map((m) => `<option value="${m}" ${m === UI.mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select></div></div>`;
   const cab = `<div class="card mb"><div class="row" style="gap:14px;flex-wrap:wrap"><span class="av" style="width:52px;height:52px;font-size:17px">${esc(ini(a.nome))}</span><div style="flex:1"><h2 style="margin:0">${esc(a.nome)}</h2><div class="sm mut">Agente · ${esc(eqNome)}${head ? ' · Head ' + esc(head) : ''}</div></div>
     ${admin ? '<button class="btn s" id="eregra">Regra salarial dos agentes</button>' : ''}</div></div>`;
@@ -82,7 +82,7 @@ export async function paginaEu(ctx) {
   const fbs = `<div class="card"><h2>Últimos feedbacks</h2>${FBS.length ? `<div class="list">${FBS.map((f) => `<button class="li efb" data-efb="${f.id}"><span class="dot ${f.conteudo?.tipo === 'Positivo' || f.titulo === 'Positivo' ? 'k' : ''}"></span><span class="tx"><b class="sm">${esc(f.conteudo?.tipo || f.titulo)}</b><span class="sm mut"> · ${f.aplicado_em ? fdy(f.aplicado_em) : ''}</span><div class="sm">${esc(f.conteudo?.ideia || '')}</div></span><span class="sm mut">Ver</span></button>`).join('')}</div>` : '<div class="empty">Nenhum feedback aplicado ainda.</div>'}</div>`;
   const pag = admin ? '' : await blocoPagamento(ctx);
   const equipe = admin ? '' : await minhaEquipe(hoje);
-  return `${top}${pag}${cab}${equipe}${resultado}${salario}${promos}<div class="grid g2">${fbs}${calc || '<div></div>'}</div>`;
+  return `${top}${pag}${cab}${equipe}${resultado}${salario}${promos}${calc ? `<div class="grid g2">${calc}<div></div></div>` : ''}`;
 }
 
 function linhas() {
