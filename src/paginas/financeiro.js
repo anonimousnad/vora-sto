@@ -58,7 +58,7 @@ export async function paginaFinanceiro(ctx) {
 /* ---------- regras de remuneração ---------- */
 async function formRegras(render) {
   const [cf, rl, rc, rg, st, ld, cl, mc, pf] = await Promise.all([
-    sb.from('configuracoes').select('*').in('chave', ['head_comissao_pct', 'head_desconto_liquido_pct', 'closer_pct_meta1', 'closer_pct_meta2', 'meta_individual']),
+    sb.from('configuracoes').select('*').in('chave', ['head_comissao_pct', 'head_comissao_meta_pct', 'head_desconto_liquido_pct', 'closer_pct_meta1', 'closer_pct_meta2', 'meta_individual']),
     sb.from('remuneracao_lideranca').select('*'), sb.from('remuneracao_closer').select('*'), sb.from('remuneracao_agente_regra').select('*').maybeSingle(),
     sb.from('remuneracao_conta').select('*'), sb.from('liderancas').select('id, nome').eq('ativo', true).order('nome'),
     sb.from('agentes').select('id, nome').eq('papel', 'closer').eq('ativo', true).order('nome'), sb.from('metas_closer').select('*').eq('mes', `${UI.mes}-01`),
@@ -71,7 +71,7 @@ async function formRegras(render) {
   modal(`<h2>Regras de remuneração</h2><form class="form" id="freg2">
     <div class="lbl">Geral</div><div class="fr">${campo('g_des', 'Desconto do líquido (%)', c.head_desconto_liquido_pct)}${campo('g_ref', 'Referência de contas do agente', c.meta_individual)}</div>
     <div class="lbl" style="margin-top:8px">Agentes</div><div class="fr">${campo('a_sal', 'Salário fixo (R$)', rg.data?.salario, 'a definir')}${campo('a_com', 'Comissão (% do líquido das próprias contas)', rg.data?.comissao_pct, 'sem comissão')}</div>
-    <div class="lbl" style="margin-top:8px">Heads</div><div class="fr">${campo('h_com', 'Comissão (% do líquido da equipe)', c.head_comissao_pct)}<span></span></div>
+    <div class="lbl" style="margin-top:8px">Heads</div><div class="fr">${campo('h_com', 'Comissão (% do líquido da equipe)', c.head_comissao_pct)}${campo('h_comm', 'Comissão com a meta de contas batida (%)', c.head_comissao_meta_pct)}</div>
     <div class="fr" style="flex-wrap:wrap">${(ld.data || []).map((l) => campo('h_' + l.id, `Salário de ${esc(l.nome)} (R$)`, (rl.data || []).find((r) => r.lideranca_id === l.id)?.salario)).join('')}</div>
     <div class="lbl" style="margin-top:8px">Closers</div><div class="fr">${campo('c_p1', '% ao bater a meta 1', c.closer_pct_meta1)}${campo('c_p2', '% a mais na meta 2', c.closer_pct_meta2)}</div>
     ${(cl.data || []).map((x) => { const m = (mc.data || []).find((y) => y.closer_id === x.id); return `<div class="fr">${campo('c_' + x.id, `Salário de ${esc(x.nome)} (R$)`, (rc.data || []).find((r) => r.closer_id === x.id)?.salario)}
@@ -82,7 +82,7 @@ async function formRegras(render) {
   $('#freg2').addEventListener('submit', async (ev) => {
     ev.preventDefault(); const err = $('#rerr2'); const g = (id) => numBR($('#' + id)?.value);
     const pctOk = (x) => x == null || (!isNaN(x) && x >= 0 && x <= 100), valOk = (x) => x == null || (!isNaN(x) && x >= 0);
-    const cfgs = [['head_desconto_liquido_pct', g('g_des')], ['meta_individual', g('g_ref')], ['head_comissao_pct', g('h_com')], ['closer_pct_meta1', g('c_p1')], ['closer_pct_meta2', g('c_p2')]];
+    const cfgs = [['head_desconto_liquido_pct', g('g_des')], ['meta_individual', g('g_ref')], ['head_comissao_pct', g('h_com')], ['head_comissao_meta_pct', g('h_comm')], ['closer_pct_meta1', g('c_p1')], ['closer_pct_meta2', g('c_p2')]];
     if (cfgs.some(([k, x]) => x == null || !pctOk(k === 'meta_individual' ? 0 : x) || isNaN(x))) return (err.textContent = 'Confira os percentuais e a referência: não podem ficar em branco.');
     const ops = [];
     const mud = (k, x) => String(c[k] ?? '') !== String(x);

@@ -31,7 +31,7 @@ export async function calcularMes(mes, opcoes = {}) {
     sb.from('equipes').select('id, nome, ordem').eq('ativo', true).order('ordem'),
     sb.from('liderancas').select('id, nome, equipe_id').eq('ativo', true),
     sb.from('agentes').select('id, nome, papel, equipe_id, escopo_equipe_id, rotulo, ativo').in('papel', ['agente', 'closer']).order('nome'),
-    sb.from('configuracoes').select('*').in('chave', ['head_comissao_pct', 'head_desconto_liquido_pct', 'closer_pct_meta1', 'closer_pct_meta2']),
+    sb.from('configuracoes').select('*').in('chave', ['head_comissao_pct', 'head_comissao_meta_pct', 'head_desconto_liquido_pct', 'closer_pct_meta1', 'closer_pct_meta2']),
     sb.from('remuneracao_lideranca').select('*'),
     opcoes.closers ? sb.from('remuneracao_closer').select('*') : Promise.resolve({ data: [] }),
     sb.from('remuneracao_agente_regra').select('*').maybeSingle(),
@@ -44,9 +44,10 @@ export async function calcularMes(mes, opcoes = {}) {
   ]);
   const fimMes = new Date(+mes.slice(0, 4), +mes.slice(5, 7), 0).toLocaleDateString('sv');
   const oc = await sb.from('ocorrencias').select('id, agente_id, data_auditoria, desconto, providencia, descricao, tipo, motivo, erros_catalogo(curto)').gt('desconto', 0).gte('data_auditoria', ini).lte('data_auditoria', fimMes);
+  const { data: RRm } = await sb.from('resultados_resumo').select('chave, valor').eq('mes', ini).like('chave', 'meta_equipe:%');
   const contas = await todas(() => sb.from('resultados_contas').select('agente_id, equipe_id, faturamento').eq('mes', ini).order('id'));
   const cfg = Object.fromEntries((cf.data || []).map((x) => [x.chave, +x.valor]));
-  const desc = cfg.head_desconto_liquido_pct ?? 10, comH = cfg.head_comissao_pct ?? 20, p1 = cfg.closer_pct_meta1 ?? 2, p2 = cfg.closer_pct_meta2 ?? 2;
+  const desc = cfg.head_desconto_liquido_pct ?? 10, comH = cfg.head_comissao_pct ?? 12, comHM = cfg.head_comissao_meta_pct ?? 15, p1 = cfg.closer_pct_meta1 ?? 2, p2 = cfg.closer_pct_meta2 ?? 2;
   const liq = (v) => v * (1 - desc / 100);
   const regra = rg.data || {}; const salA = regra.salario != null ? +regra.salario : null, comA = regra.comissao_pct != null ? +regra.comissao_pct : null;
   const regraOk = salA != null || comA != null;
@@ -82,12 +83,15 @@ export async function calcularMes(mes, opcoes = {}) {
         explica: `fixo ${s.salario != null ? r0(s.salario) : 'a definir'} + ${pct(+s.comissao_pct || 0)} de ${r0(liq(fat))} líquido` }, 'sto:' + s.perfil_id));
     }
   }
+  const Nn = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim().split(' ')[0];
+  const metaEq = (id) => { const k = (RRm || []).find((r) => Nn(r.chave.slice(12)) === Nn(eqN(id))); return k ? +k.valor : null; };
   for (const l of ld.data || []) {
     const fat = fatDe((r) => r.equipe_id === l.equipe_id), sal = (rl.data || []).find((r) => r.lideranca_id === l.id)?.salario;
-    const c = liq(fat) * comH / 100;
+    const nEq = nDe((r) => r.equipe_id === l.equipe_id), mEq = metaEq(l.equipe_id), bateu = mEq != null && nEq >= mEq, pH = bateu ? comHM : comH;
+    const c = liq(fat) * pH / 100;
     pessoas.push(comPromos({ pessoa: 'lid:' + l.id, perfil_id: contaDe((p) => p.perfil === 'lider' && p.lideranca_id === l.id), nome: l.nome, papel: 'Head', equipe_id: l.equipe_id, equipe: eqN(l.equipe_id),
       fixo: sal != null ? +sal : null, comissao: c, fat, contas: nDe((r) => r.equipe_id === l.equipe_id), regraOk: true,
-      explica: `fixo ${sal != null ? r0(sal) : 'a definir'} + ${pct(comH)} de ${r0(liq(fat))} líquido da equipe` }, 'lid:' + l.id));
+      explica: `fixo ${sal != null ? r0(sal) : 'a definir'} + ${pct(pH)} (${bateu ? `meta batida: ${nEq} de ${mEq} contas` : mEq != null ? `meta não batida: ${nEq} de ${mEq} contas` : 'sem meta da equipe'}) de ${r0(liq(fat))} líquido da equipe` }, 'lid:' + l.id));
   }
   if (opcoes.closers) {
     for (const a of (ag.data || []).filter((x) => x.papel === 'closer' && x.ativo)) {

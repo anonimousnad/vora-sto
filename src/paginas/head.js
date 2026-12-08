@@ -19,6 +19,7 @@ let C = null;
 
 /* percentual de comissão do perfil para um mês, dado o faturamento bruto e as contas */
 function pctDe(P, fat, n, metas) {
+  if (P.tipo === 'head') return metas?.meta1 != null && n >= +metas.meta1 ? { p: P.comMeta, nivel: 'meta' } : { p: P.com, nivel: null };   // 12% · 15% com a meta de contas da equipe
   if (P.tipo !== 'closer') return { p: P.com, nivel: null };
   if (!metas || metas.meta1 == null) return { p: 0, nivel: 'sem' };
   const v = metas.unidade === 'contas' ? n : fat;
@@ -30,7 +31,7 @@ function calcular(bruto, desc, p, sal) {
   const liq = bruto * (1 - desc / 100), comissao = liq * p / 100;
   return { liq, comissao, total: (sal || 0) + comissao };
 }
-const metaDoMes = (ms, m) => ms.filter((x) => String(x.mes).slice(0, 7) <= m).sort((a, b) => String(b.mes).localeCompare(String(a.mes)))[0] || null;
+const metaDoMes = (ms, m) => ms.some((x) => x.exata) ? (ms.find((x) => String(x.mes).slice(0, 7) === m) || null) : ms.filter((x) => String(x.mes).slice(0, 7) <= m).sort((a, b) => String(b.mes).localeCompare(String(a.mes)))[0] || null;
 const fmtMeta = (u, v) => (v == null ? '—' : u === 'contas' ? `${(+v).toLocaleString('pt-BR')} contas` : brl0(v));
 
 export async function paginaHead(ctx) {
@@ -43,21 +44,26 @@ export async function paginaHead(ctx) {
     perfil === 'lider' ? Promise.resolve({ data: [] }) : sb.from('agentes').select('id, nome, escopo_equipe_id, rotulo, ativo').eq('papel', 'closer').eq('ativo', true).order('nome'),
     perfil === 'closer' ? Promise.resolve({ data: [] }) : sb.from('remuneracao_lideranca').select('*'),
     perfil === 'lider' ? Promise.resolve({ data: [] }) : sb.from('remuneracao_closer').select('*'),
-    sb.from('configuracoes').select('*').in('chave', ['head_comissao_pct', 'head_desconto_liquido_pct', 'closer_pct_meta1', 'closer_pct_meta2']),
+    sb.from('configuracoes').select('*').in('chave', ['head_comissao_pct', 'head_comissao_meta_pct', 'head_desconto_liquido_pct', 'closer_pct_meta1', 'closer_pct_meta2']),
     admin ? sb.from('remuneracao_conta').select('*').eq('perfil_id', ctx.perfil.id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
   const cfg = Object.fromEntries((cf.data || []).map((x) => [x.chave, +x.valor]));
   const desc = cfg.head_desconto_liquido_pct ?? 10, p1 = cfg.closer_pct_meta1 ?? 2, p2 = cfg.closer_pct_meta2 ?? 2;
   const eqN = (id) => (eq.data || []).find((e) => e.id === id)?.nome || '';
   const heads = (ld.data || []).filter((x) => admin || x.id === ctx.perfil.lideranca_id)
-    .map((x) => ({ id: x.id, tipo: 'head', nome: x.nome, equipe_id: x.equipe_id, papel: 'Head', escopo: eqN(x.equipe_id), com: cfg.head_comissao_pct ?? 20, sal: (rm.data || []).find((r) => r.lideranca_id === x.id)?.salario ?? null }));
+    .map((x) => ({ id: x.id, tipo: 'head', nome: x.nome, equipe_id: x.equipe_id, papel: 'Head', escopo: eqN(x.equipe_id), com: cfg.head_comissao_pct ?? 12, comMeta: cfg.head_comissao_meta_pct ?? 15, sal: (rm.data || []).find((r) => r.lideranca_id === x.id)?.salario ?? null }));
   const closers = (ag.data || []).filter((x) => admin || x.id === ctx.perfil.agente_id)
     .map((x) => ({ id: x.id, tipo: 'closer', nome: x.nome, equipe_id: x.escopo_equipe_id, papel: 'Closer', escopo: x.escopo_equipe_id ? eqN(x.escopo_equipe_id) : (x.rotulo || 'todas as equipes'), p1, p2, sal: (rmc.data || []).find((r) => r.closer_id === x.id)?.salario ?? null }));
   const sto = admin ? [{ id: 'sto', tipo: 'sto', nome: ctx.perfil.nome, equipe_id: null, papel: 'STO', escopo: 'todas as equipes', com: st.data?.comissao_pct != null ? +st.data.comissao_pct : 0, sal: st.data?.salario ?? null }] : [];
   const opcoes = admin ? sto : [...heads, ...closers];
   if (!opcoes.length) return `<div class="card"><div class="empty">Sua conta não está vinculada a ${perfil === 'closer' ? 'um closer' : 'um head'}.</div></div>`;
   const P = opcoes.find((x) => x.id === UI.lid) || opcoes[0]; UI.lid = P.id;
-  const metas = P.tipo === 'closer' ? ((await sb.from('metas_closer').select('*').eq('closer_id', P.id).order('mes')).data || []) : [];
+  let metas = P.tipo === 'closer' ? ((await sb.from('metas_closer').select('*').eq('closer_id', P.id).order('mes')).data || []) : [];
+  if (P.tipo === 'head') {   // meta de contas da equipe (planilha), no mesmo formato das metas do closer
+    const Nn = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim().split(' ')[0];
+    const { data: rr } = await sb.from('resultados_resumo').select('mes, chave, valor').like('chave', 'meta_equipe:%');
+    metas = (rr || []).filter((r) => Nn(r.chave.slice(12)) === Nn(P.escopo)).map((r) => ({ mes: r.mes, unidade: 'contas', meta1: +r.valor, exata: true }));
+  }
 
   // faturamento do escopo nos últimos 6 meses
   const desde = `${meses[meses.length - 1]}-01`;
@@ -103,7 +109,7 @@ export async function paginaHead(ctx) {
   if (UI.calcN === '') UI.calcN = String(M.n || '');
 
   const rotulo = (x) => (x.tipo === 'sto' ? 'Meu perfil (STO)' : `${x.papel} · ${x.nome}`);
-  const regra = P.tipo === 'closer' ? `${pct(P.p1)} ao bater a meta 1 e mais ${pct(P.p2)} na meta 2` : `${pct(P.com)}`;
+  const regra = P.tipo === 'closer' ? `${pct(P.p1)} ao bater a meta 1 e mais ${pct(P.p2)} na meta 2` : P.tipo === 'head' ? `${pct(P.com)} (${pct(P.comMeta)} quando a equipe bate a meta de contas)` : `${pct(P.com)}`;
   const top = `<div class="top"><div><h1>${P.tipo === 'sto' || !admin ? 'Meu perfil' : 'Perfil · ' + esc(P.nome)}</h1><div class="sub">Faturamento ${P.equipe_id ? 'da equipe ' + esc(P.escopo) : 'de todas as equipes'}; comissão de ${regra} sobre o líquido (bruto − ${pct(desc)}).</div></div>
     <div class="ctrls">${opcoes.length > 1 ? `<select id="hlid" aria-label="Perfil">${opcoes.map((x) => `<option value="${x.id}" ${x.id === P.id ? 'selected' : ''}>${esc(rotulo(x))}</option>`).join('')}</select>` : ''}<select id="hmes" aria-label="Mês">${meses.map((m) => `<option value="${m}" ${m === UI.mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select></div></div>`;
 
@@ -121,6 +127,12 @@ export async function paginaHead(ctx) {
     ${PReq.map((x) => `<div class="prow"><div class="prt"><b>${esc(x.nome)}</b><span class="sm">${esc(x.promocoes?.nome || '')}</span><span class="sm mut">${esc(x.detalhe || '')}</span></div><div class="prv"><b>${brl0(x.valor)}</b><span class="tag ${STp[x.status][1]}">${STp[x.status][0]}</span></div></div>`).join('')}</div>` : '';
 
   let metasCard = '';
+  if (P.tipo === 'head') {
+    const alvo = mt?.meta1, ok = alvo != null && M.n >= alvo, f = alvo ? Math.min(100, M.n / alvo * 100) : 0;
+    metasCard = `<div class="card mb"><div class="row mb"><h2 style="margin:0">Meta da equipe em ${nomeMes(UI.mes)}</h2><span class="sp"></span><span class="tag ${ok ? 'ok' : 'ln'}">comissão de ${pct(ok ? P.comMeta : P.com)}</span></div>
+      ${alvo != null ? `<div class="hmt"><div class="row"><b>${M.n} de ${alvo} contas</b><span class="sp"></span><span class="sm ${ok ? '' : 'mut'}">${ok ? 'meta batida' : `faltam ${alvo - M.n} conta${alvo - M.n === 1 ? '' : 's'} para ${pct(P.comMeta)}`}</span></div><div class="hbar"><i style="width:${f}%" class="${ok ? 'ok' : ''}"></i></div></div>`
+        : `<div class="empty" style="padding:14px 0">A meta de contas da equipe deste mês ainda não veio da planilha. Sem meta, a comissão fica em ${pct(P.com)}.</div>`}</div>`;
+  }
   if (P.tipo === 'closer') {
     const pode = admin || ctx.perfil.agente_id === P.id;
     const v = mt?.unidade === 'contas' ? M.n : M.fat;
@@ -133,7 +145,7 @@ export async function paginaHead(ctx) {
 
   const calc = `<div class="card"><h2>Calculadora de salário por faturamento</h2><p class="sm mut" style="margin-top:0">Digite um faturamento bruto ${P.equipe_id ? 'da equipe' : 'das equipes'} para ver quanto fica.</p>
     <div class="form" style="max-width:420px"><div class="fr"><label class="f">Faturamento bruto (R$)<input id="hcalc" class="hin" inputmode="numeric" value="${esc((+UI.calc || 0) ? (+UI.calc).toLocaleString('pt-BR') : '')}" placeholder="Ex.: 150.000"></label>
-    ${P.tipo === 'closer' && mt?.unidade === 'contas' ? `<label class="f">Contas<input id="hcalcn" class="hin" inputmode="numeric" value="${esc(UI.calcN)}" placeholder="Ex.: 40"></label>` : ''}</div></div>
+    ${(P.tipo === 'closer' && mt?.unidade === 'contas') || P.tipo === 'head' ? `<label class="f">Contas<input id="hcalcn" class="hin" inputmode="numeric" value="${esc(UI.calcN)}" placeholder="Ex.: 40"></label>` : ''}</div></div>
     <div class="hcal" id="hres">${linhasCalc()}</div></div>`;
 
   const hist = `<div class="card"><h2>Últimos 6 meses</h2><div class="scroll"><table class="t"><thead><tr><th>Mês</th><th class="r">Faturamento</th>${P.tipo === 'sto' ? '' : '<th class="r">Contas</th>'}<th class="r">Comissão</th><th class="r">Total</th></tr></thead><tbody>
@@ -148,7 +160,7 @@ function linhasCalc() {
   const { P, desc, mt } = C; const v = +UI.calc || 0, n = +UI.calcN || 0;
   const pc = pctDe(P, v, n, mt), X = calcular(v, desc, pc.p, P.sal);
   const l = (a, b, f) => `<div class="${f ? 'tot' : ''}"><span>${a}</span><b>${b}</b></div>`;
-  const rot = P.tipo !== 'closer' ? `Comissão (${pct(pc.p)} do líquido)`
+  const rot = P.tipo !== 'closer' ? `Comissão (${pct(pc.p)} do líquido${pc.nivel === 'meta' ? ' · meta batida' : ''})`
     : pc.nivel === 'sem' ? 'Comissão (sem metas definidas)' : pc.nivel === 0 ? 'Comissão (abaixo da meta 1)' : `Comissão (${pct(pc.p)} · meta ${pc.nivel})`;
   return l('Faturamento bruto', brl(v)) + l(`Desconto (${pct(desc)})`, '− ' + brl(v - X.liq)) + l('Faturamento líquido', brl(X.liq))
     + l(rot, brl(X.comissao)) + l('Salário fixo', P.sal == null ? 'não definido' : brl(P.sal)) + l('Total', brl(X.total), true);
@@ -159,7 +171,7 @@ function formEditar(render) {
   const { P } = C;
   const salCampo = `<label class="f">Salário fixo${P.tipo === 'sto' ? '' : ' de ' + esc(P.nome)} (R$)<input id="esal" inputmode="decimal" value="${P.sal != null ? String(P.sal).replace('.', ',') : ''}" placeholder="Em branco se ainda não definido"></label>`;
   const extra = P.tipo === 'sto' ? `<label class="f">Minha comissão (% do líquido)<input id="ecom" inputmode="decimal" value="${String(P.com).replace('.', ',')}"></label><p class="sm mut" style="margin:0">Só você vê estes valores.</p>`
-    : P.tipo === 'head' ? `<div class="fr"><label class="f">Comissão do head (% do líquido)<input id="ecom" inputmode="decimal" value="${String(P.com).replace('.', ',')}"></label><label class="f">Desconto do líquido (%)<input id="edes" inputmode="decimal" value="${String(C.desc).replace('.', ',')}"></label></div><p class="sm mut" style="margin:0">A comissão vale para todos os heads; o desconto vale para todos os perfis.</p>`
+    : P.tipo === 'head' ? `<div class="fr"><label class="f">Comissão do head (% do líquido)<input id="ecom" inputmode="decimal" value="${String(P.com).replace('.', ',')}"></label><label class="f">Com a meta batida (%)<input id="ecomm" inputmode="decimal" value="${String(P.comMeta).replace('.', ',')}"></label><label class="f">Desconto do líquido (%)<input id="edes" inputmode="decimal" value="${String(C.desc).replace('.', ',')}"></label></div><p class="sm mut" style="margin:0">A comissão vale para todos os heads; o desconto vale para todos os perfis.</p>`
     : `<div class="fr"><label class="f">% ao bater a meta 1<input id="ep1" inputmode="decimal" value="${String(P.p1).replace('.', ',')}"></label><label class="f">% a mais na meta 2<input id="ep2" inputmode="decimal" value="${String(P.p2).replace('.', ',')}"></label></div><p class="sm mut" style="margin:0">Os percentuais valem para todos os closers.</p>`;
   modal(`<h2>${P.tipo === 'closer' ? 'Salário e comissão do closer' : 'Salário e percentuais'}</h2><form class="form" id="fedh">${salCampo}${extra}
     <div class="err" id="eerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
@@ -168,8 +180,8 @@ function formEditar(render) {
     if (sal != null && (isNaN(sal) || sal < 0)) return (err.textContent = 'Confira o salário.');
     const ops = [];
     if (P.tipo === 'sto') { const com = numBR($('#ecom').value); if (!validoPct(com)) return (err.textContent = 'Percentual entre 0 e 100.'); ops.push(sb.from('remuneracao_conta').upsert({ perfil_id: C.perfil, salario: sal, comissao_pct: com, atualizado_em: new Date().toISOString() })); }
-    if (P.tipo === 'head') { const com = numBR($('#ecom').value), des = numBR($('#edes').value); if (!validoPct(com) || !validoPct(des)) return (err.textContent = 'Percentuais entre 0 e 100.');
-      ops.push(sb.from('remuneracao_lideranca').upsert({ lideranca_id: P.id, salario: sal, atualizado_em: new Date().toISOString() }), sb.from('configuracoes').upsert([{ chave: 'head_comissao_pct', valor: com }, { chave: 'head_desconto_liquido_pct', valor: des }])); }
+    if (P.tipo === 'head') { const com = numBR($('#ecom').value), comm = numBR($('#ecomm').value), des = numBR($('#edes').value); if (!validoPct(com) || !validoPct(comm) || !validoPct(des)) return (err.textContent = 'Percentuais entre 0 e 100.');
+      ops.push(sb.from('remuneracao_lideranca').upsert({ lideranca_id: P.id, salario: sal, atualizado_em: new Date().toISOString() }), sb.from('configuracoes').upsert([{ chave: 'head_comissao_pct', valor: com }, { chave: 'head_comissao_meta_pct', valor: comm }, { chave: 'head_desconto_liquido_pct', valor: des }])); }
     if (P.tipo === 'closer') { const a = numBR($('#ep1').value), b = numBR($('#ep2').value); if (!validoPct(a) || !validoPct(b)) return (err.textContent = 'Percentuais entre 0 e 100.');
       ops.push(sb.from('remuneracao_closer').upsert({ closer_id: P.id, salario: sal, atualizado_em: new Date().toISOString() }), sb.from('configuracoes').upsert([{ chave: 'closer_pct_meta1', valor: a }, { chave: 'closer_pct_meta2', valor: b }])); }
     const rs = await Promise.all(ops); const e2 = rs.find((r) => r.error); if (e2) return (err.textContent = e2.error.message);

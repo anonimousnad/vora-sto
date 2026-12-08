@@ -26,7 +26,7 @@ async function base() {
 const tab = (n) => (DB[n] ??= []);
 
 /* ---- filtros do PostgREST usados pelo sistema ---- */
-const valor = (v) => decodeURIComponent(v);
+const valor = (v) => { try { return decodeURIComponent(v); } catch { return v; } };
 function casa(row, filtros) {
   for (const [k, op, raw] of filtros) {
     const x = row[k], v = valor(raw), sx = x == null ? null : String(x);
