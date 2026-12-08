@@ -67,7 +67,7 @@ export async function paginaEu(ctx) {
   const top = `<div class="top"><div><h1>${admin ? 'Perfil do agente' : 'Meu perfil'}</h1><div class="sub">Resultado e salário${admin ? ' do jeito que o agente vê' : ''}.</div></div>
     <div class="ctrls">${admin ? `<select id="eag" aria-label="Agente">${lista.map((x) => `<option value="${x.id}" ${x.id === a.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select>` : ''}<select id="emes" aria-label="Mês">${meses.map((m) => `<option value="${m}" ${m === UI.mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select></div></div>`;
   const cab = `<div class="card mb"><div class="row" style="gap:14px;flex-wrap:wrap"><span class="av" style="width:52px;height:52px;font-size:17px">${esc(ini(a.nome))}</span><div style="flex:1"><h2 style="margin:0">${esc(a.nome)}</h2><div class="sm mut">Agente · ${esc(eqNome)}${head ? ' · Head ' + esc(head) : ''}</div></div>
-    ${admin ? '<button class="btn s" id="eregra">Regra salarial dos agentes</button>' : ''}</div></div>`;
+</div></div>`;
   const resultado = `<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">
     ${kpi('Contas', M.n, `referência ${ref} · ${nomeMes(UI.mes)}`, 'hl')}${kpi('Faturamento', brl0(M.fat))}${kpi('Ticket médio', M.n ? brl0(M.fat / M.n) : '—')}${kpi('Tempo falado médio', hm(tMed), P.length ? `${P.length} dia${P.length > 1 ? 's' : ''} com atividade` : 'sem atividade no mês')}</div>`;
   const salario = regra ? `<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">

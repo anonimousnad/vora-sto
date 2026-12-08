@@ -16,7 +16,7 @@ const STAT = { andamento: 'em andamento', carencia: 'em carência', validacao: '
 let D = null;
 
 export async function paginaFinanceiro(ctx) {
-  const pf = ctx.perfil.perfil, edita = pf === 'financeiro' || pf === 'admin', tudo = pf !== 'diretoria';
+  const pf = ctx.perfil.perfil, edita = ['financeiro', 'diretoria'].includes(pf), tudo = pf !== 'diretoria';
   const hoje = today(); UI.mes ||= hoje.slice(0, 7);
   const meses = [...Array(6)].map((_, i) => { const d = new Date(+hoje.slice(0, 4), +hoje.slice(5, 7) - 1 - i, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; });
   sb.rpc('gerar_promocoes', { p_mes: `${UI.mes}-01` }).then(() => {});
@@ -56,6 +56,7 @@ export async function paginaFinanceiro(ctx) {
 }
 
 /* ---------- regras de remuneração ---------- */
+export async function regrasRemuneracao(render) { if (!UI.mes) UI.mes = new Date().toLocaleDateString('sv').slice(0, 7); return formRegras(render); }
 async function formRegras(render) {
   const [cf, rl, rc, rg, st, ld, cl, mc, pf] = await Promise.all([
     sb.from('configuracoes').select('*').in('chave', ['head_comissao_pct', 'head_comissao_meta_pct', 'head_desconto_liquido_pct', 'closer_pct_meta1', 'closer_pct_meta2', 'meta_individual']),

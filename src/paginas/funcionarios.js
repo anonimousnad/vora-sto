@@ -3,6 +3,7 @@
    Suporte vê e edita tudo; diretoria vê todos; head vê a própria equipe. Head e diretoria editam o salário inicial. */
 import { sb } from '../sb.js';
 import { $, esc, fdy, today, toast, modal, closeM, ini, MES, pl, LOGO } from '../ui.js';
+import { regrasRemuneracao } from './financeiro.js';
 
 const UI = { aba: 'ativos', setor: '', busca: '', cal: null };
 let F = [], FER = [], SET = [], EQS = [], AGS = [], LNK = [], GER = false, PF = '';
@@ -151,7 +152,7 @@ export async function paginaFuncionarios(ctx) {
       <td>${f.status === 'ativo' ? ferTxt : '<span class="mut">—</span>'}</td><td>${f.nascimento ? fdy(f.nascimento).slice(0, 5) : '—'}</td></tr>`;
   };
   return `<div class="top"><div><h1>Funcionários</h1><div class="sub">${GER ? 'Cadastro, admissão, setores, salário inicial e férias.' : PF === 'lider' ? 'Fichas de admissão da sua equipe.' : 'Todos os funcionários por setor.'}</div></div>
-    ${GER ? '<div class="ctrls"><button class="btn" id="fusetores">Setores</button><button class="btn" id="fulink">Link de admissão</button><button class="btn p" id="funovo">Cadastrar</button></div>' : ''}</div>
+    ${GER ? '<div class="ctrls"><button class="btn" id="furegras">Regras de remuneração</button><button class="btn" id="fusetores">Setores</button><button class="btn" id="fulink">Link de admissão</button><button class="btn p" id="funovo">Cadastrar</button></div>' : ''}</div>
     <div class="tabs">${[['ativos', 'Ativos', n('ativo')], ['pendentes', 'Aguardando conferência', n('pendente')], ['desligados', 'Desligados', n('desligado')]].map(([k, nm, c]) => `<button data-fua="${k}" class="${UI.aba === k ? 'on' : ''}">${nm}${c ? ` <span class="${k === 'pendentes' ? 'bd' : 'mut'}">${c}</span>` : ''}</button>`).join('')}</div>
     <div class="row mb" style="gap:8px;flex-wrap:wrap"><input id="fubusca" type="search" placeholder="Buscar por nome, avatar ou CPF" value="${esc(UI.busca)}" style="max-width:300px">
       <select id="fusetor" aria-label="Setor"><option value="">Todos os setores</option>${SET.map((s) => `<option value="${s.id}" ${UI.setor === s.id ? 'selected' : ''}>${esc(s.nome)}</option>`).join('')}</select></div>
@@ -312,6 +313,7 @@ export async function acoesFuncionarios(e, ctx, render) {
   if (b.id === 'funovo' && GER) return formFuncionario(render);
   if (b.id === 'fulink' && GER) return verLinks(render);
   if (b.id === 'fusetores' && GER) return verSetores(render);
+  if (b.id === 'furegras' && GER) return regrasRemuneracao(render);
   if (b.dataset.fu) { const f = F.find((x) => x.id === b.dataset.fu); if (f) return verFicha(f, render); }
 }
 
