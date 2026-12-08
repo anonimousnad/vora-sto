@@ -2,6 +2,7 @@
    por agente e dia vai para o banco; nenhuma outra coluna (dados de cliente) sai do computador. */
 import { sb } from '../sb.js';
 import { $, esc, fdy, nf, toast, modal, closeM } from '../ui.js';
+import { aviso } from '../avisos.js';
 
 const N = (v) => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 
@@ -50,8 +51,9 @@ async function lerPDF(file) {
   if (!linhas.length) return [];
   // cabeçalho: entre as primeiras linhas, a que tem palavras de título; senão a com mais itens
   const prim = linhas.slice(0, 15);
-  let cab = prim.find((l) => l.itens.some((i) => /AGENTE|RESPONS|VENDEDOR|OPERADOR|USUARIO|ATENDENTE|CONSULTOR/.test(N(i.s))) && l.itens.some((i) => /DATA|ENVIO|CRIAD/.test(N(i.s))));
-  if (!cab) cab = prim.reduce((m, l) => (l.itens.length > m.itens.length ? l : m), prim[0]);
+  const titAg = (l) => l.itens.some((i) => /^(AGENTE|RESPONSAVEL|VENDEDOR|OPERADOR|USUARIO|ATENDENTE|CONSULTOR)/.test(N(i.s)));
+  let cab = prim.find((l) => titAg(l) && l.itens.some((i) => /DATA|ENVIO|CRIAD|RECEBIDOS|LEADS|QTD|QUANTIDADE/.test(N(i.s))))
+    || prim.find(titAg) || prim.reduce((m, l) => (l.itens.length > m.itens.length ? l : m), prim[0]);
   // junta pedaços do mesmo título que vêm separados (ex.: "Data de" + "envio")
   const cols = []; for (const i of cab.itens.slice().sort((a, b) => a.x - b.x)) { const u = cols[cols.length - 1]; if (u && i.x - (u.x + u.w) < 4) { u.s += ' ' + i.s; u.w = i.x + i.w - u.x; } else cols.push({ ...i }); }
   const cabTxt = cols.map((c) => N(c.s)).join('|');
@@ -75,6 +77,14 @@ async function lerPDF(file) {
     out.push(r);
   }
   return out;
+}
+
+function dataDoNome(nome) {
+  const n = String(nome).replace(/\.[a-z]+$/i, '');
+  let m = n.match(/(20\d{2})[-_. ]?(\d{2})[-_. ]?(\d{2})/); if (m && +m[2] <= 12 && +m[3] <= 31) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = n.match(/(\d{1,2})[-_. ](\d{1,2})[-_. ](20\d{2}|\d{2})(?!\d)/); if (m && +m[2] <= 12 && +m[1] <= 31) return `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  m = n.match(/(?<!\d)(\d{2})(\d{2})(20\d{2})(?!\d)/); if (m && +m[2] <= 12 && +m[1] <= 31) return `${m[3]}-${m[2]}-${m[1]}`;
+  return null;
 }
 
 function dataDe(v) {
@@ -104,12 +114,19 @@ export async function importarLeads(file, render) {
   if (iDt < 0) iDt = cab.findIndex((_, i) => corpo.slice(0, 10).every((r) => dataDe(r[i])));
   const iQt = adivinha(cab, /^QTD|QUANTIDADE|^TOTAL|^LEADS$|NUMERO DE LEADS|RECEBIDOS/);
   const hoje = new Date().toLocaleDateString('sv');
-  modal(`<h2>Leads do Master</h2><p class="sm mut" style="margin-top:0">${esc(file.name)} · ${nf(corpo.length)} linhas. Diga ao sistema onde está cada informação.</p>
+  // data do relatório: a que vem no nome do arquivo; senão, a data em que o PDF foi gerado
+  const dNome = dataDoNome(file.name); if (dNome) rows.dataRel = dNome;
+  // relatório Desempenho do Master: agente + recebidos, sem coluna de data — não precisa escolher nada
+  const padrao = iAg >= 0 && iQt >= 0 && iDt < 0 && /RECEBIDOS/.test(N(cab[iQt]));
+  modal(`<h2>Leads do Master</h2><p class="sm mut" style="margin-top:0">${esc(file.name)} · ${padrao ? 'Confira o resumo e importe.' : `${nf(corpo.length)} linhas. Diga ao sistema onde está cada informação.`}</p>
     <form class="form" id="flm">
+      ${padrao ? `<div class="note sm">Lendo <b>${esc(cab[iAg])}</b> e <b>${esc(cab[iQt])}</b> (acumulado do mês).</div>` : ''}
+      <details ${padrao ? '' : 'open'} class="lmcols"><summary class="sm mut" style="cursor:pointer">${padrao ? 'Trocar colunas' : 'Colunas do arquivo'}</summary>
       <label class="f">Coluna do agente<select id="lmag">${opt(iAg, 'Escolha')}</select><small class="mut" id="lmag2"></small></label>
       <label class="f">Coluna da data<select id="lmdt"><option value="-2" ${iDt < 0 ? 'selected' : ''}>Não tem: é o acumulado do mês até a data do relatório</option>${opt(iDt).replace(/<option value="-1">[^<]*<\/option>/, '')}</select><small class="mut" id="lmdt2"></small></label>
-      <label class="f" id="lmdrw">Data do relatório<input type="date" id="lmdr" value="${rows.dataRel || hoje}" max="${hoje}"><small class="mut">O total de cada agente é o acumulado do mês até esta data; o sistema guarda a diferença em relação ao relatório anterior.</small></label>
       <label class="f">Coluna da quantidade<select id="lmqt">${opt(iQt, 'Não tem: cada linha é um lead')}</select><small class="mut" id="lmqt2"></small></label>
+      </details>
+      <label class="f" id="lmdrw">Data do relatório<input type="date" id="lmdr" value="${rows.dataRel || hoje}" max="${hoje}"><small class="mut">${dNome ? 'Tirada do nome do arquivo. ' : ''}O total de cada agente é o acumulado do mês até esta data; o sistema guarda a diferença em relação ao relatório anterior.</small></label>
       <div id="lmprev"></div>
       <div class="err" id="lmerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Importar</button></div></form>`, true);
   const mapa = {}; let agg = null;
@@ -128,7 +145,7 @@ export async function importarLeads(file, render) {
       if (!id) { semAg[nome] = (semAg[nome] || 0) + n; continue; }
       datas.add(dt); const k = dt + '|' + id; tot[k] = (tot[k] || 0) + n;
     }
-    agg = { tot, datas: [...datas].sort(), acum };
+    agg = { tot, datas: [...datas].sort(), acum, semAg };
     const porAg = {}; for (const [k, n] of Object.entries(tot)) { const id = k.split('|')[1]; porAg[id] = (porAg[id] || 0) + n; }
     const nomeDe = (id) => (ag.data || []).find((x) => x.id === id)?.nome || '';
     const soma = Object.values(porAg).reduce((s, n) => s + n, 0);
@@ -140,8 +157,12 @@ export async function importarLeads(file, render) {
   $('#flm').addEventListener('input', (ev) => { if (ev.target.id === 'lmdr') calc(); });
   $('#flm').addEventListener('change', (ev) => { const m = ev.target.dataset.lmmap; if (m != null) { if (ev.target.value) mapa[m] = ev.target.value; else delete mapa[m]; } calc(); });
   calc();
+  const auto = padrao && agg && agg.datas.length;
+  if (auto) $('#ov').style.visibility = 'hidden';   // relatório do Master: lê e importa sozinho
   $('#flm').addEventListener('submit', async (ev) => {
     ev.preventDefault(); const err = $('#lmerr');
+    const mostrar = () => { $('#ov').style.visibility = ''; };
+    $('#ov').style.visibility = '';
     if (!agg) return (err.textContent = 'Escolha a coluna do agente e a da data.');
     if (!agg.datas.length) return (err.textContent = 'Nenhuma linha com agente reconhecido e data válida.');
     let linhas;
@@ -162,8 +183,12 @@ export async function importarLeads(file, render) {
     const ins = await sb.from('leads_dia').insert(linhas); if (ins.error) return (err.textContent = ins.error.message);
     const novos = Object.entries(mapa).map(([nome, agente_id]) => ({ agente_id, nome: corpo.map((r) => String(r[+$('#lmag').value] || '').trim()).find((x) => N(x) === nome) || nome }));
     if (novos.length) await sb.from('agente_nomes').insert(novos);
+    $('#ov').style.visibility = '';
+    const ign = Object.keys(agg.semAg || {});
+    if (ign.length) aviso(`${ign.length} nome${ign.length > 1 ? 's' : ''} do relatório sem agente no sistema`, `Ficaram de fora: ${ign.join(', ')}. Cadastre como outro nome do agente e envie o relatório de novo.`, 'configuracoes');
     closeM(); toast(agg.acum ? `Leads do mês atualizados até ${fdy(agg.datas[0])}.` : `Leads importados: ${nf(linhas.reduce((s, x) => s + x.qtd, 0))} em ${agg.datas.length} dia${agg.datas.length > 1 ? 's' : ''}.`); render();
   });
+  if (auto) $('#flm').requestSubmit();
 }
 
 export async function resumoLeads() {

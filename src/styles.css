@@ -724,3 +724,5 @@ button.prow.fbr:last-child{border-bottom:0}
 .mcfg .dot{width:8px;height:8px;border-radius:50%;background:var(--co);flex:none}
 .mcfg>div>span:nth-child(2){flex:1}
 .mcfg .btn{margin-left:auto}
+.me>div:not(.av){flex:1;min-width:0;overflow:hidden}
+.me>div:not(.av) b,.me>div:not(.av) span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
