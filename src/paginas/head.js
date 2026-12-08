@@ -114,7 +114,7 @@ export async function paginaHead(ctx) {
     <div class="ctrls">${opcoes.length > 1 ? `<select id="hlid" aria-label="Perfil">${opcoes.map((x) => `<option value="${x.id}" ${x.id === P.id ? 'selected' : ''}>${esc(rotulo(x))}</option>`).join('')}</select>` : ''}<select id="hmes" aria-label="Mês">${meses.map((m) => `<option value="${m}" ${m === UI.mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select></div></div>`;
 
   const cab = `<div class="card mb"><div class="row" style="gap:14px;flex-wrap:wrap"><span class="av" style="width:52px;height:52px;font-size:17px">${esc(ini(P.nome))}</span><div style="flex:1"><h2 style="margin:0">${esc(P.nome)}</h2><div class="sm mut">${P.papel} · ${esc(P.escopo)}</div></div>
-    ${P.tipo === 'sto' ? '<span class="sm mut">Salário e comissão definidos pela diretoria, financeiro ou suporte.</span>' : ''}</div></div>`;
+</div></div>`;
 
   const nComissao = P.tipo !== 'closer' ? `${pct(pc.p)} do líquido`
     : pc.nivel === 'sem' ? 'defina as metas' : pc.nivel === 0 ? 'meta 1 ainda não batida' : `${pct(pc.p)} do líquido · meta ${pc.nivel} batida`;
