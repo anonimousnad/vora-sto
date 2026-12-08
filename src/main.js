@@ -23,6 +23,7 @@ import { paginaFinanceiro, acoesFinanceiro } from './paginas/financeiro.js';
 import { paginaPromocoes, acoesPromocoes } from './paginas/promocoes.js';
 import { paginaPote, acoesPote } from './paginas/pote.js';
 import { paginaRecrutamento, acoesRecrutamento, ativarArrastoRs } from './paginas/recrutamento.js';
+import { paginaFuncionarios, acoesFuncionarios, paginaResumoSuporte, telaAdmissao, ligarAdmissao, ativarMascaras } from './paginas/funcionarios.js';
 import { paginaFolha, acoesFolha } from './paginas/folha.js';
 import { acoesPagamento, contarPagamentos } from './paginas/pagamento.js';
 import { paginaProdutividade, paginaImportacoes, paginaPendencias, acoesProdutividade, ligarArrastar } from './paginas/produtividade.js';
@@ -30,12 +31,12 @@ import { paginaProdutividade, paginaImportacoes, paginaPendencias, acoesProdutiv
 const ROTAS = [
   ['eu', 'Meu perfil', 'lid'], ['resultados', 'Dashboard', 'star'], ['financeiro', 'Financeiro', 'rel'], ['head', 'Meu perfil', 'lid'], ['folha', 'Folha', 'check'], ['promocoes', 'Promoções', 'star'], ['pote', 'Pote de ouro', 'star'], ['painel', 'Resumo', 'painel'], ['produtividade', 'Produtividade', 'prod'],
   ['importacoes', 'Importações', 'imp'], ['feedbacks', 'Feedbacks', 'fb'], ['habilidades', 'Habilidades', 'hab'],
-  ['ligacoes', 'Ligações', 'audio'], ['tarefas', 'Tarefas', 'check'], ['qualidade', 'Qualidade e auditorias', 'qual'], ['recrutamento', 'Recrutamento', 'lid'], ['agente', 'Agentes', 'lid'],
+  ['ligacoes', 'Ligações', 'audio'], ['tarefas', 'Tarefas', 'check'], ['qualidade', 'Qualidade e auditorias', 'qual'], ['recrutamento', 'Recrutamento', 'lid'], ['funcionarios', 'Funcionários', 'lid'], ['agente', 'Agentes', 'lid'],
   ['relatorios', 'Relatórios', 'rel'], ['configuracoes', 'Configurações', 'cfg'],
 ];
 const GRUPOS = [
   ['Resultado', ['eu', 'resultados', 'pote', 'financeiro', 'head', 'painel', 'produtividade']],
-  ['Pessoas', ['feedbacks', 'eu', 'agente', 'tarefas', 'ligacoes', 'habilidades', 'qualidade', 'recrutamento']],
+  ['Pessoas', ['feedbacks', 'eu', 'agente', 'tarefas', 'ligacoes', 'habilidades', 'qualidade', 'recrutamento', 'funcionarios']],
   ['Gestão', ['folha', 'promocoes', 'importacoes', 'relatorios', 'configuracoes']],
 ];
 
@@ -85,7 +86,7 @@ function shell(corpo) {
  <div class="shell ${ctx.col ? 'col' : ''}"><aside class="side" id="side"><div class="brand"><span class="bfull">${LOGO(26)}</span><span class="bmini" aria-label="VORA STO"><svg viewBox="0 0 36 36" width="30" height="30" aria-hidden="true"><path d="M24.6 6.6A13.2 13.2 0 1 1 11.4 6.6" fill="none" stroke="#FF5A3C" stroke-width="5" stroke-linecap="round"/><circle cx="18" cy="4.6" r="2.8" fill="#F4F1EC"/></svg></span><button class="colb" id="colbtn" aria-label="${ctx.col ? 'Expandir menu' : 'Recolher menu'}" title="${ctx.col ? 'Expandir menu' : 'Recolher menu'}">${ic('chev', 18)}</button></div>
  <nav class="nav">${GRUPOS.map(([gn, hs]) => {
     const it = ROTAS.filter(([h]) => hs.includes(h) && pode(h) && !(h === 'eu' && (gn === 'Resultado') !== (p.perfil === 'agente')) && !(h === 'agente' && !['financeiro', 'suporte'].includes(p.perfil)));
-    return it.length ? `<div class="ng">${gn}</div>` + it.map(([h, n0, i]) => { const n = h === 'eu' && p.perfil !== 'agente' ? 'Perfil do agente' : n0; return `<a href="#${h}" title="${n}" class="${ctx.rota === h || (h === 'importacoes' && ctx.rota === 'alertas') ? 'on' : ''}">${ic(i)}<span>${n}</span>${h === 'ligacoes' && ctx.naoOuvidas ? `<span class="bd">${ctx.naoOuvidas}</span>` : ''}${h === 'importacoes' && ctx.pendencias ? `<span class="bd">${ctx.pendencias}</span>` : ''}${((h === 'head' && ctx.perfil.perfil !== 'agente') || (h === 'eu' && ctx.perfil.perfil === 'agente')) && ctx.pagamentos ? `<span class="bd">${ctx.pagamentos}</span>` : ''}</a>`; }).join('') : '';
+    return it.length ? `<div class="ng">${gn}</div>` + it.map(([h, n0, i]) => { const n = h === 'eu' && p.perfil !== 'agente' ? 'Perfil do agente' : n0; return `<a href="#${h}" title="${n}" class="${ctx.rota === h || (h === 'importacoes' && ctx.rota === 'alertas') ? 'on' : ''}">${ic(i)}<span>${n}</span>${h === 'ligacoes' && ctx.naoOuvidas ? `<span class="bd">${ctx.naoOuvidas}</span>` : ''}${h === 'funcionarios' && ctx.admPend ? `<span class="bd">${ctx.admPend}</span>` : ''}${h === 'importacoes' && ctx.pendencias ? `<span class="bd">${ctx.pendencias}</span>` : ''}${((h === 'head' && ctx.perfil.perfil !== 'agente') || (h === 'eu' && ctx.perfil.perfil === 'agente')) && ctx.pagamentos ? `<span class="bd">${ctx.pagamentos}</span>` : ''}</a>`; }).join('') : '';
   }).join('')}</nav>
  <div class="me"><span class="av">${esc(ini(p.nome))}</span><div><b>${esc(p.nome)}</b><span>${PERFIS[p.perfil].nome}${p.reserva ? ' · reserva' : ''}</span></div><button id="vertour" title="Ver o tour do sistema">Tour</button><button id="sair">Sair</button></div></aside>
  <main class="main">${corpo}</main></div>`;
@@ -101,7 +102,8 @@ async function pagina(r) {
     return `<div class="top"><div><h1>Configurações</h1></div></div>${tabs}${tab === 'cad' ? await paginaCadastro() : await paginaAcessos(ctx)}`;
   }
   if (r === 'resultados') return paginaResultados(ctx);
-  if (r === 'painel') return paginaResumo(ctx);
+  if (r === 'painel') return ctx.perfil.perfil === 'suporte' ? paginaResumoSuporte(ctx) : paginaResumo(ctx);
+  if (r === 'funcionarios') return paginaFuncionarios(ctx);
   if (r === 'feedbacks') return paginaFeedbacks(ctx);
   if (r === 'qualidade') return paginaQualidade(ctx);
   if (r === 'habilidades') return paginaHabilidades(ctx);
@@ -154,6 +156,7 @@ export async function render() {
   const app = $('#app');
   if (!configurado) { app.innerHTML = telaNaoConfigurado(); fixLogos(); return; }
   const { rota, params } = lerHash();
+  if (rota === 'admissao') { ctx.rota = rota; const tk = params.get('t') || ''; app.innerHTML = await telaAdmissao(tk); fixLogos(); ativarMascaras(); ligarAdmissao(tk); return; }
   if (rota === 'primeiro-acesso') { ctx.rota = rota; app.innerHTML = await telaPrimeiroAcesso(params.get('t') || ''); fixLogos(); return; }
   if (!ctx.perfil) { ctx.rota = 'login'; app.innerHTML = telaLogin(); fixLogos(); $('#lnome')?.focus(); return; }
   const anterior = ctx.rota;
@@ -163,6 +166,7 @@ export async function render() {
   const mesma = anterior === ctx.rota;
   const y = window.scrollY, ym = document.querySelector('.main')?.scrollTop || 0;
   if (!mesma) app.innerHTML = shell('<div class="card">Carregando…</div>');   // na mesma tela, mantém o conteúdo até o novo chegar
+  if (ctx.perfil.perfil === 'suporte') { const { count } = await sb.from('funcionarios').select('id', { count: 'exact', head: true }).eq('status', 'pendente'); ctx.admPend = count || 0; }
   if (ctx.perfil.perfil === 'admin') { const { count } = await sb.from('apuracao_pendencias').select('*', { count: 'exact', head: true }); ctx.pendencias = count || 0; }
   const [corpo, nao, pg, pm] = await Promise.all([pagina(ctx.rota), contarNaoOuvidas(ctx).catch(() => 0), contarPagamentos(ctx).catch(() => 0), pendenciasMes(ctx).catch(() => [])]);
   ctx.naoOuvidas = nao; ctx.pagamentos = pg; ctx.pendMes = pm;
@@ -190,7 +194,7 @@ document.addEventListener('submit', async (e) => {
     if (error) { err.textContent = 'Nome ou senha incorretos.'; return; }
     await carregarPerfil();
     if (!ctx.perfil) { await sb.auth.signOut(); err.textContent = 'Conta sem acesso ativo. Fale com a administradora do STO.'; return; }
-    location.hash = 'resultados'; render();
+    location.hash = ctx.perfil?.perfil === 'suporte' ? 'painel' : 'resultados'; render();
     return;
   }
   if (f.id === 'fpa') {
@@ -209,7 +213,7 @@ document.addEventListener('submit', async (e) => {
     const { error: e2 } = await sb.auth.signInWithPassword({ email: emailDe(loginDe(data.nome || nome)), password: s1 });
     if (e2) { location.hash = 'login'; render(); toast('Conta pronta. Entre com seu nome e senha.'); return; }
     await carregarPerfil();
-    location.hash = 'resultados'; render();
+    location.hash = ctx.perfil?.perfil === 'suporte' ? 'painel' : 'resultados'; render();
     toast(redef ? 'Senha alterada.' : 'Conta criada. O link foi invalidado.');
     return;
   }
@@ -223,7 +227,7 @@ document.addEventListener('input', (e) => {
 });
 
 document.addEventListener('click', async (e) => {
-  const t = e.target.closest('button,a,[data-close],[data-pag],[data-mv],[data-ficha],[data-fnp],[data-rsc],summary');
+  const t = e.target.closest('button,a,[data-close],[data-pag],[data-mv],[data-ficha],[data-fnp],[data-rsc],[data-fu],summary');
   if (!t) return;
   if (t.matches('[data-close]') || e.target.id === 'ov') { closeM(); return; }
   if (t.id === 'sair') { await sb.auth.signOut(); ctx.perfil = null; location.hash = 'login'; render(); return; }
@@ -251,10 +255,11 @@ document.addEventListener('click', async (e) => {
   acoesPromocoes(e, ctx, render);
   acoesPote(e, ctx, render);
   acoesRecrutamento(e, ctx, render);
+  acoesFuncionarios(e, ctx, render);
   acoesFolha(e, ctx, render);
   acoesPagamento(e, ctx, render);
 });
-document.addEventListener('change', (e) => { acoesLigacoes(e, ctx, render); acoesHead(e, ctx, render); acoesEu(e, ctx, render); acoesTarefas(e, ctx, render); acoesFinanceiro(e, ctx, render); acoesPromocoes(e, ctx, render); acoesPote(e, ctx, render); acoesRecrutamento(e, ctx, render); acoesFolha(e, ctx, render); acoesProdutividade(e, ctx, render); acoesResultados(e, ctx, render); acoesResumo(e, ctx, render); acoesHabilidades(e, ctx, render); acoesAgente(e, ctx, render); acoesRelatorios(e, ctx, render); });
+document.addEventListener('change', (e) => { acoesLigacoes(e, ctx, render); acoesHead(e, ctx, render); acoesEu(e, ctx, render); acoesTarefas(e, ctx, render); acoesFinanceiro(e, ctx, render); acoesPromocoes(e, ctx, render); acoesPote(e, ctx, render); acoesRecrutamento(e, ctx, render); acoesFuncionarios(e, ctx, render); acoesFolha(e, ctx, render); acoesProdutividade(e, ctx, render); acoesResultados(e, ctx, render); acoesResumo(e, ctx, render); acoesHabilidades(e, ctx, render); acoesAgente(e, ctx, render); acoesRelatorios(e, ctx, render); });
 $('#ov').addEventListener('click', (e) => { if (e.target.id === 'ov') closeM(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeM(); else if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.fq[data-ficha]')) { e.preventDefault(); acoesEquipes(e); } });
 window.addEventListener('hashchange', render);
@@ -272,7 +277,7 @@ window.addEventListener('hashchange', render);
 /* ---------------- atualização automática ----------------
    A cada minuto confere se chegou algo novo (avisos.js) e mostra em pop-up.
    A cada 3 minutos a tela aberta busca os dados de novo, sem atrapalhar quem está digitando ou com uma janela aberta. */
-const ocupado = () => !ctx.perfil || ['login', 'primeiro-acesso'].includes(ctx.rota) || document.hidden
+const ocupado = () => !ctx.perfil || ['login', 'primeiro-acesso', 'admissao'].includes(ctx.rota) || document.hidden
   || $('#ov')?.classList.contains('on') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
 async function novidades() {
   if (!ctx.perfil || document.hidden || AUTO.rodando) return;
@@ -296,6 +301,7 @@ document.addEventListener('click', (e) => {
 
 ativarArrasto(() => render());
 ativarArrastoRs(() => render());
+ativarMascaras();
 
 /* dica ao passar o mouse em qualquer elemento com data-tip (calendário da ficha, meta por equipe…) */
 {

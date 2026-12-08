@@ -34,6 +34,10 @@ export async function conferirAvisos(ctx, contarPagamentos) {
     contarPagamentos(ctx).catch(() => 0),
     gestor ? sb.rpc('vendas_hoje').then((r) => r.data, () => null) : null,
   ]);
+  if (p.perfil === 'suporte') {
+    const { data: ad } = await sb.from('funcionarios').select('nome').eq('origem', 'formulario').gt('criado_em', E.desde).then((r) => r, () => ({ data: [] }));
+    for (const f of (ad || []).slice(0, 3)) aviso('Formulário de admissão recebido', `${f.nome} enviou os dados. Confira em Funcionários.`, 'funcionarios');
+  }
   E.desde = agora;
   for (const t of tar.slice(0, 3)) aviso('Tarefa nova para você', t.titulo + (t.prazo ? ` · prazo ${t.prazo.slice(8, 10)}/${t.prazo.slice(5, 7)}` : ''), 'tarefas');
   if (tar.length > 3) aviso(`Mais ${tar.length - 3} tarefas novas`, '', 'tarefas');
