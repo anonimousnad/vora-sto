@@ -30,7 +30,7 @@ const chaveItem = (i) => { const n = +(String(i.codigo).match(/^[A-Z]+-(\d+)$/)?
 const sem = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 export async function paginaInventario(ctx) {
-  gere = ['financeiro', 'ti'].includes(ctx.perfil.perfil);
+  gere = ['financeiro', 'ti', 'admin'].includes(ctx.perfil.perfil);
   const [it, ca, lo, co] = await Promise.all([
     tudo(() => sb.from('inv_itens').select('*').order('codigo')),
     sb.from('inv_categorias').select('*').order('ordem'),
