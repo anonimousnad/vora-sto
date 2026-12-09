@@ -21,9 +21,45 @@ async function base() {
   DB.perfis = [{ id: UID, nome: 'Demonstração', login: 'demo', perfil: p, ativo: true, reserva: false,
     lideranca_id: p === 'lider' ? 'L1' : null, agente_id: p === 'agente' ? 'a0' : p === 'closer' ? 'c1' : null }];
   if (p === 'lider') DB.funcionarios = (DB.funcionarios || []).filter((f) => f.equipe_id === 'tit');
+  gerarPonto(p);
   return DB;
 }
 const tab = (n) => (DB[n] ??= []);
+
+/* ponto fictício: últimos 12 dias, com atrasos, uma falta e um dia incompleto para as telas terem o que mostrar */
+function pessoasPonto() {
+  const p = demoAtivo(), eu = DB.perfis[0];
+  const L = (DB.agentes || []).filter((a) => a.ativo).map((a) => ({ id: a.id === eu.agente_id ? UID : a.id, nome: a.nome, perfil: a.papel, equipe: (DB.equipes || []).find((e) => e.id === (a.equipe_id || a.escopo_equipe_id))?.nome || 'Geral' }));
+  if (p === 'suporte') L.push({ id: UID, nome: 'Demonstração Suporte', perfil: 'suporte', equipe: 'Suporte' }, { id: 'sup2', nome: 'Rita (suporte)', perfil: 'suporte', equipe: 'Suporte' });
+  return L;
+}
+function gerarPonto() {
+  const P = pessoasPonto(), hoje = new Date().toLocaleDateString('sv'), B = [], H = ['10:00', '13:00', '14:00', '17:00', '17:10', '19:00'], T = ['entrada', 'almoco_saida', 'almoco_volta', 'pausa_saida', 'pausa_volta', 'saida'];
+  const agoraMin = new Date().getHours() * 60 + new Date().getMinutes();
+  let id = 1;
+  for (let k = 12; k >= 0; k--) {
+    const d = new Date(); d.setDate(d.getDate() - k); const dia = d.toLocaleDateString('sv'); if (d.getDay() === 0) continue;
+    P.forEach((pp, i) => {
+      if (pp.id === UID && dia === hoje) return;                    // o usuário da demonstração bate o de hoje
+      if (i === 2 && k === 4) return;                               // uma falta
+      T.forEach((t, j) => {
+        if (i === 3 && k === 2 && j > 2) return;                    // um dia incompleto
+        let [h, m] = H[j].split(':').map(Number); m += ((i * 7 + k * 3 + j * 5) % 9) - 5;
+        if (j === 0 && i === 1 && k % 3 === 0) m += 12;             // atrasos frequentes
+        if (j === 2 && i === 4 && k % 4 === 0) m += 9;              // almoço estourado
+        if ((j === 0 && i !== 1) || ((j === 2 || j === 4) && !(j === 2 && i === 4 && k % 4 === 0))) m = Math.min(m, 0);
+        if (j === 1 || j === 3) m = Math.max(m, 0);   // sai na hora ou depois: o almoço e a pausa não estouram à toa
+        if (dia === hoje && h * 60 + m > agoraMin) return;
+        const hh = String(h + Math.floor(m / 60)).padStart(2, '0'), mm = String(((m % 60) + 60) % 60).padStart(2, '0');
+        B.push({ id: id++, perfil_id: pp.id, dia, tipo: t, hora: new Date(`${dia}T${hh}:${mm}:00-03:00`).toISOString(), origem: 'batida', hora_original: null });
+      });
+    });
+  }
+  DB.ponto_batidas = B;
+  DB.ponto_justificativas = [];
+  DB.ponto_medidas = [];
+  DB.ponto_solicitacoes = P[0] ? [{ id: 1, perfil_id: P[0].id, dia: B[0]?.dia, tipo: 'almoco_volta', hora: '14:00:00', motivo: 'Bati a volta atrasada, voltei no horário', status: 'pendente', criado_em: new Date().toISOString() }] : [];
+}
 
 /* ---- filtros do PostgREST usados pelo sistema ---- */
 const valor = (v) => { try { return decodeURIComponent(v); } catch { return v; } };
@@ -69,6 +105,22 @@ const resp = (corpo, st = 200, extra = {}) => new Response(corpo === undefined ?
 function rpc(nome, b) {
   const p = demoAtivo();
   switch (nome) {
+    case 'agora': return new Date().toISOString();
+    case 'ponto_pessoas': return pessoasPonto();
+    case 'ponto_dias_expediente': return [...new Set(tab('ponto_batidas').filter((x) => x.dia >= b.p_ini && x.dia <= b.p_fim).map((x) => x.dia))].sort();
+    case 'bater_ponto': {
+      const ordem = ['entrada', 'almoco_saida', 'almoco_volta', 'pausa_saida', 'pausa_volta', 'saida'], hoje = new Date().toLocaleDateString('sv');
+      const minhas = tab('ponto_batidas').filter((x) => x.perfil_id === UID && x.dia === hoje);
+      if (minhas.some((x) => x.tipo === b.p_tipo)) return { __erro: 'Essa batida já foi registrada hoje. Se estiver errada, peça a correção.' };
+      if (minhas.some((x) => ordem.indexOf(x.tipo) > ordem.indexOf(b.p_tipo))) return { __erro: 'Essa batida vem antes de uma que você já registrou hoje. Peça a correção.' };
+      const h = new Date().toISOString(); tab('ponto_batidas').push({ id: Date.now(), perfil_id: UID, dia: hoje, tipo: b.p_tipo, hora: h, origem: 'batida' }); return h;
+    }
+    case 'decidir_correcao': {
+      const s0 = tab('ponto_solicitacoes').find((x) => String(x.id) === String(b.p_id)); if (!s0) return null;
+      if (b.p_aprovar) { const h = new Date(`${s0.dia}T${String(s0.hora).slice(0, 5)}:00-03:00`).toISOString(), ex = tab('ponto_batidas').find((x) => x.perfil_id === s0.perfil_id && x.dia === s0.dia && x.tipo === s0.tipo);
+        if (ex) Object.assign(ex, { hora_original: ex.hora_original || ex.hora, hora: h, origem: 'correcao' }); else tab('ponto_batidas').push({ id: Date.now(), perfil_id: s0.perfil_id, dia: s0.dia, tipo: s0.tipo, hora: h, origem: 'correcao' }); }
+      Object.assign(s0, { status: b.p_aprovar ? 'aprovada' : 'recusada', resposta: b.p_resposta || null, decidido_nome: 'Demonstração' }); return null;
+    }
     case 'pote_semana': { const j = JSON.parse(JSON.stringify(POTE)); if (p === 'agente') { delete j.agentes; delete j.agente_time; delete j.agente_escritorio; j.minha_equipe = 'tit'; } return j; }
     case 'resumo_equipe': { const m = (b.p_mes || '').slice(0, 7), c = tab('resultados_contas').filter((r) => r.equipe_id === 'tit' && r.data?.startsWith(m)); return { equipe: 'ALFA', mes: b.p_mes, meta: 46, contas: c.length, faturamento: c.reduce((s, r) => s + (+r.faturamento || 0), 0), ticket: c.length ? Math.round(c.reduce((s, r) => s + (+r.faturamento || 0), 0) / c.length) : 0, top: { nome: 'Bianca Prado', contas: 4, faturamento: 2900 } }; }
     case 'meu_aniversario': return { aniversario: p === 'agente', nome: 'Bianca' };
@@ -103,7 +155,7 @@ export async function demoFetch(entrada, init = {}) {
   const m = path.match(/\/rest\/v1\/(rpc\/)?(\w+)/);
   if (!m) return resp({});
   const corpo = init.body ? JSON.parse(init.body) : {};
-  if (m[1]) return resp(rpc(m[2], corpo));
+  if (m[1]) { const r = rpc(m[2], corpo); return r && r.__erro ? resp({ message: r.__erro, code: 'P0001' }, 400) : resp(r); }
   const T = tab(m[2]), q = lerQuery(url.searchParams), unico = (hd.get('accept') || '').includes('vnd.pgrst.object'), pref = hd.get('prefer') || '';
   if (metodo === 'GET' || metodo === 'HEAD') {
     let rows = T.filter((r) => casa(r, q.filtros));

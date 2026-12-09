@@ -1,6 +1,7 @@
 /* Relatórios: geral, por equipe e por agente — comparação com o período anterior, esforço × resultado,
    cadência, gaps de habilidade e o que precisa ser feito. Base: "Avalie o que importa" (OKRs). */
 import { sb } from '../sb.js';
+import { afastados } from '../ausentes.js';
 import { leadsPorAgente } from './leads.js';
 import { esc, hm, fdy, MES, dow, addD, nf, n1, today, lembrar } from '../ui.js';
 import { interp, REGRA, comConstancia } from './habilidades.js';
@@ -83,8 +84,8 @@ export async function paginaRelatorios(ctx) {
   const base = todosAg.map((a) => { const l = pd.filter((x) => noPer(x.data, P.ini, P.fim) && x.agente_id === a.id); return l.length ? l.reduce((s, x) => s + x.tempo, 0) / l.length : null; }).filter((x) => x != null).sort((p, q) => p - q);
   const med = base.length ? base[Math.floor(base.length / 2)] : null;
   const pts = ags.map((a) => ({ a, esf: esfAg(a), contas: Ra.filter((r) => r.agente_id === a.id).length, prev: Rb.filter((r) => r.agente_id === a.id).length, cad: cadM(Ra.filter((r) => r.agente_id === a.id)) }));
-  const Q = { ref: [], esf: [], efi: [], at: [], sd: [] };
-  pts.forEach((p) => { if (p.esf == null || med == null) return Q.sd.push(p); const hi = p.esf >= med, ok = p.contas >= refC; Q[hi && ok ? 'ref' : hi ? 'esf' : ok ? 'efi' : 'at'].push(p); });
+  const Q = { ref: [], esf: [], efi: [], at: [], sd: [] }, AF = await afastados();   // de férias/afastado: fora das ações
+  pts.forEach((p) => { if (AF.has(p.a.id) || p.esf == null || med == null) return Q.sd.push(p); const hi = p.esf >= med, ok = p.contas >= refC; Q[hi && ok ? 'ref' : hi ? 'esf' : ok ? 'efi' : 'at'].push(p); });
   const nomes = (l) => l.map((p) => esc(p.a.nome)).join(', ') || '—';
   const Qd = [['ref', 'Referência', 'Esforço alto e resultado', 'Replicar: usar as ligações dessas pessoas como modelo nos treinamentos.'], ['esf', 'Esforço sem conversão', 'Esforço alto, resultado abaixo', 'Prioridade de desenvolvimento técnico: o volume existe, falta conversão.'], ['efi', 'Eficiente', 'Esforço abaixo, resultado alto', 'Entender o método e testar mais volume.'], ['at', 'Atenção', 'Esforço e resultado abaixo', 'Rever rotina, engajamento e acompanhamento diário.']];
   const quad = kind === 'ag' ? '' : `<div class="q4">${Qd.map(([k, n, s, a]) => `<div class="qc ${k}"><div class="qh"><b>${n}</b><span>${s}</span></div><div class="qn">${Q[k].length ? Q[k].map((p) => `<span>${esc(p.a.nome)} <small>${hm(p.esf)} · ${p.contas} contas</small></span>`).join('') : '<span class="mut">ninguém</span>'}</div><div class="qa">${a}</div></div>`).join('')}</div><p class="sm mut" style="margin-top:8px">Esforço: tempo médio falado por dia com atividade, comparado à mediana da operação (${hm(med)}). Resultado: referência de ${refC} conta${refC > 1 ? 's' : ''} no período.${Q.sd.length ? ` Sem produtividade no período: ${nomes(Q.sd)}.` : ''}</p>`;
@@ -107,7 +108,7 @@ export async function paginaRelatorios(ctx) {
   resp.push(`${Ra.length} contas${c == null ? '' : ` (${c >= 0 ? '+' : ''}${n1(c)}% sobre ${esc(P.ant)})`}${UI.tp === 'mes' && metaDe(mA) ? `, ${n1(Ra.length / metaDe(mA) * 100)}% da meta` : ''}.`);
   if (kind === 'geral' && UI.tp === 'mes') eq.data.forEach((e) => { const m = metaEq(mA, e); const n = Ra.filter((r) => r.equipe_id === e.id).length; if (m && n < m) resp.push(`${esc(e.nome)} está em ${n1(n / m * 100)}% da meta: faltam ${m - n} contas.`); });
   const cadAtual = cadM(Ra); if (cadAtual != null) resp.push(`Cadência média de ${n1(cadAtual)} dias${cadM(Rb) != null ? ` (era ${n1(cadM(Rb))})` : ''}${cadAtual > alerta ? ': o follow-up está longo' : ''}.`);
-  const cadAlta = pts.filter((p) => p.cad != null && p.cad > alerta);
+  const cadAlta = pts.filter((p) => !AF.has(p.a.id) && p.cad != null && p.cad > alerta);
   if (kind !== 'ag') {
     if (Q.esf.length) resp.push(`${Q.esf.length} agente${Q.esf.length > 1 ? 's' : ''} com esforço alto e menos de ${refC} contas: falta técnica de conversão, não volume.`);
     if (Q.at.length) resp.push(`${Q.at.length} agente${Q.at.length > 1 ? 's' : ''} com esforço e resultado abaixo: precisa${Q.at.length > 1 ? 'm' : ''} de acompanhamento de rotina.`);

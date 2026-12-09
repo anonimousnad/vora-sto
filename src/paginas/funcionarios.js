@@ -5,6 +5,7 @@ import { curta, lerData, mascaraData } from '../datas.js';
 import { sb } from '../sb.js';
 import { $, esc, fdy, today, toast, modal, closeM, ini, MES, pl, LOGO, lembrar } from '../ui.js';
 import { regrasRemuneracao } from './financeiro.js';
+import { resumoPontoSuporte } from './ponto.js';
 
 const UI = lembrar('funcionarios', { aba: 'ativos', setor: '', busca: '', cal: null }, ['aba', 'setor']);
 let F = [], FER = [], SET = [], EQS = [], AGS = [], LNK = [], GER = false, PF = '';
@@ -360,7 +361,9 @@ export async function paginaResumoSuporte(ctx) {
   ];
   const cFer = `<div class="card"><div class="row"><h2 style="margin:0">Férias</h2><span class="sp"></span><span class="bd2">${fItens.length}</span></div><div class="list">${fItens.length ? fItens.join('') : vazio('Nenhuma férias vencendo, em andamento ou nos próximos 30 dias.')}</div></div>`;
 
-  return `<div class="top"><div><h1>Resumo</h1><div class="sub">Pessoas: aniversários, tempo de casa e férias.</div></div></div>
+  const cPonto = await resumoPontoSuporte();
+  return `<div class="top"><div><h1>Resumo</h1><div class="sub">Pessoas: ponto, aniversários, tempo de casa e férias.</div></div></div>
+    ${cPonto}
     ${pend.length ? `<button class="card mb fupb" data-fupv><b>${pl(pend.length, 'formulário de admissão aguardando', 'formulários de admissão aguardando')} conferência</b><span class="sm mut">${pend.map((f) => esc(f.nome)).join(', ')}</span><span class="sp"></span><span>Conferir ›</span></button>` : ''}
     <div class="grid g3 mb fur">${cNiver}${cCasa}${cFer}</div>
     ${calendario(UI.cal || mesH)}`;

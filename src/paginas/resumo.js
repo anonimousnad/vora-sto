@@ -1,5 +1,6 @@
 /* Resumo do dia: produtividade por equipe, faixas, discagens por hora, closers e pontos de atenção (alertas) */
 import { sb, tudo } from '../sb.js';
+import { afastados } from '../ausentes.js';
 import { $, esc, hm, fd, fdy, WDL, dow, addD, nf, today, pl, ic, MES, lembrar } from '../ui.js';
 
 const UI = lembrar('resumo', { dia: null }, ['dia']);
@@ -31,10 +32,11 @@ export async function paginaResumo(ctx) {
   const escopo = ctx.escopo;
   const vis = (a) => !escopo || (a.equipe_id || a.escopo_equipe_id) === escopo;
   const ags = ag.data.filter((a) => a.papel === 'agente' && a.ativo && vis(a));
+  const AF = await afastados(), emAlerta = (a) => !AF.has(a.id);   // de férias/afastado: fora do ritmo e dos alertas
   const cls = ag.data.filter((a) => a.papel === 'closer' && a.ativo && vis(a));
   const baixa = +(cfg.faixa_baixa_min ?? 90) * 60, alta = +(cfg.faixa_alta_min ?? 180) * 60;
   const faixa = (t) => (t < baixa ? 'Baixa' : t >= alta ? 'Alta' : 'Intermediária');
-  const fx = (lst) => { const f = { Baixa: 0, 'Intermediária': 0, Alta: 0, sem: 0 }; lst.forEach((a) => { const m = M[d]?.[a.id]; if (m) f[faixa(m.tempo)]++; else f.sem++; }); return f; };
+  const fx = (lst) => { const f = { Baixa: 0, 'Intermediária': 0, Alta: 0, sem: 0 }; lst.forEach((a) => { const m = M[d]?.[a.id]; if (m) f[faixa(m.tempo)]++; else if (emAlerta(a)) f.sem++; }); return f; };
   const stack = (f) => `<div class="stackbar">${[['Baixa', 'var(--co)'], ['Intermediária', '#8B88A0'], ['Alta', 'var(--gr)']].map(([k, c]) => f[k] ? `<div style="flex:${f[k]};background:${c}">${f[k]}</div>` : '').join('')}</div>`;
   const soma = (lst, dia) => { const t = { t: 0, c: 0, a: 0, d: 0, n: 0 }; lst.forEach((a) => { const m = M[dia]?.[a.id]; if (m) { t.t += m.tempo; t.c += m.contatos; t.a += m.atendidas; t.d += m.discagens; t.n++; } }); return t; };
   HORAS = Array(14).fill(0); ags.forEach((a) => (M[d]?.[a.id]?.horas || []).forEach((v, k) => (HORAS[k] += v)));
@@ -93,13 +95,13 @@ export async function paginaResumo(ctx) {
 
   // cadência do mês
   const porAg = {}; for (const r of RC) if (r.agente_id && r.cadencia != null) { const x = (porAg[r.agente_id] ??= { s: 0, n: 0 }); x.s += r.cadencia; x.n++; }
-  const cadAlta = Object.entries(porAg).map(([id, x]) => ({ a: AG(id), m: x.s / x.n })).filter((x) => x.a && vis(x.a) && x.m > alertaCad);
+  const cadAlta = Object.entries(porAg).map(([id, x]) => ({ a: AG(id), m: x.s / x.n })).filter((x) => x.a && vis(x.a) && emAlerta(x.a) && x.m > alertaCad);
   porEquipe(cadAlta).forEach(([e, l]) => { const med = l.reduce((s, x) => s + x.m, 0) / l.length;
     alertas.push({ tp: 'Cadência', cor: '', tx: `${lista(l.map((x) => x.a.nome))} (${EQN(e)}) ${l.length > 1 ? 'estão' : 'está'} com cadência média de ${n1(med)} dias no mês. Para voltar ao limite de ${alertaCad} dias, o follow-up precisa encurtar ${n1(med - alertaCad)} dia${med - alertaCad >= 2 ? 's' : ''}.`, sub: 'resultados do mês' }); });
   // (equipe abaixo do ritmo da meta: fica no card Projeção do mês)
   // resultado individual: agentes abaixo do ritmo da referência
   const refI = +(cfg.meta_individual ?? 7), espI = refI * duPass / Math.max(duTot, 1);
-  if (RC.length) porEquipe(ags.map((a) => ({ a, n: RC.filter((r) => r.agente_id === a.id).length })).filter((x) => x.n < Math.floor(espI))).forEach(([e, l]) => {
+  if (RC.length) porEquipe(ags.filter(emAlerta).map((a) => ({ a, n: RC.filter((r) => r.agente_id === a.id).length })).filter((x) => x.n < Math.floor(espI))).forEach(([e, l]) => {
     const med = l.reduce((s, x) => s + x.n, 0) / l.length;
     alertas.push({ tp: 'Resultado', cor: 'g', tx: `${lista(l.map((x) => x.a.nome))} (${EQN(e)}) ${l.length > 1 ? 'estão' : 'está'} com média de ${n1(med)} conta${med === 1 ? '' : 's'} no mês; pelo ritmo da referência de ${refI} deveria${l.length > 1 ? 'm' : ''} ter ${Math.floor(espI)}. ${l.length > 1 ? 'Precisam' : 'Precisa'} de mais ${n1(refI - med)} conta${refI - med >= 2 ? 's' : ''} até o fim do mês.`, sub: 'referência individual' }); });
   if (admin) { const { count } = await sb.from('apuracao_pendencias').select('*', { count: 'exact', head: true }); if (count) alertas.unshift({ tp: 'Pendências', cor: '', tx: `${count} ramal(is)/vínculo(s) em análise na leitura dos CSVs.`, sub: '<a href="#alertas">resolver em Pendências</a>' }); }
@@ -119,7 +121,7 @@ export async function paginaResumo(ctx) {
   const hoje0 = today(), ult = {}; for (const r of ultR.data || []) if (r.data && !ult[r.agente_id]) ult[r.agente_id] = r.data;
   const diasDe = (iso) => Math.round((new Date(hoje0 + 'T12:00:00') - new Date(iso + 'T12:00:00')) / 864e5);
   const doMes = new Set(RC.map((r) => r.agente_id));
-  const zerados = ags.filter((a) => !doMes.has(a.id)), parados = ags.filter((a) => doMes.has(a.id) && ult[a.id] && diasDe(ult[a.id]) > 5).sort((a, b) => ult[a.id].localeCompare(ult[b.id]));
+  const zerados = ags.filter((a) => emAlerta(a) && !doMes.has(a.id)), parados = ags.filter((a) => emAlerta(a) && doMes.has(a.id) && ult[a.id] && diasDe(ult[a.id]) > 5).sort((a, b) => ult[a.id].localeCompare(ult[b.id]));
   const pill = (a, txt) => `<a class="svp" href="#agente" data-ficha="${a.id}"><b>${esc(a.nome)}</b><span>${txt}</span></a>`;
   const porEq = (l, f) => equipes.map((e) => [e, l.filter((a) => eqDe(a) === e.id)]).filter(([, x]) => x.length).map(([e, x]) => `<div class="sveq"><span class="sm mut">${esc(e.nome)}</span><div class="svl">${x.map(f).join('')}</div></div>`).join('');
   const semVenda = (zerados.length || parados.length) ? `<div class="card mb"><div class="row"><h2 style="margin:0">Zerados</h2><span class="sp"></span><span class="sm mut">mês de ${MES[+mesAtual.slice(5) - 1]}</span></div>

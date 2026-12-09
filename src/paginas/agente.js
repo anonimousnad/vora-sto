@@ -1,6 +1,7 @@
 /* Ficha do agente em blocos pequenos: cabeçalho, resumo do mês, calendário, pontos de atenção e habilidades */
 import { cardEvolucao } from '../evolucao.js';
 import { sb, tudo } from '../sb.js';
+import { afastados } from '../ausentes.js';
 import { esc, hm, fdy, nf, n1, ini, today, MES, dow } from '../ui.js';
 import { interp, ESTAGIOS, REGRA, abrirAvaliacao } from './habilidades.js';
 import { mostrarFeedback } from './eu.js';
@@ -127,7 +128,9 @@ export async function paginaAgente(ctx) {
   // ---- pontos de atenção ----
   const stF = (f) => f.status === 'aplicado' ? 'Aplicado' : f.status === 'cancelado' ? 'Cancelado' : f.prazo && new Date(f.prazo) < new Date() ? 'Vencido' : 'Pendente';
   const at = [];
-  if (a.ativo) {
+  const af = (await afastados()).get(a.id);   // de férias/afastado: sem alertas até voltar a produzir
+  if (af) at.push(['Fora do ritmo', `${af.motivo} desde ${fdy(af.desde)}${af.ate ? ' até ' + fdy(af.ate) : ''}. Volta a contar nos alertas quando tiver produtividade de novo.`]);
+  if (a.ativo && !af) {
     if (atual) { const esp = Math.floor(ref * duPass / Math.max(duTot, 1)); if (contas < esp) at.push(['Resultado', `Está com ${contas} conta${contas !== 1 ? 's' : ''}; pelo ritmo da referência de ${ref} deveria ter ${esp}. Precisa de mais ${ref - contas} até o fim do mês.`]); }
     else if (contas < ref) at.push(['Resultado', `Fechou o mês com ${contas} de ${ref} contas da referência.`]);
     if (tMed != null && tMed < baixa) at.push(['Produtividade', `Tempo falado médio de ${hm(tMed)}, abaixo da faixa de ${hm(baixa)}. Precisa de mais ${hm(baixa - tMed)} por dia.`]);

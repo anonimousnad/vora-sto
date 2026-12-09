@@ -954,3 +954,13 @@ table.fut tr.clk:hover td{background:var(--sf2)}
 .evl i.al{background:#5DB38A}.evl i.bi{background:#E9B949}.evl i.bx{background:var(--co)}
 .kpi .v small{font-size:13px;font-weight:500;color:var(--mut)}
 .kpi.hl .evu,.kpi.hl .evd{color:#fff}
+/* ponto */
+.ppslots{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.pps{border:1px solid var(--ln);border-radius:12px;padding:10px 6px;display:flex;flex-direction:column;align-items:center;gap:2px;background:var(--sf)}
+.pps b{font-family:Sora,sans-serif;font-size:20px;font-variant-numeric:tabular-nums}
+.pps small{font-size:11.5px;color:var(--mut)}
+.pps.ok{background:#E3F1E5;border-color:#9FCFB0}.pps.ok small{color:#1E6B43;font-weight:600}
+.pps.nx{border:2px solid var(--co)}.pps.nx small{color:var(--co);font-weight:600}
+.kpi.al{border-color:var(--co);box-shadow:inset 3px 0 0 var(--co)}
+.lnk{background:none;border:0;color:var(--co);text-decoration:underline;cursor:pointer;padding:0}
+@media (max-width:640px){.ppslots{grid-template-columns:repeat(3,minmax(0,1fr))}}

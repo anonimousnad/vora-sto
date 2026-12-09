@@ -1,5 +1,6 @@
 /* Produtividade, Importações e Pendências da leitura (telefonia) */
 import { sb } from '../sb.js';
+import { afastados, limparAfastados } from '../ausentes.js';
 import { FA } from './agente.js';
 import { caixaLeads, importarLeads, resumoLeads } from './leads.js';
 import { $, esc, hm, fdy, WD, MES, dow, addD, nf, n1, ini, today, ic, toast, modal, closeM, lembrar } from '../ui.js';
@@ -331,8 +332,8 @@ export async function paginaPendencias() {
     sb.from('marcacoes_dia').select('data, agente_id').gte('data', desde),
   ]);
   const tem = new Set([...pd, ...(mk.data || [])].map((x) => x.data + '|' + x.agente_id));
-  const semReg = [];
-  for (const { data: d } of ap.data || []) { if (dow(d) === 0) continue; for (const a of agentes()) if (a.ativo && !tem.has(d + '|' + a.id)) semReg.push({ d, a }); }
+  const semReg = [], AF = await afastados();   // de férias/afastado não aparece como "sem registro"
+  for (const { data: d } of ap.data || []) { if (dow(d) === 0) continue; for (const a of agentes()) if (a.ativo && !tem.has(d + '|' + a.id) && !(AF.has(a.id) && d >= AF.get(a.id).desde)) semReg.push({ d, a }); }
   const optAg = `<optgroup label="Agentes">${agentes().map((a) => `<option value="${a.id}">${esc(a.nome)}</option>`).join('')}</optgroup><optgroup label="Closers">${closers().map((a) => `<option value="${a.id}">${esc(a.nome)}</option>`).join('')}</optgroup>`;
   const it = [];
   for (const p of vin) it.push({ tp: 'Ramal em análise', h: `<b>Ramal ${esc(p.ramal)}</b> aparece como "${esc(p.usr)}" em ${p.n} ligações de ${fdy(p.date)}. ${p.cand ? `Atribuir este ramal a ${esc(AG(p.cand)?.nome || '')}?` : `Esse nome não está cadastrado. Cadastrar como nome alternativo de ${esc(AG(p.titular)?.nome || '')}?`}`, ac: `<button class="btn s p" data-apr="${esc(JSON.stringify(p))}">${p.cand ? 'Atribuir' : 'Cadastrar nome'}</button><button class="btn s" data-rej="${esc(p.k)}" data-dt="${p.date}">Justificar</button>` });
@@ -389,14 +390,14 @@ export async function acoesProdutividade(e, ctx, render) {
     if (t.id === 'fleads') { const f = t.files[0]; t.value = ''; if (f) return importarLeads(f, render); return; }
     if (t.dataset.mkall && t.value) {
       const d = t.dataset.mkall, ids = t.dataset.ids.split(',');
-      const { error } = await sb.from('marcacoes_dia').upsert(ids.map((id) => ({ data: d, agente_id: id, status: t.value })));
+      limparAfastados(); const { error } = await sb.from('marcacoes_dia').upsert(ids.map((id) => ({ data: d, agente_id: id, status: t.value })));
       if (error) return toast(error.message);
       if (t.value === 'Desligamento') for (const id of ids) await desligar(id, d);
       toast(`${fdy(d)}: "${t.value}" registrado para ${ids.length} agente${ids.length > 1 ? 's' : ''}.`); return render();
     }
     if (t.dataset.mk && t.value) {
       const [d, id] = t.dataset.mk.split('|');
-      const { error } = await sb.from('marcacoes_dia').upsert({ data: d, agente_id: id, status: t.value });
+      limparAfastados(); const { error } = await sb.from('marcacoes_dia').upsert({ data: d, agente_id: id, status: t.value });
       if (error) return toast(error.message);
       if (t.value === 'Desligamento') { await desligar(id, d); toast(`${AG(id)?.nome}: desligado em ${fdy(d)}. Sai da produtividade a partir daí.`); return render(); }
       toast(`${AG(id)?.nome}: ${fdy(d)} registrado como "${t.value}".`); return render();

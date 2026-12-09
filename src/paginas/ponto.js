@@ -1,0 +1,442 @@
+/* Ponto: "Meu ponto" (agentes, closers, suporte e TI batem) e "Ponto" (o suporte gerencia; a diretoria acompanha).
+   Regras:
+   · 6 batidas por dia (entrada, almoço, volta, pausa, volta, saída), cada uma só uma vez e com a hora do servidor.
+   · Dia de expediente = dia em que alguém bateu ponto. Quem não bateu e não tem justificativa, faltou.
+   · Atraso: qualquer minuto depois do horário. Entrada: 2 por mês tolerados, o 3º gera alerta para advertir ou multar.
+     Almoço (1h) e pausa (10 min) estourados: mais de 2 no mês gera alerta.
+   · Banco de horas: trabalhado − jornada (8h) nos dias com entrada e saída. Não vira hora extra; serve para negociar.
+   · Errou a batida? A pessoa pede correção e o suporte decide (a do suporte, outra pessoa do suporte ou a diretoria). */
+import { sb, tudo } from '../sb.js';
+import { $, esc, fdy, WD, MES, dow, addD, today, toast, modal, closeM, lembrar, pl } from '../ui.js';
+import { curta } from '../datas.js';
+
+export const TIPOS = [['entrada', 'Entrada'], ['almoco_saida', 'Saída para almoço'], ['almoco_volta', 'Volta do almoço'], ['pausa_saida', 'Saída para pausa'], ['pausa_volta', 'Volta da pausa'], ['saida', 'Saída']];
+const CURTO = { entrada: 'Entrada', almoco_saida: 'Almoço', almoco_volta: 'Volta', pausa_saida: 'Pausa', pausa_volta: 'Volta', saida: 'Saída' };
+const PADRAO = { entrada: '10:00', almoco_saida: '13:00', almoco_volta: '14:00', pausa_saida: '17:00', pausa_volta: '17:10', saida: '19:00', almoco_min: 60, pausa_min: 10, jornada_min: 480, tolerancia_atrasos: 2, tolerancia_pausas: 2 };
+const JUST = ['Atestado', 'Férias', 'Folga', 'Feriado', 'Afastamento', 'Falta justificada', 'Falta'];
+const nomeTipo = (t) => TIPOS.find(([k]) => k === t)?.[1] || t;
+const UI = lembrar('ponto', { mes: null, aba: 'hoje', pessoa: '' }, ['mes', 'aba', 'pessoa']);
+const UIm = lembrar('meuponto', { mes: null }, ['mes']);
+
+/* ---------- horas ---------- */
+const hSP = (ts) => new Date(ts).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
+const minTs = (ts) => { const s = hSP(ts); return +s.slice(0, 2) * 60 + +s.slice(3, 5); };
+const minStr = (s) => +s.slice(0, 2) * 60 + +s.slice(3, 5);
+export const fmtMin = (m, sinal = false) => { if (m == null) return '—'; const n = Math.abs(Math.round(m)); return `${sinal ? (m < 0 ? '−' : m > 0 ? '+' : '') : m < 0 ? '−' : ''}${Math.floor(n / 60)}h${String(n % 60).padStart(2, '0')}`; };
+const mesAtual = () => today().slice(0, 7);
+const fimMes = (m) => { const [y, mm] = m.split('-').map(Number); return `${m}-${String(new Date(y, mm, 0).getDate()).padStart(2, '0')}`; };
+const nomeMes = (m) => `${MES[+m.slice(5) - 1]} de ${m.slice(0, 4)}`;
+const meses = (n = 6) => [...Array(n)].map((_, i) => { const d = new Date(+mesAtual().slice(0, 4), +mesAtual().slice(5) - 1 - i, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; });
+
+async function config() {
+  const { data } = await sb.from('configuracoes').select('valor').eq('chave', 'ponto_horarios').maybeSingle();
+  return { ...PADRAO, ...(data?.valor || {}) };
+}
+
+/* ---------- análise de um dia e de um período ---------- */
+function justDe(J, pid, dia) { return J.find((j) => (!j.perfil_id || j.perfil_id === pid) && j.inicio <= dia && j.fim >= dia)?.tipo || null; }
+
+export function analisarDia(dia, B, just, expediente, cfg, hoje = today()) {
+  const nb = Object.keys(B).length;
+  if (just && just !== 'Falta') return { st: just, cls: 'ln', abonado: true, nb };
+  if (just === 'Falta' || (!nb && expediente && dia < hoje)) return { st: 'Falta', cls: 'co', falta: true, nb };
+  if (!nb) return expediente || dia === hoje ? { st: dia === hoje ? 'Sem batida' : '—', cls: '', nb } : null;
+  const m = (t) => (B[t] ? minTs(B[t].hora) : null);
+  const ent = m('entrada'), as = m('almoco_saida'), av = m('almoco_volta'), ps = m('pausa_saida'), pv = m('pausa_volta'), sa = m('saida');
+  const atraso = ent != null ? Math.max(0, ent - minStr(cfg.entrada)) : 0;
+  const alm = as != null && av != null ? av - as : null, pau = ps != null && pv != null ? pv - ps : null;
+  const estAlm = alm != null ? Math.max(0, alm - cfg.almoco_min) : 0, estPau = pau != null ? Math.max(0, pau - cfg.pausa_min) : 0;
+  const incompleto = nb < 6 && dia < hoje;
+  let trab = null, saldo = null;
+  if (ent != null && sa != null) { trab = sa - ent - (alm ?? cfg.almoco_min) - Math.max(0, (pau ?? cfg.pausa_min) - cfg.pausa_min); saldo = trab - cfg.jornada_min; }
+  const st = incompleto ? 'Incompleto' : atraso ? 'Atraso' : estAlm || estPau ? 'Estourou' : nb < 6 ? 'Em andamento' : 'Completo';
+  return { st, cls: incompleto || atraso ? 'co' : estAlm || estPau ? 'yl' : nb < 6 ? '' : 'ok', nb, atraso, estAlm, estPau, incompleto, trab, saldo };
+}
+
+/* dias do período de uma pessoa: expediente, dias com batida dela ou com justificativa */
+export function analisarPeriodo(pid, ini, fim, BAT, J, EXP, cfg) {
+  const hoje = today(), dias = [], tot = { atrasos: 0, minAtraso: 0, estouros: 0, faltas: 0, incompletos: 0, saldo: 0, trab: 0, dias: 0 };
+  const minhas = {}; for (const b of BAT) if (b.perfil_id === pid) (minhas[b.dia] ??= {})[b.tipo] = b;
+  for (let d = ini; d <= fim && d <= hoje; d = addD(d, 1)) {
+    const B = minhas[d] || {}, just = justDe(J, pid, d), exp = EXP.has(d);
+    if (dow(d) === 0 && !Object.keys(B).length) continue;
+    const r = analisarDia(d, B, just, exp, cfg, hoje); if (!r) continue;
+    dias.push({ dia: d, B, ...r });
+    if (r.atraso) { tot.atrasos++; tot.minAtraso += r.atraso; }
+    tot.estouros += (r.estAlm ? 1 : 0) + (r.estPau ? 1 : 0);
+    if (r.falta) tot.faltas++;
+    if (r.incompleto) tot.incompletos++;
+    if (r.saldo != null) { tot.saldo += r.saldo; tot.trab += r.trab; tot.dias++; }
+  }
+  return { dias, tot };
+}
+
+async function carregar(ini, fim, pid = null) {
+  const qb = () => { let q = sb.from('ponto_batidas').select('perfil_id, dia, tipo, hora, origem, hora_original').gte('dia', ini).lte('dia', fim).order('dia').order('id'); return pid ? q.eq('perfil_id', pid) : q; };
+  const [b, j, e] = await Promise.all([
+    tudo(qb),
+    sb.from('ponto_justificativas').select('*').lte('inicio', fim).gte('fim', ini).order('inicio', { ascending: false }),
+    sb.rpc('ponto_dias_expediente', { p_ini: ini, p_fim: fim }),
+  ]);
+  const erro = [b, j, e].find((r) => r.error)?.error; if (erro) throw erro;
+  return { BAT: b.data || [], J: j.data || [], EXP: new Set((e.data || []).map((x) => (typeof x === 'string' ? x : x.ponto_dias_expediente))) };
+}
+
+/* ---------- espelho (tabela do mês) ---------- */
+function tabelaEspelho(P, opts = {}) {
+  const linhas = P.dias.map((d) => `<tr><td style="white-space:nowrap">${WD[dow(d.dia)]} ${curta(d.dia).slice(0, 5)}</td>
+    ${TIPOS.map(([t]) => { const b = d.B[t]; return `<td class="n">${b ? `${hSP(b.hora)}${b.origem !== 'batida' ? '<sup title="Corrigida">*</sup>' : ''}` : '<span class="mut">—</span>'}</td>`; }).join('')}
+    <td class="n">${d.trab != null ? fmtMin(d.trab) : '—'}</td><td class="n">${d.saldo != null ? fmtMin(d.saldo, true) : '—'}</td>
+    <td><span class="tag ${d.cls}">${esc(d.st)}</span>${d.atraso ? ` <span class="sm mut">${d.atraso} min</span>` : ''}${d.estAlm ? ` <span class="sm mut">almoço +${d.estAlm}</span>` : ''}${d.estPau ? ` <span class="sm mut">pausa +${d.estPau}</span>` : ''}</td>
+    ${opts.corrigir ? `<td>${d.dia <= today() && !d.abonado ? `<button class="btn s" data-ppcorr="${d.dia}">Pedir correção</button>` : ''}</td>` : ''}</tr>`).join('');
+  return `<div class="scroll"><table class="t fut"><thead><tr><th>Dia</th>${TIPOS.map(([t]) => `<th class="n">${CURTO[t]}</th>`).join('')}<th class="n">Trabalhado</th><th class="n">Saldo</th><th>Situação</th>${opts.corrigir ? '<th></th>' : ''}</tr></thead>
+    <tbody>${linhas || `<tr><td colspan="${opts.corrigir ? 11 : 10}" class="mut">Nenhum dia de expediente no período.</td></tr>`}</tbody></table></div>
+    <p class="sm mut">* batida corrigida. Saldo = trabalhado − 8h, nos dias com entrada e saída.</p>`;
+}
+function kpisEspelho(t, cfg, acum) {
+  const k = (l, v, n = '', cls = '') => `<div class="kpi ${cls}"><div class="l">${l}</div><div class="v">${v}</div>${n ? `<div class="n">${n}</div>` : ''}</div>`;
+  return `<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(9em,1fr))">
+    ${k('Banco do mês', fmtMin(t.saldo, true), acum != null ? `acumulado ${fmtMin(acum, true)}` : 'não vira hora extra')}
+    ${k('Atrasos na entrada', t.atrasos, `${cfg.tolerancia_atrasos} tolerados no mês${t.minAtraso ? ` · ${t.minAtraso} min` : ''}`, t.atrasos > cfg.tolerancia_atrasos ? 'al' : '')}
+    ${k('Almoço/pausa estourados', t.estouros, `${cfg.tolerancia_pausas} tolerados no mês`, t.estouros > cfg.tolerancia_pausas ? 'al' : '')}
+    ${k('Faltas', t.faltas, t.incompletos ? `${pl(t.incompletos, 'dia incompleto', 'dias incompletos')}` : '', t.faltas ? 'al' : '')}</div>`;
+}
+
+function imprimirEspelho(nome, mes, P, cfg) {
+  const w = window.open('', '_blank'); if (!w) return toast('Libere as janelas do navegador para imprimir.');
+  const t = P.tot;
+  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Espelho de ponto · ${esc(nome)} · ${nomeMes(mes)}</title>
+  <style>body{font:12px/1.4 system-ui,sans-serif;margin:24px;color:#111}h1{font-size:18px;margin:0}p{margin:4px 0 14px;color:#555}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:4px 6px;text-align:left}th{background:#f2f2f2}.n{text-align:right}.tot{margin-top:12px}.ass{margin-top:48px;display:flex;gap:60px}.ass div{flex:1;border-top:1px solid #111;padding-top:4px;text-align:center}</style></head><body>
+  <h1>Espelho de ponto</h1><p>${esc(nome)} · ${nomeMes(mes)} · expediente ${cfg.entrada}–${cfg.saida}, almoço ${cfg.almoco_saida}–${cfg.almoco_volta}, pausa ${cfg.pausa_saida}–${cfg.pausa_volta}</p>
+  <table><thead><tr><th>Dia</th>${TIPOS.map(([, n]) => `<th class="n">${n}</th>`).join('')}<th class="n">Trabalhado</th><th class="n">Saldo</th><th>Situação</th></tr></thead><tbody>
+  ${P.dias.map((d) => `<tr><td>${WD[dow(d.dia)]} ${curta(d.dia)}</td>${TIPOS.map(([k]) => `<td class="n">${d.B[k] ? hSP(d.B[k].hora) + (d.B[k].origem !== 'batida' ? '*' : '') : '—'}</td>`).join('')}<td class="n">${d.trab != null ? fmtMin(d.trab) : '—'}</td><td class="n">${d.saldo != null ? fmtMin(d.saldo, true) : '—'}</td><td>${esc(d.st)}${d.atraso ? ` (${d.atraso} min)` : ''}</td></tr>`).join('')}
+  </tbody></table><div class="tot">Banco do mês: <b>${fmtMin(t.saldo, true)}</b> · Atrasos na entrada: <b>${t.atrasos}</b> · Almoço/pausa estourados: <b>${t.estouros}</b> · Faltas: <b>${t.faltas}</b> · * batida corrigida</div>
+  <div class="ass"><div>${esc(nome)}</div><div>VORA · Suporte</div></div><script>window.onload=()=>window.print()<\/script></body></html>`);
+  w.document.close();
+}
+
+/* ---------- alerta claro de batida registrada: tela cheia + som + vibração ---------- */
+function bip() {
+  try {
+    const c = new (window.AudioContext || window.webkitAudioContext)();
+    [[880, 0], [1320, 0.18]].forEach(([f, t]) => { const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, c.currentTime + t); g.gain.exponentialRampToValueAtTime(0.5, c.currentTime + t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + t + 0.28);
+      o.connect(g).connect(c.destination); o.start(c.currentTime + t); o.stop(c.currentTime + t + 0.3); });
+  } catch { /* sem áudio */ }
+  try { navigator.vibrate?.([120, 60, 120]); } catch { /* ok */ }
+}
+function confirmacaoTela(tipo, hora) {
+  bip();
+  const d = document.createElement('div'); d.id = 'pontook'; d.setAttribute('role', 'alertdialog'); d.setAttribute('aria-live', 'assertive');
+  d.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(18,120,70,.96);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;cursor:pointer';
+  d.innerHTML = `<svg width="110" height="110" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7 12.5l3.2 3.2L17 9"/></svg>
+    <div style="font-size:34px;font-weight:700;margin-top:14px">Ponto registrado</div><div style="font-size:22px;margin-top:6px">${esc(nomeTipo(tipo))} às <b>${hSP(hora)}</b></div>
+    <div style="font-size:15px;opacity:.85;margin-top:18px">${new Date(hora).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', year: '2-digit', timeZone: 'America/Sao_Paulo' })}</div>
+    <button class="btn" style="margin-top:26px;background:#fff;color:#126e46;font-weight:700">Ok, entendi</button>`;
+  document.body.appendChild(d);
+  const fechar = () => d.remove(); d.addEventListener('click', fechar); setTimeout(fechar, 8000);
+}
+
+/* ---------- relógio do servidor ---------- */
+let DESVIO = 0, RELOGIO = null;
+async function sincronizar() { const t0 = Date.now(); const { data } = await sb.rpc('agora'); if (data) DESVIO = new Date(data).getTime() - (t0 + Date.now()) / 2; }
+const agoraSrv = () => new Date(Date.now() + DESVIO);
+function ligarRelogio() {
+  clearInterval(RELOGIO);
+  RELOGIO = setInterval(() => { const el = $('#prel'); if (!el) return clearInterval(RELOGIO); el.textContent = agoraSrv().toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo' }); }, 1000);
+}
+
+/* =====================================================================================
+   MEU PONTO
+   ===================================================================================== */
+let MEU = null;
+export async function paginaMeuPonto(ctx) {
+  const pid = ctx.perfil.id, mes = UIm.mes || mesAtual(), ini = `${mes}-01`, fim = fimMes(mes), hoje = today();
+  await sincronizar().catch(() => {});
+  const cfg = await config();
+  let D, sol, med;
+  try {
+    [D, sol, med] = await Promise.all([carregar(ini, fim, pid),
+      sb.from('ponto_solicitacoes').select('*').eq('perfil_id', pid).order('criado_em', { ascending: false }).limit(20),
+      sb.from('ponto_medidas').select('*').eq('perfil_id', pid).order('criado_em', { ascending: false }).limit(10)]);
+  } catch (e) { return `<div class="card">Não foi possível carregar o ponto: ${esc(e.message)}</div>`; }
+  // hoje (pode estar fora do mês escolhido)
+  const hojeB = {}; let bh = D.BAT.filter((b) => b.dia === hoje);
+  if (!bh.length && (hoje < ini || hoje > fim)) { const { data } = await sb.from('ponto_batidas').select('perfil_id, dia, tipo, hora, origem').eq('perfil_id', pid).eq('dia', hoje); bh = data || []; }
+  for (const b of bh) hojeB[b.tipo] = b;
+  const ordem = TIPOS.map(([k]) => k), ult = Math.max(-1, ...Object.keys(hojeB).map((k) => ordem.indexOf(k)));
+  const restantes = ordem.slice(ult + 1), prox = restantes[0];
+  MEU = { pid, cfg, mes, hojeB, restantes };
+  const P = analisarPeriodo(pid, ini, fim, D.BAT, D.J, D.EXP, cfg);
+  // acumulado do banco desde a primeira batida
+  let acum = null;
+  try {
+    const { data: pri } = await sb.from('ponto_batidas').select('dia').eq('perfil_id', pid).order('dia').limit(1);
+    if (pri?.[0]) { const A = await carregar(pri[0].dia, hoje, pid); acum = analisarPeriodo(pid, pri[0].dia, hoje, A.BAT, A.J, A.EXP, cfg).tot.saldo; }
+  } catch { /* sem acumulado */ }
+  const domingo = dow(hoje) === 0;
+  const slots = TIPOS.map(([k, n]) => { const b = hojeB[k]; return `<div class="pps ${b ? 'ok' : k === prox ? 'nx' : ''}"><span class="sm mut">${n}</span><b>${b ? hSP(b.hora) : cfg[k]}</b><small>${b ? (b.origem !== 'batida' ? 'corrigida' : 'registrada') : k === prox ? 'próxima' : 'prevista'}</small></div>`; }).join('');
+  const botao = domingo ? '<p class="mut">Domingo não tem expediente.</p>' : !prox ? '<p><span class="tag ok">Todas as batidas de hoje registradas</span></p>'
+    : `<button class="btn p" id="ppbater" style="font-size:20px;padding:16px 28px;min-width:16em">Bater ponto · ${esc(nomeTipo(prox))}</button>
+       ${restantes.length > 1 ? '<div style="margin-top:10px"><button class="lnk sm" id="pppulei">Pulei uma batida</button></div>' : ''}`;
+  const top = `<div class="top"><div><h1>Meu ponto</h1><div class="sub">Expediente ${cfg.entrada}–${cfg.saida} · almoço ${cfg.almoco_saida}–${cfg.almoco_volta} · pausa ${cfg.pausa_saida}–${cfg.pausa_volta} · segunda a sábado</div></div></div>`;
+  const hojeCard = `<div class="card mb" style="text-align:center"><div class="sm mut">${new Date(hoje + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', year: '2-digit' })}</div>
+    <div id="prel" style="font-size:44px;font-weight:700;letter-spacing:1px;margin:4px 0 14px;font-variant-numeric:tabular-nums">${agoraSrv().toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo' })}</div>
+    <div class="ppslots">${slots}</div><div style="margin-top:18px">${botao}</div>
+    <p class="sm mut" style="margin-top:12px">Cada batida só pode ser registrada uma vez, com a hora do sistema. Se registrar errado, peça a correção no espelho abaixo.</p></div>`;
+  const pend = (sol.data || []).filter((s) => s.status === 'pendente');
+  const solCard = (sol.data || []).length ? `<div class="card mb"><h2>Minhas correções</h2><div class="list">${(sol.data || []).map((s) => `<div class="li"><div class="tx"><b class="sm">${curta(s.dia)} · ${esc(nomeTipo(s.tipo))} para ${String(s.hora).slice(0, 5)}</b> <span class="tag ${s.status === 'aprovada' ? 'ok' : s.status === 'recusada' ? 'co' : 'yl'}">${s.status}</span><div class="sm mut">${esc(s.motivo)}${s.resposta ? ` · resposta: ${esc(s.resposta)}` : ''}</div></div></div>`).join('')}</div></div>` : '';
+  const medCard = (med.data || []).length ? `<div class="card mb"><h2>Medidas do ponto</h2><div class="list">${(med.data || []).filter((m) => m.medida !== 'Sem medida').map((m) => `<div class="li"><div class="tx"><b class="sm">${esc(m.medida)} · ${esc(m.motivo)}</b><div class="sm mut">${nomeMes(String(m.mes).slice(0, 7))}${m.obs ? ' · ' + esc(m.obs) : ''}</div></div></div>`).join('') || '<p class="sm mut">Nenhuma.</p>'}</div></div>` : '';
+  const selMes = `<select id="ppmes">${meses().map((m) => `<option value="${m}" ${m === mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select>`;
+  setTimeout(ligarRelogio, 0);
+  return `${top}${hojeCard}${pend.length ? `<div class="mcfg"><div><span class="dot"></span><span><b>${pl(pend.length, 'correção aguardando', 'correções aguardando')} o suporte</b></span></div></div>` : ''}
+    <div class="card mb"><div class="row mb" style="gap:8px;flex-wrap:wrap"><h2 style="margin:0">Espelho de ponto</h2><span class="sp"></span>${selMes}<button class="btn s" id="ppimp">Imprimir</button></div>
+    ${kpisEspelho(P.tot, cfg, acum)}${tabelaEspelho(P, { corrigir: true })}</div>${solCard}${medCard}`;
+}
+
+function confirmarBatida(tipo, render) {
+  modal(`<h2>${esc(nomeTipo(tipo))}</h2><p>Registrar agora, às <b id="pphc">${agoraSrv().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' })}</b>?</p>
+    <p class="sm mut">Depois de registrada, essa batida não pode ser feita de novo. Se estiver errada, você pede a correção ao suporte.</p>
+    <div class="foot"><button class="btn" data-close>Cancelar</button><button class="btn p" id="ppok">Registrar ${esc(nomeTipo(tipo).toLowerCase())}</button></div>`);
+  $('#ppok').onclick = async (ev) => {
+    ev.target.disabled = true;
+    const { data, error } = await sb.rpc('bater_ponto', { p_tipo: tipo });
+    closeM();
+    if (error) { toast(error.message); return render(); }
+    confirmacaoTela(tipo, data || new Date().toISOString()); render();
+  };
+}
+
+function formCorrecao(dia, render) {
+  const B = MEU?.hojeB && dia === today() ? MEU.hojeB : null;
+  modal(`<h2>Pedir correção · ${curta(dia)}</h2><form class="form" id="fpc">
+    <label class="f">Qual batida<select id="pct" required><option value="">Escolha</option>${TIPOS.map(([k, n]) => `<option value="${k}">${n}${B?.[k] ? ` (registrada ${hSP(B[k].hora)})` : ''}</option>`).join('')}</select></label>
+    <label class="f">Hora certa<input type="time" id="pch" required></label>
+    <label class="f">Motivo<textarea id="pcm" rows="2" required maxlength="400" placeholder="Ex.: bati a saída no lugar da pausa"></textarea></label>
+    <div class="err" id="pcerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Enviar ao suporte</button></div></form>`);
+  $('#fpc').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const o = { perfil_id: MEU.pid, dia, tipo: $('#pct').value, hora: $('#pch').value, motivo: $('#pcm').value.trim() };
+    if (!o.tipo || !o.hora || !o.motivo) return ($('#pcerr').textContent = 'Preencha a batida, a hora e o motivo.');
+    const { error } = await sb.from('ponto_solicitacoes').insert(o);
+    if (error) return ($('#pcerr').textContent = error.message);
+    closeM(); toast('Pedido enviado ao suporte.'); render();
+  };
+}
+
+export function acoesMeuPonto(e, ctx, render) {
+  if (ctx.rota !== 'ponto') return;
+  if (e.type === 'change' && e.target.id === 'ppmes') { UIm.mes = e.target.value; return render(); }
+  if (e.type !== 'click') return;
+  if (e.target.closest('#ppbater')) return confirmarBatida(MEU.restantes[0], render);
+  if (e.target.closest('#pppulei')) {
+    modal(`<h2>Qual batida você vai registrar?</h2><p class="sm mut">As batidas puladas ficam sem registro. Peça a correção delas depois.</p>
+      <div class="list">${MEU.restantes.map((k) => `<button class="btn" style="width:100%;margin:4px 0" data-pptipo="${k}">${esc(nomeTipo(k))}</button>`).join('')}</div>`);
+    document.querySelectorAll('[data-pptipo]').forEach((b) => (b.onclick = () => { closeM(); confirmarBatida(b.dataset.pptipo, render); }));
+    return;
+  }
+  const c = e.target.closest('[data-ppcorr]'); if (c) return formCorrecao(c.dataset.ppcorr, render);
+  if (e.target.closest('#ppimp')) {
+    const mes = UIm.mes || mesAtual();
+    return carregar(`${mes}-01`, fimMes(mes), MEU.pid).then((D) => imprimirEspelho(ctx.perfil.nome, mes, analisarPeriodo(MEU.pid, `${mes}-01`, fimMes(mes), D.BAT, D.J, D.EXP, MEU.cfg), MEU.cfg));
+  }
+}
+
+/* =====================================================================================
+   PONTO (gestão: suporte gerencia, diretoria acompanha)
+   ===================================================================================== */
+let G = null;
+export async function paginaPonto(ctx) {
+  const gere = ctx.perfil.perfil === 'suporte', mes = UI.mes || mesAtual(), ini = `${mes}-01`, fim = fimMes(mes), hoje = today();
+  const cfg = await config();
+  let D, ps, sol, med;
+  try {
+    [D, ps, sol, med] = await Promise.all([carregar(ini, fim < hoje ? (mes === mesAtual() ? hoje : fim) : fim),
+      sb.rpc('ponto_pessoas'), sb.from('ponto_solicitacoes').select('*').order('criado_em', { ascending: false }).limit(200),
+      sb.from('ponto_medidas').select('*').eq('mes', ini).order('criado_em', { ascending: false })]);
+    const er = [ps, sol, med].find((r) => r.error)?.error; if (er) throw er;
+  } catch (e) { return `<div class="card">Não foi possível carregar o ponto: ${esc(e.message)}</div>`; }
+  const P = ps.data || [], nome = (id) => P.find((p) => p.id === id)?.nome || '—';
+  const AN = Object.fromEntries(P.map((p) => [p.id, analisarPeriodo(p.id, ini, fim, D.BAT, D.J, D.EXP, cfg)]));
+  G = { gere, cfg, mes, ini, fim, P, D, AN, ctx, MED: med.data || [], SOL: sol.data || [] };
+  const pendentes = G.SOL.filter((s) => s.status === 'pendente');
+  const alertas = calcularAlertas();
+  const abas = [['hoje', 'Hoje'], ['alertas', `Alertas${alertas.length ? ` (${alertas.length})` : ''}`], ['correcoes', `Correções${pendentes.length ? ` (${pendentes.length})` : ''}`], ['justificativas', 'Justificativas'], ['espelho', 'Espelho'], ['banco', 'Banco de horas']];
+  const top = `<div class="top"><div><h1>Ponto</h1><div class="sub">${gere ? 'Presença, atrasos, faltas, correções e justificativas.' : 'Acompanhamento da presença.'} · ${nomeMes(mes)}</div></div>
+    <div class="ctrls"><select id="pgmes">${meses().map((m) => `<option value="${m}" ${m === mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select></div></div>
+    <div class="segm mb" style="flex-wrap:wrap">${abas.map(([k, n]) => `<button data-pga="${k}" class="${UI.aba === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+  if (!P.length) return top + '<div class="card"><div class="empty">Ninguém com conta registra ponto ainda (agentes, closers, suporte e TI).</div></div>';
+  const corpo = { hoje: abaHoje, alertas: () => abaAlertas(alertas), correcoes: abaCorrecoes, justificativas: abaJustificativas, espelho: abaEspelho, banco: abaBanco }[UI.aba] || abaHoje;
+  return top + corpo();
+}
+
+function calcularAlertas() {
+  const { P, AN, MED, cfg, SOL } = G, out = [];
+  const maxQtd = (pid, motivo) => Math.max(0, ...MED.filter((m) => m.perfil_id === pid && m.motivo === motivo).map((m) => m.qtd));
+  for (const p of P) {
+    const t = AN[p.id].tot;
+    if (t.atrasos > cfg.tolerancia_atrasos && t.atrasos > maxQtd(p.id, 'Atrasos na entrada')) out.push({ p, motivo: 'Atrasos na entrada', qtd: t.atrasos, cor: 'co', tx: `${t.atrasos}º atraso na entrada no mês (${cfg.tolerancia_atrasos} tolerados, ${t.minAtraso} min no total). Advertir ou multar.` });
+    if (t.estouros > cfg.tolerancia_pausas && t.estouros > maxQtd(p.id, 'Almoço ou pausa estourados')) out.push({ p, motivo: 'Almoço ou pausa estourados', qtd: t.estouros, cor: 'yl', tx: `Estourou o almoço ou a pausa ${t.estouros} vezes no mês (${cfg.tolerancia_pausas} toleradas).` });
+    if (t.faltas && t.faltas > maxQtd(p.id, 'Faltas')) { const dias = AN[p.id].dias.filter((d) => d.falta).map((d) => curta(d.dia).slice(0, 5)); out.push({ p, motivo: 'Faltas', qtd: t.faltas, cor: 'co', tx: `${pl(t.faltas, 'falta', 'faltas')} sem justificativa: ${dias.join(', ')}. Lance atestado ou justificativa, ou registre a medida.`, just: true }); }
+    const inc = AN[p.id].dias.filter((d) => d.incompleto && !d.falta);
+    if (inc.length) out.push({ p, info: true, cor: '', tx: `Ponto incompleto em ${inc.map((d) => curta(d.dia).slice(0, 5)).join(', ')}.`, inc: inc.map((d) => d.dia) });
+  }
+  const pend = SOL.filter((s) => s.status === 'pendente'); if (pend.length) out.unshift({ corr: true, cor: 'yl', tx: `${pl(pend.length, 'pedido de correção aguardando', 'pedidos de correção aguardando')} decisão.` });
+  return out;
+}
+
+const pessoaCel = (p) => `<b>${esc(p.nome)}</b><div class="sm mut">${esc(p.equipe || '')}${p.perfil !== 'agente' ? ' · ' + ({ closer: 'Closer', suporte: 'Suporte', ti: 'TI' }[p.perfil] || '') : ''}</div>`;
+
+function abaHoje() {
+  const { P, D, cfg } = G, hoje = today(), exp = D.EXP.has(hoje) || dow(hoje) !== 0;
+  const rows = P.map((p) => {
+    const B = {}; D.BAT.filter((b) => b.perfil_id === p.id && b.dia === hoje).forEach((b) => (B[b.tipo] = b));
+    const r = analisarDia(hoje, B, justDe(D.J, p.id, hoje), exp, cfg, hoje) || { st: '—', cls: '' };
+    return `<tr><td>${pessoaCel(p)}</td>${TIPOS.map(([k]) => `<td class="n">${B[k] ? hSP(B[k].hora) : '<span class="mut">—</span>'}</td>`).join('')}<td><span class="tag ${r.cls}">${esc(r.st)}</span>${r.atraso ? ` <span class="sm mut">${r.atraso} min</span>` : ''}</td>
+      ${G.gere ? `<td><button class="btn s" data-pglanc="${p.id}|${hoje}">Lançar</button></td>` : ''}</tr>`;
+  }).join('');
+  const nB = new Set(D.BAT.filter((b) => b.dia === hoje).map((b) => b.perfil_id)).size;
+  return `<div class="card"><div class="row mb"><h2 style="margin:0">Hoje · ${curta(hoje)}</h2><span class="sp"></span><span class="sm mut">${nB} de ${P.length} com batida</span></div>
+    <div class="scroll"><table class="t fut"><thead><tr><th>Pessoa</th>${TIPOS.map(([k]) => `<th class="n">${CURTO[k]}</th>`).join('')}<th>Situação</th>${G.gere ? '<th></th>' : ''}</tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="sm mut">Previsto: ${TIPOS.map(([k]) => cfg[k]).join(' · ')}. Se ninguém bater ponto num dia, ele não conta como expediente.</p></div>`;
+}
+
+function abaAlertas(alertas) {
+  if (!alertas.length) return '<div class="card"><div class="empty">Nenhum alerta no mês.</div></div>';
+  return `<div class="list">${alertas.map((a, i) => `<div class="card"><div class="row" style="gap:12px;flex-wrap:wrap;align-items:flex-start">
+    <span class="tag ${a.cor}">${a.corr ? 'Correções' : a.info ? 'Incompleto' : esc(a.motivo)}</span><div style="flex:1;min-width:16em">${a.p ? `<b>${esc(a.p.nome)}</b> · ` : ''}${esc(a.tx)}</div>
+    <div class="row" style="gap:6px;flex-wrap:wrap">${!G.gere ? '' : a.corr ? '<button class="btn s" data-pga="correcoes">Ver pedidos</button>'
+      : a.info ? a.inc.map((d) => `<button class="btn s" data-pglanc="${a.p.id}|${d}">Lançar ${curta(d).slice(0, 5)}</button>`).join('')
+      : `${a.just ? `<button class="btn s" data-pgjust="${a.p.id}">Justificar</button>` : ''}<button class="btn s" data-pgmed="${i}|Advertência">Advertir</button><button class="btn s" data-pgmed="${i}|Multa">Multar</button><button class="btn s" data-pgmed="${i}|Sem medida">Sem medida</button>`}</div></div></div>`).join('')}</div>
+    ${G.MED.length ? `<div class="card" style="margin-top:12px"><h2>Medidas do mês</h2><div class="list">${G.MED.map((m) => `<div class="li"><div class="tx"><b class="sm">${esc(G.P.find((p) => p.id === m.perfil_id)?.nome || '')} · ${esc(m.medida)}${m.valor ? ' de R$ ' + (+m.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : ''}</b><div class="sm mut">${esc(m.motivo)} (${m.qtd})${m.obs ? ' · ' + esc(m.obs) : ''} · ${esc(m.por || '')}</div></div></div>`).join('')}</div></div>` : ''}`;
+}
+
+function abaCorrecoes() {
+  const { SOL, P } = G, nome = (id) => P.find((p) => p.id === id)?.nome || '—', eu = G.ctx.perfil.id, podeDir = G.ctx.perfil.perfil === 'diretoria';
+  const pend = SOL.filter((s) => s.status === 'pendente'), hist = SOL.filter((s) => s.status !== 'pendente').slice(0, 40);
+  const item = (s) => `<div class="li"><div class="tx"><b class="sm">${esc(nome(s.perfil_id))} · ${curta(s.dia)} · ${esc(nomeTipo(s.tipo))} para ${String(s.hora).slice(0, 5)}</b>
+    ${s.status !== 'pendente' ? ` <span class="tag ${s.status === 'aprovada' ? 'ok' : 'co'}">${s.status}</span>` : ''}<div class="sm mut">${esc(s.motivo)}${s.resposta ? ` · resposta: ${esc(s.resposta)}` : ''}${s.decidido_nome ? ` · ${esc(s.decidido_nome)}` : ''}</div></div>
+    ${s.status === 'pendente' && (G.gere || podeDir) ? (s.perfil_id === eu ? '<span class="sm mut">outra pessoa decide</span>' : `<div class="ac row" style="gap:6px"><button class="btn s" data-pgdec="${s.id}|1">Aprovar</button><button class="btn s" data-pgdec="${s.id}|0">Recusar</button></div>`) : ''}</div>`;
+  return `<div class="card mb"><h2>Aguardando decisão</h2>${pend.length ? `<div class="list">${pend.map(item).join('')}</div>` : '<div class="empty">Nenhum pedido pendente.</div>'}</div>
+    <div class="card"><h2>Decididos</h2>${hist.length ? `<div class="list">${hist.map(item).join('')}</div>` : '<p class="sm mut">Nenhum ainda.</p>'}</div>`;
+}
+
+function abaJustificativas() {
+  const { D, P } = G;
+  return `<div class="card"><div class="row mb"><h2 style="margin:0">Justificativas do mês</h2><span class="sp"></span>${G.gere ? '<button class="btn p" data-pgjust="">Nova justificativa</button>' : ''}</div>
+    ${D.J.length ? `<div class="list">${D.J.map((j) => `<div class="li"><div class="tx"><b class="sm">${j.perfil_id ? esc(P.find((p) => p.id === j.perfil_id)?.nome || '—') : 'Todos'} · ${esc(j.tipo)}</b>
+      <div class="sm mut">${curta(j.inicio)}${j.fim !== j.inicio ? ' a ' + curta(j.fim) : ''}${j.obs ? ' · ' + esc(j.obs) : ''}${j.por ? ' · ' + esc(j.por) : ''}</div></div>${G.gere ? `<button class="btn s" data-pgjdel="${j.id}">Excluir</button>` : ''}</div>`).join('')}</div>` : '<div class="empty">Nenhuma justificativa no mês.</div>'}
+    <p class="sm mut">Atestado, férias, folga, feriado e afastamento abonam o dia. "Falta" registra falta mesmo com batida. Férias e afastamento também tiram o agente dos alertas de resultado.</p></div>`;
+}
+
+function abaEspelho() {
+  const { P, AN, cfg } = G; if (!UI.pessoa || !P.some((p) => p.id === UI.pessoa)) UI.pessoa = P[0].id;
+  const p = P.find((x) => x.id === UI.pessoa), A = AN[p.id];
+  return `<div class="card"><div class="row mb" style="gap:8px;flex-wrap:wrap"><select id="pgpes">${P.map((x) => `<option value="${x.id}" ${x.id === p.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select><span class="sp"></span><button class="btn s" id="pgimp">Imprimir</button></div>
+    ${kpisEspelho(A.tot, cfg)}${tabelaEspelho(A)}</div>`;
+}
+
+function abaBanco() {
+  const { P, AN, cfg } = G;
+  return `<div class="card"><h2>Banco de horas e ocorrências · ${nomeMes(G.mes)}</h2><div class="scroll"><table class="t fut"><thead><tr><th>Pessoa</th><th class="n">Dias</th><th class="n">Trabalhado</th><th class="n">Banco do mês</th><th class="n">Atrasos</th><th class="n">Estouros</th><th class="n">Faltas</th><th class="n">Incompletos</th></tr></thead><tbody>
+    ${P.map((p) => { const t = AN[p.id].tot; return `<tr class="clk" data-pgver="${p.id}"><td>${pessoaCel(p)}</td><td class="n">${t.dias}</td><td class="n">${fmtMin(t.trab)}</td><td class="n"><b>${fmtMin(t.saldo, true)}</b></td>
+      <td class="n">${t.atrasos > cfg.tolerancia_atrasos ? `<span class="tag co">${t.atrasos}</span>` : t.atrasos}</td><td class="n">${t.estouros > cfg.tolerancia_pausas ? `<span class="tag yl">${t.estouros}</span>` : t.estouros}</td>
+      <td class="n">${t.faltas ? `<span class="tag co">${t.faltas}</span>` : 0}</td><td class="n">${t.incompletos}</td></tr>`; }).join('')}</tbody></table></div>
+    <p class="sm mut">Banco de horas não vira hora extra: serve para negociar quando a pessoa precisar sair ou compensar. Clique numa pessoa para ver o espelho.</p></div>`;
+}
+
+function formJust(pid, render) {
+  const { P } = G;
+  modal(`<h2>Nova justificativa</h2><form class="form" id="fpj">
+    <label class="f">Quem<select id="pjp"><option value="">Todos (feriado, folga geral)</option>${P.map((p) => `<option value="${p.id}" ${p.id === pid ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></label>
+    <label class="f">Tipo<select id="pjt">${JUST.map((t) => `<option>${t}</option>`).join('')}</select></label>
+    <div class="fr"><label class="f">De<input type="date" id="pji" required value="${today()}"></label><label class="f">Até<input type="date" id="pjf" required value="${today()}"></label></div>
+    <label class="f">Observação<input type="text" id="pjo" maxlength="200" placeholder="Ex.: atestado de 2 dias"></label>
+    <div class="err" id="pjerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
+  $('#fpj').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const o = { perfil_id: $('#pjp').value || null, tipo: $('#pjt').value, inicio: $('#pji').value, fim: $('#pjf').value, obs: $('#pjo').value.trim() || null, por: G.ctx.perfil.nome };
+    if (!o.inicio || !o.fim || o.fim < o.inicio) return ($('#pjerr').textContent = 'Confira as datas.');
+    const { error } = await sb.from('ponto_justificativas').insert(o);
+    if (error) return ($('#pjerr').textContent = error.message);
+    closeM(); toast('Justificativa registrada.'); render();
+  };
+}
+
+function formMedida(a, medida, render) {
+  modal(`<h2>${esc(medida)} · ${esc(a.p.nome)}</h2><p class="sm">${esc(a.tx)}</p><form class="form" id="fpm">
+    ${medida === 'Multa' ? '<label class="f">Valor da multa (R$)<input type="text" inputmode="decimal" id="pmv" required placeholder="0,00"></label>' : ''}
+    <label class="f">Observação<textarea id="pmo" rows="2" maxlength="400"></textarea></label>
+    <div class="err" id="pmerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Registrar</button></div></form>`);
+  $('#fpm').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const v = medida === 'Multa' ? +String($('#pmv').value).replace(/\./g, '').replace(',', '.') : null;
+    if (medida === 'Multa' && !(v > 0)) return ($('#pmerr').textContent = 'Informe o valor.');
+    const { error } = await sb.from('ponto_medidas').insert({ perfil_id: a.p.id, mes: G.ini, motivo: a.motivo, qtd: a.qtd, medida, valor: v, obs: $('#pmo').value.trim() || null, por: G.ctx.perfil.nome });
+    if (error) return ($('#pmerr').textContent = error.message);
+    closeM(); toast('Medida registrada.'); render();
+  };
+}
+
+function formLancar(pid, dia, render) {
+  const p = G.P.find((x) => x.id === pid), B = {}; G.D.BAT.filter((b) => b.perfil_id === pid && b.dia === dia).forEach((b) => (B[b.tipo] = b));
+  modal(`<h2>Lançar batida · ${esc(p?.nome || '')} · ${curta(dia)}</h2><form class="form" id="fpl">
+    <label class="f">Batida<select id="plt" required>${TIPOS.map(([k, n]) => `<option value="${k}">${n}${B[k] ? ` (atual ${hSP(B[k].hora)})` : ''}</option>`).join('')}</select></label>
+    <label class="f">Hora<input type="time" id="plh" required></label><label class="f">Motivo<input type="text" id="plo" required maxlength="200" placeholder="Ex.: sistema fora do ar"></label>
+    <div class="err" id="plerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
+  $('#fpl').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const t = $('#plt').value, h = $('#plh').value; if (!h || !$('#plo').value.trim()) return ($('#plerr').textContent = 'Informe a hora e o motivo.');
+    const hora = new Date(`${dia}T${h}:00-03:00`).toISOString();
+    const r = B[t] ? await sb.from('ponto_batidas').update({ hora, origem: 'suporte', hora_original: B[t].hora_original || B[t].hora, obs: $('#plo').value.trim() }).eq('perfil_id', pid).eq('dia', dia).eq('tipo', t)
+      : await sb.from('ponto_batidas').insert({ perfil_id: pid, dia, tipo: t, hora, origem: 'suporte', obs: $('#plo').value.trim() });
+    if (r.error) return ($('#plerr').textContent = r.error.message);
+    closeM(); toast('Batida lançada.'); render();
+  };
+}
+
+export function acoesPonto(e, ctx, render) {
+  if (ctx.rota !== 'pontogestao') return;
+  if (e.type === 'change' && e.target.id === 'pgmes') { UI.mes = e.target.value; return render(); }
+  if (e.type === 'change' && e.target.id === 'pgpes') { UI.pessoa = e.target.value; return render(); }
+  if (e.type !== 'click') return;
+  const a = e.target.closest('[data-pga]'); if (a) { UI.aba = a.dataset.pga; closeM(); return render(); }
+  const v = e.target.closest('[data-pgver]'); if (v) { UI.pessoa = v.dataset.pgver; UI.aba = 'espelho'; return render(); }
+  if (e.target.closest('#pgimp')) { const p = G.P.find((x) => x.id === UI.pessoa); return imprimirEspelho(p.nome, G.mes, G.AN[p.id], G.cfg); }
+  if (!G?.gere && !e.target.closest('[data-pgdec]')) return;
+  const j = e.target.closest('[data-pgjust]'); if (j) return formJust(j.dataset.pgjust, render);
+  const m = e.target.closest('[data-pgmed]'); if (m) { const [i, med] = m.dataset.pgmed.split('|'); return formMedida(calcularAlertas()[+i], med, render); }
+  const l = e.target.closest('[data-pglanc]'); if (l) { const [pid, dia] = l.dataset.pglanc.split('|'); return formLancar(pid, dia, render); }
+  const jd = e.target.closest('[data-pgjdel]'); if (jd) {
+    if (!confirm('Excluir esta justificativa?')) return;
+    sb.from('ponto_justificativas').delete().eq('id', jd.dataset.pgjdel).then(({ error }) => { if (error) return toast(error.message); toast('Justificativa excluída.'); render(); });
+    return;
+  }
+  const d = e.target.closest('[data-pgdec]'); if (d) {
+    const [id, ap] = d.dataset.pgdec.split('|'), aprovar = ap === '1';
+    modal(`<h2>${aprovar ? 'Aprovar' : 'Recusar'} correção</h2><form class="form" id="fpd"><label class="f">Resposta para a pessoa ${aprovar ? '(opcional)' : ''}<input type="text" id="pdr" maxlength="300" ${aprovar ? '' : 'required'}></label>
+      <div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">${aprovar ? 'Aprovar' : 'Recusar'}</button></div></form>`);
+    $('#fpd').onsubmit = async (ev) => {
+      ev.preventDefault();
+      const { error } = await sb.rpc('decidir_correcao', { p_id: +id, p_aprovar: aprovar, p_resposta: $('#pdr').value });
+      if (error) return toast(error.message);
+      closeM(); toast(aprovar ? 'Correção aprovada.' : 'Correção recusada.'); render();
+    };
+  }
+}
+
+/* resumo para o suporte: alertas e pedidos de correção do mês */
+export async function resumoPontoSuporte() {
+  try {
+    const mes = mesAtual(), ini = `${mes}-01`, fim = fimMes(mes), cfg = await config();
+    const [D, ps, sol, med] = await Promise.all([carregar(ini, today()), sb.rpc('ponto_pessoas'), sb.from('ponto_solicitacoes').select('perfil_id, status').eq('status', 'pendente'), sb.from('ponto_medidas').select('*').eq('mes', ini)]);
+    if (ps.error) return '';
+    const P = ps.data || [];
+    G = { gere: true, cfg, mes, ini, fim, P, D, AN: Object.fromEntries(P.map((p) => [p.id, analisarPeriodo(p.id, ini, fim, D.BAT, D.J, D.EXP, cfg)])), MED: med.data || [], SOL: sol.data || [], ctx: null };
+    const al = calcularAlertas().filter((a) => !a.info);
+    const hoje = today(), bateram = new Set(D.BAT.filter((b) => b.dia === hoje).map((b) => b.perfil_id)).size;
+    return `<div class="card mb"><div class="row"><h2 style="margin:0">Ponto</h2><span class="sp"></span><a class="btn s" href="#pontogestao">Abrir</a></div>
+      <p class="sm" style="margin:8px 0 0">Hoje: <b>${bateram}</b> de ${P.length} com batida${al.length ? ` · <span class="tag co">${pl(al.length, 'alerta', 'alertas')}</span>` : ' · sem alertas'}</p>
+      ${al.slice(0, 5).map((a) => `<div class="sm" style="margin-top:4px">• ${a.p ? `<b>${esc(a.p.nome)}</b>: ` : ''}${esc(a.tx)}</div>`).join('')}</div>`;
+  } catch { return ''; }
+}

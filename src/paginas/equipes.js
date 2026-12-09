@@ -1,6 +1,7 @@
 /* Quadros dos agentes e resumo do head, mostrados em Feedbacks: um card por equipe com os agentes em quadros; o quadro abre a ficha e o ponto laranja marca quem precisa de atenção */
 const N = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 import { sb, tudo } from '../sb.js';
+import { afastados } from '../ausentes.js';
 import { esc, ini, today, dow, modal } from '../ui.js';
 import { FA } from './agente.js';
 import { lidStats, faixaLideranca, detalheLideranca } from './liderancas.js';
@@ -33,7 +34,9 @@ export async function dadosEquipes(ctx) {
   const tp = {}; for (const r of pd.data || []) { const x = (tp[r.agente_id] ||= { t: 0, n: 0 }); x.t += r.tempo; x.n++; }
   const venc = new Set((fb.data || []).map((f) => f.agente_id));
   const baixa = +(cfg.faixa_baixa_min ?? 90) * 60, temRes = (rc.data || []).length > 0;
+  const AF = await afastados();
   const motivos = (a) => {
+    if (AF.has(a.id)) return [];   // de férias/afastado: sem alerta de ritmo
     let ref = +(cfg.meta_individual ?? 7); for (const n of [a.nome, ...(a.agente_nomes || []).map((x) => x.nome)]) if (RES['meta_agente:' + N(n)] != null) { ref = +RES['meta_agente:' + N(n)]; break; }
     const esp = Math.floor(ref * duPass / Math.max(duTot, 1)), out = [];
     if (temRes && (nC[a.id] || 0) < esp) out.push(`abaixo do ritmo (${nC[a.id] || 0} de ${esp} contas esperadas)`);
