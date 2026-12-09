@@ -942,3 +942,5 @@ table.fut tr.clk:hover td{background:var(--sf2)}
 .plr{display:flex;align-items:center;gap:6px;margin-top:6px}
 .plr input{width:64px;min-width:0}
 @media(max-width:700px){.plf{grid-template-columns:1fr}}
+.kpi .kcalc{float:right;margin:-4px -4px 0 6px;background:rgba(255,255,255,.18);border:0;color:inherit;border-radius:8px;width:30px;height:30px;display:grid;place-items:center;cursor:pointer}
+.kpi .kcalc:hover{background:rgba(255,255,255,.3)}
