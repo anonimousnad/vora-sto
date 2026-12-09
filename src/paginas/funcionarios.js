@@ -342,6 +342,11 @@ export async function acoesFuncionarios(e, ctx, render) {
 }
 
 /* ---------- resumo do suporte: aniversários, tempo de casa, férias e calendário ---------- */
+/* fora de Colaboradores o nome real não aparece: usa o nome do sistema (agente, conta ou avatar) */
+function nomeSis(f, ouNada = false) {
+  const n = AGS.find((a) => a.id === f.agente_id)?.nome || CTS.find((c) => c.id === f.perfil_id)?.nome || (f.avatar || '').trim();
+  return n || (ouNada ? '' : 'Ficha sem nome no sistema');
+}
 export async function paginaResumoSuporte(ctx) {
   try { await carregar(ctx); } catch (e) { return `<div class="card">Não foi possível carregar o resumo: ${esc(e.message)}</div>`; }
   const hoje = today(), mesH = hoje.slice(0, 7), mmH = hoje.slice(5, 7);
@@ -355,19 +360,19 @@ export async function paginaResumoSuporte(ctx) {
   const li = (dia, txt, tag = '') => `<div class="li${tag.includes('>hoje<') ? ' fuhj' : ''}"><span class="fudia">${dia}</span><div class="tx sm">${txt}</div>${tag}</div>`;
   const vazio = (t) => `<div class="empty sm">${t}</div>`;
 
-  const cNiver = `<div class="card funi"><div class="row"><h2 style="margin:0">Aniversariantes de ${MES[+mmH - 1]}</h2><span class="sp"></span><span class="bd2">${nivers.length}</span></div><div class="list">${nivers.length ? nivers.map((f) => li(fdy(f.nascimento).slice(0, 5), `<b>${esc(f.nome)}</b> · ${esc(nomeSetor(f.setor_id, f.equipe_id))} · faz ${anosEntre(f.nascimento, `${hoje.slice(0, 4)}-12-31`)} anos`, quando(f.nascimento))).join('') : vazio('Ninguém faz aniversário este mês.')}</div></div>`;
-  const cCasa = `<div class="card"><div class="row"><h2 style="margin:0">Tempo de casa em ${MES[+mmH - 1]}</h2><span class="sp"></span><span class="bd2">${casa.length}</span></div><div class="list">${casa.length ? casa.map((f) => { const n = anosEntre(f.admissao, `${mesH}-28`); return li(fdy(f.admissao).slice(0, 5), `<b>${esc(f.nome)}</b> completa <b>${pl(n, 'ano', 'anos')}</b> de casa · ${esc(nomeSetor(f.setor_id, f.equipe_id))}`, quando(f.admissao)); }).join('') : vazio('Ninguém completa ano de casa este mês.')}</div></div>`;
+  const cNiver = `<div class="card funi"><div class="row"><h2 style="margin:0">Aniversariantes de ${MES[+mmH - 1]}</h2><span class="sp"></span><span class="bd2">${nivers.length}</span></div><div class="list">${nivers.length ? nivers.map((f) => li(fdy(f.nascimento).slice(0, 5), `<b>${esc(nomeSis(f))}</b> · ${esc(nomeSetor(f.setor_id, f.equipe_id))} · faz ${anosEntre(f.nascimento, `${hoje.slice(0, 4)}-12-31`)} anos`, quando(f.nascimento))).join('') : vazio('Ninguém faz aniversário este mês.')}</div></div>`;
+  const cCasa = `<div class="card"><div class="row"><h2 style="margin:0">Tempo de casa em ${MES[+mmH - 1]}</h2><span class="sp"></span><span class="bd2">${casa.length}</span></div><div class="list">${casa.length ? casa.map((f) => { const n = anosEntre(f.admissao, `${mesH}-28`); return li(fdy(f.admissao).slice(0, 5), `<b>${esc(nomeSis(f))}</b> completa <b>${pl(n, 'ano', 'anos')}</b> de casa · ${esc(nomeSetor(f.setor_id, f.equipe_id))}`, quando(f.admissao)); }).join('') : vazio('Ninguém completa ano de casa este mês.')}</div></div>`;
   const fItens = [
-    ...venc.map((r) => li('', r.x.venc.tipo === 'vencida' ? `<b>${esc(r.f.nome)}</b>: ${r.x.saldo} dias de saldo, acima de um período. Confira se há férias vencidas.` : `<b>${esc(r.f.nome)}</b>: ${pl(r.x.venc.dias, 'dia vence', 'dias vencem')} em ${fdy(r.x.venc.em)}. Agende antes para não pagar em dobro.`, `<span class="tag ${r.x.venc.tipo === 'vencida' ? 'co' : 'yl'}">${r.x.venc.tipo === 'vencida' ? 'vencida' : 'vencendo'}</span>`)),
-    ...deFerias.map((r) => li('', `<b>${esc(r.f.nome)}</b> está de férias até ${fdy(r.x.agora.fim)}.`, '<span class="tag co">de férias</span>')),
-    ...comecam.map((r) => li('', `<b>${esc(r.f.nome)}</b> sai de férias em ${fdy(r.x.proxGozo.inicio)} (${r.x.proxGozo.dias} dias).`, '<span class="tag ln">agendada</span>')),
+    ...venc.map((r) => li('', r.x.venc.tipo === 'vencida' ? `<b>${esc(nomeSis(r.f))}</b>: ${r.x.saldo} dias de saldo, acima de um período. Confira se há férias vencidas.` : `<b>${esc(nomeSis(r.f))}</b>: ${pl(r.x.venc.dias, 'dia vence', 'dias vencem')} em ${fdy(r.x.venc.em)}. Agende antes para não pagar em dobro.`, `<span class="tag ${r.x.venc.tipo === 'vencida' ? 'co' : 'yl'}">${r.x.venc.tipo === 'vencida' ? 'vencida' : 'vencendo'}</span>`)),
+    ...deFerias.map((r) => li('', `<b>${esc(nomeSis(r.f))}</b> está de férias até ${fdy(r.x.agora.fim)}.`, '<span class="tag co">de férias</span>')),
+    ...comecam.map((r) => li('', `<b>${esc(nomeSis(r.f))}</b> sai de férias em ${fdy(r.x.proxGozo.inicio)} (${r.x.proxGozo.dias} dias).`, '<span class="tag ln">agendada</span>')),
   ];
   const cFer = `<div class="card"><div class="row"><h2 style="margin:0">Férias</h2><span class="sp"></span><span class="bd2">${fItens.length}</span></div><div class="list">${fItens.length ? fItens.join('') : vazio('Nenhuma férias vencendo, em andamento ou nos próximos 30 dias.')}</div></div>`;
 
   const cPonto = await resumoPontoSuporte();
   return `<div class="top"><div><h1>Resumo</h1><div class="sub">Pessoas: ponto, aniversários, tempo de casa e férias.</div></div></div>
     ${cPonto}
-    ${pend.length ? `<button class="card mb fupb" data-fupv><b>${pl(pend.length, 'formulário de admissão aguardando', 'formulários de admissão aguardando')} conferência</b><span class="sm mut">${pend.map((f) => esc(f.nome)).join(', ')}</span><span class="sp"></span><span>Conferir ›</span></button>` : ''}
+    ${pend.length ? `<button class="card mb fupb" data-fupv><b>${pl(pend.length, 'formulário de admissão aguardando', 'formulários de admissão aguardando')} conferência</b><span class="sm mut">${pend.some((f) => nomeSis(f, true)) ? pend.map((f) => nomeSis(f, true)).filter(Boolean).map(esc).join(', ') : 'abra para ver os dados'}</span><span class="sp"></span><span>Conferir ›</span></button>` : ''}
     <div class="grid g3 mb fur">${cNiver}${cCasa}${cFer}</div>
     ${calendario(UI.cal || mesH)}`;
 }
@@ -377,10 +382,10 @@ function calendario(mes) {
   const mm = String(m).padStart(2, '0'), ev = {};
   const add = (d, cls, txt) => (ev[d] ??= []).push([cls, txt]);
   for (const f of F.filter((x) => x.status === 'ativo')) {
-    if (f.nascimento?.slice(5, 7) === mm) add(diaDe2(f.nascimento, y, m), 'ni', `Aniversário de ${f.nome}`);
-    if (f.admissao?.slice(5, 7) === mm && +f.admissao.slice(0, 4) < y) add(diaDe2(f.admissao, y, m), 'ca', `${f.nome}: ${pl(y - +f.admissao.slice(0, 4), 'ano', 'anos')} de casa`);
+    if (f.nascimento?.slice(5, 7) === mm) add(diaDe2(f.nascimento, y, m), 'ni', `Aniversário de ${nomeSis(f)}`);
+    if (f.admissao?.slice(5, 7) === mm && +f.admissao.slice(0, 4) < y) add(diaDe2(f.admissao, y, m), 'ca', `${nomeSis(f)}: ${pl(y - +f.admissao.slice(0, 4), 'ano', 'anos')} de casa`);
     for (const x of lancDe(f.id).filter((l) => l.tipo === 'gozo' && l.inicio.slice(0, 7) <= mes && l.fim.slice(0, 7) >= mes)) {
-      for (let d = 1; d <= ult; d++) { const iso = `${mes}-${String(d).padStart(2, '0')}`; if (iso >= x.inicio && iso <= x.fim) add(d, 'fe', `${f.nome} de férias`); }
+      for (let d = 1; d <= ult; d++) { const iso = `${mes}-${String(d).padStart(2, '0')}`; if (iso >= x.inicio && iso <= x.fim) add(d, 'fe', `${nomeSis(f)} de férias`); }
     }
   }
   const prev = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`, next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
