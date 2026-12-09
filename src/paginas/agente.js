@@ -1,6 +1,6 @@
 /* Ficha do agente em blocos pequenos: cabeçalho, resumo do mês, calendário, pontos de atenção e habilidades */
 import { cardEvolucao } from '../evolucao.js';
-import { sb } from '../sb.js';
+import { sb, tudo } from '../sb.js';
 import { esc, hm, fdy, nf, n1, ini, today, MES, dow } from '../ui.js';
 import { interp, ESTAGIOS, REGRA, abrirAvaliacao } from './habilidades.js';
 import { mostrarFeedback } from './eu.js';
@@ -50,7 +50,7 @@ export async function paginaAgente(ctx) {
   const [pd, mk, rcEq, rcAnt, rr, fb, oc, hb, av, er, ldd] = await Promise.all([
     sb.from('produtividade_dia').select('*').eq('agente_id', a.id).gte('data', `${mes}-01`).lte('data', fim).order('data'),
     sb.from('marcacoes_dia').select('*').eq('agente_id', a.id).order('data', { ascending: false }).limit(200),
-    a.equipe_id ? sb.from('resultados_contas').select('id, agente_id, faturamento, cadencia, origem').eq('equipe_id', a.equipe_id).eq('mes', `${mes}-01`).order('id') : sb.from('resultados_contas').select('id, agente_id, faturamento, cadencia, origem').eq('agente_id', a.id).eq('mes', `${mes}-01`),
+    a.equipe_id ? tudo(() => sb.from('resultados_contas').select('id, agente_id, faturamento, cadencia, origem').eq('equipe_id', a.equipe_id).eq('mes', `${mes}-01`).order('id')) : sb.from('resultados_contas').select('id, agente_id, faturamento, cadencia, origem').eq('agente_id', a.id).eq('mes', `${mes}-01`),
     sb.from('resultados_contas').select('id').eq('agente_id', a.id).eq('mes', `${ant}-01`),
     sb.from('resultados_resumo').select('chave, valor').eq('mes', `${mes}-01`),
     sb.from('feedbacks').select('*').eq('agente_id', a.id).order('criado_em', { ascending: false }),
@@ -58,7 +58,7 @@ export async function paginaAgente(ctx) {
     sb.from('habilidades').select('*').order('ordem'),
     sb.from('avaliacoes_habilidade').select('*').eq('agente_id', a.id).order('data').order('criado_em'),
     sb.from('erros_catalogo').select('id, curto, gravidade'),
-    sb.from('leads_dia').select('data, agente_id, qtd').gte('data', `${mes}-01`).lte('data', fim),
+    tudo(() => sb.from('leads_dia').select('data, agente_id, qtd').gte('data', `${mes}-01`).lte('data', fim).order('data').order('agente_id')),
   ]);
   const LI = leadsPorAgente(ldd.data, mes);
   const P = pd.data || [], MK = mk.data || [], FB = fb.data || [], OC = oc.data || [], AV = av.data || [];

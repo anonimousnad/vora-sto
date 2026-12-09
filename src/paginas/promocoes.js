@@ -2,9 +2,9 @@
    STO, financeiro e suporte validam; financeiro, STO, diretoria e suporte criam campanhas do mês (por faixa de contas)
    e mudam os valores das promoções. */
 import { sb } from '../sb.js';
-import { $, esc, MES, today, toast, modal, closeM, fdy } from '../ui.js';
+import { $, esc, MES, today, toast, modal, closeM, fdy, lembrar } from '../ui.js';
 
-const UI = { mes: null, aba: 'validar' };
+const UI = lembrar('promocoes', { mes: null, aba: 'validar' }, ['mes', 'aba']);
 const brl0 = (v) => 'R$ ' + Math.round(+v || 0).toLocaleString('pt-BR');
 const nomeMes = (m) => `${MES[+m.slice(5) - 1]} de ${m.slice(0, 4)}`;
 const COMO = ['Confirmado na call', 'Confirmado por WhatsApp', 'Confirmado na ligação de desbloqueio', 'Retorno da corretora'];

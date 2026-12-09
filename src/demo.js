@@ -7,8 +7,8 @@ export const PERFIS_DEMO = [
   ['suporte', 'Suporte'], ['financeiro', 'Financeiro'],
 ];
 export const demoAtivo = () => { try { return sessionStorage.getItem('sto.demo') || ''; } catch { return ''; } };
-export function entrarDemo(perfil) { sessionStorage.setItem('sto.demo', perfil); location.hash = ''; location.reload(); }
-export function sairDemo() { sessionStorage.removeItem('sto.demo'); location.hash = ''; location.reload(); }
+export function entrarDemo(perfil) { Object.keys(sessionStorage).filter((x) => x.startsWith('sto.ui.') || x === 'sto.ficha').forEach((x) => sessionStorage.removeItem(x)); sessionStorage.setItem('sto.demo', perfil); location.hash = ''; location.reload(); }
+export function sairDemo() { Object.keys(sessionStorage).filter((x) => x.startsWith('sto.ui.') || x === 'sto.ficha').forEach((x) => sessionStorage.removeItem(x)); sessionStorage.removeItem('sto.demo'); location.hash = ''; location.reload(); }
 
 let DB = null, POTE = null;
 const UID = '00000000-0000-0000-0000-00000000d3e0';

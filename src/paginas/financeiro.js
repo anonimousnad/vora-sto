@@ -3,10 +3,10 @@
    - O setor financeiro (e a administração) mudam as regras: salários, percentuais e metas; tudo fica no histórico.
    Promoções em validação aparecem como parcial, fora do total. */
 import { sb } from '../sb.js';
-import { $, esc, ini, MES, today, toast, modal, closeM, fdt } from '../ui.js';
+import { $, esc, ini, MES, today, toast, modal, closeM, fdt, lembrar } from '../ui.js';
 import { calcularMes } from '../calculo.js';
 
-const UI = { mes: null, aberto: {} };
+const UI = lembrar('financeiro', { mes: null, aberto: {} }, ['mes']);
 const brl = (v) => (v == null ? '—' : 'R$ ' + (+v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const brl0 = (v) => (v == null ? '—' : 'R$ ' + Math.round(+v).toLocaleString('pt-BR'));
 const pct = (v) => (+v).toLocaleString('pt-BR', { maximumFractionDigits: 3 }) + '%';

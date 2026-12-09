@@ -1,7 +1,7 @@
 /* VORA STO · entrada do sistema: login, primeiro acesso, menu por perfil e rotas */
 import './styles.css';
 import { sb, configurado, loginDe, emailDe, REGRAS, PERFIS } from './sb.js';
-import { $, esc, ic, LOGO, fixLogos, ini, toast, modal, closeM } from './ui.js';
+import { $, esc, ic, LOGO, fixLogos, ini, toast, modal, closeM, esquecerTelas } from './ui.js';
 import { conferirAvisos, avisoPote } from './avisos.js';
 import { iniciarTour, tourPendente } from './tour.js';
 import { pendenciasMes, faixaPendencias, avisarPendencias, formDiasUteis } from './mesconfig.js';
@@ -240,7 +240,7 @@ document.addEventListener('click', async (e) => {
   if (!t) return;
   if (t.matches('[data-close]') || e.target.id === 'ov') { closeM(); return; }
   if (t.id === 'sair' && demoAtivo()) return sairDemo();
-  if (t.id === 'sair') { await sb.auth.signOut(); ctx.perfil = null; location.hash = 'login'; render(); return; }
+  if (t.id === 'sair') { esquecerTelas(); await sb.auth.signOut(); ctx.perfil = null; location.hash = 'login'; render(); return; }
   if (t.id === 'colbtn') { ctx.col = !ctx.col; localStorage.setItem('sto.col', ctx.col ? '1' : '0'); document.querySelector('.shell')?.classList.toggle('col', ctx.col); return; }
   if (t.id === 'mopen') { $('#side')?.classList.toggle('open'); return; }
   if (ctx.rota === 'configuracoes' && ctx.perfil?.perfil === 'admin') {

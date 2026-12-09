@@ -3,10 +3,10 @@
    - STO e heads: a diretoria cria; quem recebeu move e marca o checklist.
    - A diretoria acompanha as tarefas dos agentes (só leitura). */
 import { sb } from '../sb.js';
-import { $, esc, fdy, today, toast, modal, closeM } from '../ui.js';
+import { $, esc, fdy, today, toast, modal, closeM, lembrar } from '../ui.js';
 
 const COLS = [['afazer', 'A fazer'], ['fazendo', 'Fazendo'], ['feito', 'Feito']];
-const UI = { aba: null, ag: '', eq: '', para: '' };
+const UI = lembrar('tarefas', { aba: null, ag: '', eq: '', para: '' }, ['aba', 'ag', 'eq', 'para']);
 let T = [], AGS = [], EQS = [], CONTAS = [], MODO = null;
 
 /* o que cada perfil vê em cada aba */

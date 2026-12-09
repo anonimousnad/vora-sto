@@ -1,6 +1,6 @@
 /* Quadros dos agentes e resumo do head, mostrados em Feedbacks: um card por equipe com os agentes em quadros; o quadro abre a ficha e o ponto laranja marca quem precisa de atenção */
 const N = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
-import { sb } from '../sb.js';
+import { sb, tudo } from '../sb.js';
 import { esc, ini, today, dow, modal } from '../ui.js';
 import { FA } from './agente.js';
 import { lidStats, faixaLideranca, detalheLideranca } from './liderancas.js';
@@ -15,9 +15,9 @@ export async function dadosEquipes(ctx) {
     sb.from('agentes').select('id, nome, papel, equipe_id, escopo_equipe_id, rotulo, ativo, ordem, avatar_path, agente_nomes(nome)').eq('ativo', true).order('ordem'),
     sb.from('liderancas').select('*'),
     sb.from('configuracoes').select('*'),
-    sb.from('resultados_contas').select('agente_id').eq('mes', `${mes}-01`).range(0, 4999),
+    tudo(() => sb.from('resultados_contas').select('agente_id').eq('mes', `${mes}-01`).order('id')),
     sb.from('resultados_resumo').select('chave, valor').eq('mes', `${mes}-01`).like('chave', 'meta_agente:%'),
-    sb.from('produtividade_dia').select('agente_id, tempo').gte('data', `${mes}-01`).lte('data', hoje).range(0, 4999),
+    tudo(() => sb.from('produtividade_dia').select('agente_id, tempo').gte('data', `${mes}-01`).lte('data', hoje).order('data').order('agente_id')),
     sb.from('feedbacks').select('agente_id, prazo').eq('status', 'pendente').lt('prazo', new Date().toISOString()),
     verLid ? lidStats().catch(() => []) : Promise.resolve([]),
   ]);

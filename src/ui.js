@@ -45,3 +45,12 @@ document.fonts?.ready?.then(()=>fixLogos());
 export const OWL=(s=20)=>`<svg width="${s}" height="${s}" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 12.5L8.5 5l4.3 4.2Q16 8.3 19.2 9.2L23.5 5l2 7.5Q28 22.5 16 28.5 4 22.5 6.5 12.5z"/><circle cx="12" cy="15.5" r="3.3"/><circle cx="20" cy="15.5" r="3.3"/><circle cx="12" cy="15.5" r=".9" fill="currentColor"/><circle cx="20" cy="15.5" r=".9" fill="currentColor"/><path d="M16 18.6l-1.2 2.2h2.4z" fill="#FF5A3C" stroke="#FF5A3C"/></svg>`;
 export function modal(h,w){const d=$('#dlg');d.className='dlg'+(w?' w':'');d.innerHTML=`<button class="x" data-close aria-label="Fechar">×</button>`+h;$('#ov').classList.add('on');d.querySelector('input:not([disabled]),select,textarea,button:not(.x)')?.focus()}
 export function closeM(){$('#ov').classList.remove('on')}
+
+/* Estado de tela que sobrevive ao recarregar (por aba do navegador): filtros, mês, equipe, aba escolhida.
+   Uso: const UI = lembrar('pagina', { ...padrões }, ['chave1', 'chave2']) — só as chaves listadas são guardadas. */
+export function lembrar(nome, obj, chaves) {
+  const k = 'sto.ui.' + nome;
+  try { const s = JSON.parse(sessionStorage.getItem(k) || '{}'); for (const c of chaves) if (c in s) obj[c] = s[c]; } catch { /* ignora */ }
+  return new Proxy(obj, { set(o, p, v) { o[p] = v; if (chaves.includes(p)) { try { const s = {}; for (const c of chaves) s[c] = o[c]; sessionStorage.setItem(k, JSON.stringify(s)); } catch { /* ignora */ } } return true; } });
+}
+export function esquecerTelas() { try { Object.keys(sessionStorage).filter((x) => x.startsWith('sto.ui.') || x === 'sto.ficha').forEach((x) => sessionStorage.removeItem(x)); } catch { /* ignora */ } }

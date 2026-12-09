@@ -1,6 +1,6 @@
 /* Leads do Master: importação do PDF ou CSV (diário ou semanal). O arquivo é lido no navegador e só a contagem
    por agente e dia vai para o banco; nenhuma outra coluna (dados de cliente) sai do computador. */
-import { sb } from '../sb.js';
+import { sb, tudo } from '../sb.js';
 import { $, esc, fdy, nf, toast, modal, closeM } from '../ui.js';
 import { aviso } from '../avisos.js';
 
@@ -213,7 +213,7 @@ export async function importarLeads(file, render) {
     if (agg.acum) {
       // acumulado do mês: guarda no dia do relatório a diferença para o que já estava importado antes dele
       const D = agg.datas[0], ini = D.slice(0, 8) + '01', ids = Object.keys(agg.tot).map((k) => k.split('|')[1]);
-      const { data: antes, error: e1 } = await sb.from('leads_dia').select('agente_id, data, qtd').gte('data', ini).lt('data', D).in('agente_id', ids);
+      const { data: antes, error: e1 } = await tudo(() => sb.from('leads_dia').select('agente_id, data, qtd').gte('data', ini).lt('data', D).in('agente_id', ids).order('data').order('agente_id'));
       if (e1) return (err.textContent = e1.message);
       const somaAntes = {}; for (const x of antes || []) somaAntes[x.agente_id] = (somaAntes[x.agente_id] || 0) + x.qtd;
       const refazer = ids.filter((id) => agg.tot[D + '|' + id] < (somaAntes[id] || 0));   // total menor que o já importado: refaz o mês desse agente
@@ -252,7 +252,7 @@ async function importarMaster(M, nomeArq, dataPdf, render) {
   let linhas;
   if (acum) {
     const mIni = D.slice(0, 8) + '01';
-    const { data: antes, error: e1 } = await sb.from('leads_dia').select('agente_id, qtd').gte('data', mIni).lt('data', D).in('agente_id', ids); if (e1) return toast(e1.message);
+    const { data: antes, error: e1 } = await tudo(() => sb.from('leads_dia').select('agente_id, qtd').gte('data', mIni).lt('data', D).in('agente_id', ids).order('data').order('agente_id')); if (e1) return toast(e1.message);
     const sa = {}; for (const x of antes || []) sa[x.agente_id] = (sa[x.agente_id] || 0) + x.qtd;
     const refazer = ids.filter((id) => tot[id] < (sa[id] || 0));
     const d1 = await sb.from('leads_dia').delete().gte('data', D).lte('data', D.slice(0, 8) + '31').in('agente_id', ids); if (d1.error) return toast(d1.error.message);
@@ -270,7 +270,10 @@ async function importarMaster(M, nomeArq, dataPdf, render) {
 }
 
 export async function resumoLeads() {
-  const { data } = await sb.from('leads_dia').select('data, qtd, importado_em').order('data', { ascending: false }).limit(2000);
+  const { data: u } = await sb.from('leads_dia').select('data').order('data', { ascending: false }).limit(1);
+  if (!u?.length) return '';
+  const desde = new Date(new Date(u[0].data + 'T12:00:00').getTime() - 14 * 864e5).toLocaleDateString('sv');
+  const { data } = await tudo(() => sb.from('leads_dia').select('data, qtd, importado_em').gte('data', desde).order('data', { ascending: false }).order('agente_id'));
   if (!data?.length) return '';
   const ult = data[0].data, porDia = {}; for (const x of data) porDia[x.data] = (porDia[x.data] || 0) + x.qtd;
   const dias = Object.keys(porDia).slice(0, 7);

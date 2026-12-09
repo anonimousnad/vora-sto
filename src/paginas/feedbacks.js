@@ -1,9 +1,9 @@
 /* Feedbacks: cards por equipe e por agente, atribuição (STO, head ou closer), prazo e confirmação */
 import { sb } from '../sb.js';
-import { $, esc, fdy, ini, today, addD, ic, toast, modal, closeM } from '../ui.js';
+import { $, esc, fdy, ini, today, addD, ic, toast, modal, closeM, lembrar } from '../ui.js';
 import { dadosEquipes } from './equipes.js';
 
-const UI = { team: null, open: {}, solOpen: false };
+const UI = lembrar('feedbacks', { team: null, open: {}, solOpen: false }, ['team']);
 let D = null;
 const TIPOS = ['Desenvolvimento', 'Corretivo', 'Reconhecimento', 'Acompanhamento'];
 const ORIG = { sto: 'STO aplicou', sto_sol: 'STO preparou para outra pessoa aplicar', lider: 'Head aplicou' };

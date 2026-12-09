@@ -36,3 +36,15 @@ export const PERFIS = {
   suporte: { nome: 'Suporte', rotas: ['painel', 'resultados', 'promocoes', 'qualidade', 'agente', 'tarefas', 'recrutamento', 'funcionarios'] },
   closer: { nome: 'Closer', rotas: ['resultados', 'head', 'painel', 'produtividade', 'feedbacks', 'habilidades', 'agente', 'equipes', 'tarefas', 'minhasocorrencias'] },
 };
+
+/* O Supabase devolve no máximo 1000 linhas por consulta: tudo() busca em páginas e junta.
+   Passe uma função que monta a consulta (com ordem estável). Devolve { data, error } como uma consulta comum. */
+export async function tudo(q) {
+  const data = [];
+  for (let i = 0; ; i += 1000) {
+    const { data: d, error } = await q().range(i, i + 999);
+    if (error) return { data: null, error };
+    data.push(...(d || []));
+    if (!d || d.length < 1000) return { data, error: null };
+  }
+}

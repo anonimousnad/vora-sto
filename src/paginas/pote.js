@@ -2,10 +2,10 @@
    Ganha o time com mais pontos (mínimo definido na promoção); 30% para quem mais pontuou no time vencedor,
    10% para quem mais pontuou no escritório (outra pessoa) e 60% para o happy hour do time. */
 import { sb } from '../sb.js';
-import { esc, today, fdy } from '../ui.js';
+import { esc, today, fdy, lembrar } from '../ui.js';
 import { formDiasUteis } from '../mesconfig.js';
 
-const UI = { sem: null };
+const UI = lembrar('pote', { sem: null }, ['sem']);
 const brl0 = (v) => 'R$ ' + Math.round(+v || 0).toLocaleString('pt-BR');
 const DS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
 const segunda = (iso) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.toISOString().slice(0, 10); };

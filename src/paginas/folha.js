@@ -2,10 +2,10 @@
    por motivo), disparo da confirmação e acompanhamento das respostas (confirmou, contestou, sem resposta).
    O que vai para cada pessoa é uma foto do cálculo no momento do disparo. */
 import { sb } from '../sb.js';
-import { $, esc, MES, today, toast, modal, closeM, fdt } from '../ui.js';
+import { $, esc, MES, today, toast, modal, closeM, fdt, lembrar } from '../ui.js';
 import { calcularMes } from '../calculo.js';
 
-const UI = { mes: null };
+const UI = lembrar('folha', { mes: null }, ['mes']);
 const brl = (v) => 'R$ ' + (+v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const nomeMes = (m) => `${MES[+m.slice(5) - 1]} de ${m.slice(0, 4)}`;
 const MOTIVOS = { desconto: ['Multa', 'Falta', 'Adiantamento', 'Outro'], acrescimo: ['Valor faltante', 'Bônus', 'Outro'] };

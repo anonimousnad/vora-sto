@@ -1,9 +1,9 @@
 /* Resultados: desempenho geral e conversão de leads, com os dados reais da planilha */
-import { sb } from '../sb.js';
+import { sb, tudo } from '../sb.js';
 import { leadsPorAgente } from './leads.js';
-import { $, esc, fd, fdy, MES, dow, addD, nf, n1, today, ic } from '../ui.js';
+import { $, esc, fd, fdy, MES, dow, addD, nf, n1, today, ic, lembrar } from '../ui.js';
 
-const UI = { tab: 'des', mes: null, eq: '', ag: '' };
+const UI = lembrar('resultados', { tab: 'des', mes: null, eq: '', ag: '' }, ['tab', 'mes', 'eq', 'ag']);
 let D = null;   // dados carregados
 
 const N = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
@@ -26,8 +26,8 @@ async function carregar(mes) {
     sb.from('configuracoes').select('*'),
     todas(() => sb.from('resultados_contas').select('*').gte('mes', ini).lt('mes', fim).order('id')),
     sb.from('resultados_resumo').select('*').eq('mes', mes + '-01'),
-    sb.from('closers_produtividade').select('*').gte('data', mes + '-01').lt('data', fim),
-    sb.from('leads_dia').select('data, agente_id, qtd').gte('data', mes + '-01').lt('data', somaMes(mes, 1) + '-01'),
+    tudo(() => sb.from('closers_produtividade').select('*').gte('data', mes + '-01').lt('data', fim).order('data').order('closer_id')),
+    tudo(() => sb.from('leads_dia').select('data, agente_id, qtd').gte('data', mes + '-01').lt('data', somaMes(mes, 1) + '-01').order('data').order('agente_id')),
   ]);
   const LI = leadsPorAgente(ld.data, mes);
   for (const r of [eq, ag, cf, rr, cp]) if (r.error) throw r.error;

@@ -1,8 +1,8 @@
 /* Habilidades: mapa por equipe (com gaps); avaliação por indicadores de 0 a 5 e ajuste manual (também pela ficha do agente) */
 import { sb } from '../sb.js';
-import { $, esc, fd, fdy, n1, ini, today, toast, modal, closeM } from '../ui.js';
+import { $, esc, fd, fdy, n1, ini, today, toast, modal, closeM, lembrar } from '../ui.js';
 
-const UI = { ag: null };
+const UI = lembrar('habilidades', { ag: null }, ['ag']);
 let D = null;
 export const ESCALA = ['Não observado', 'Muito fraco', 'Fraco', 'Regular', 'Bom', 'Excelente'];
 export const ESTAGIOS = ['Não avaliada', 'Em desenvolvimento', 'Em evolução', 'Consolidada'];

@@ -2,11 +2,11 @@
    cadência, gaps de habilidade e o que precisa ser feito. Base: "Avalie o que importa" (OKRs). */
 import { sb } from '../sb.js';
 import { leadsPorAgente } from './leads.js';
-import { esc, hm, fdy, MES, dow, addD, nf, n1, today } from '../ui.js';
+import { esc, hm, fdy, MES, dow, addD, nf, n1, today, lembrar } from '../ui.js';
 import { interp, REGRA, comConstancia } from './habilidades.js';
 import { lidStats } from './liderancas.js';
 
-const UI = { tp: 'mes', ref: null, esc: 'geral' };
+const UI = lembrar('relatorios', { tp: 'mes', ref: null, esc: 'geral' }, ['tp', 'ref', 'esc']);
 const pct = (a, b) => (b ? ((a - b) / b) * 100 : null);
 const dtag = (v) => v == null ? '<span class="mut">—</span>' : `<span class="dl2 ${v >= 0 ? 'up' : 'dn'}">${v >= 0 ? '▲' : '▼'} ${n1(Math.abs(v))}%</span>`;
 const brl = (v) => 'R$ ' + Math.round(v || 0).toLocaleString('pt-BR');
@@ -38,7 +38,7 @@ export async function paginaRelatorios(ctx) {
     const mIni = P.aIni.slice(0, 8) + '01';
     rc = await todas(() => sb.from('resultados_contas').select('*').gte('data', P.aIni).lte('data', P.fim).order('id'));
     rr = await sb.from('resultados_resumo').select('*').gte('mes', mIni).lte('mes', P.fim);
-    ldd = (await sb.from('leads_dia').select('data, agente_id, qtd').gte('data', mIni).lte('data', P.fim)).data || [];
+    ldd = await todas(() => sb.from('leads_dia').select('data, agente_id, qtd').gte('data', mIni).lte('data', P.fim).order('data').order('agente_id'));
     pd = await todas(() => sb.from('produtividade_dia').select('data, agente_id, tempo, contatos, atendidas, discagens').gte('data', P.aIni).lte('data', P.fim).order('data').order('agente_id'));
     oc = perfil === 'closer' ? { data: [] } : await sb.from('ocorrencias').select('agente_id, erro_id, tipo, motivo, data_auditoria, providencia').gte('data_auditoria', P.ini).lte('data_auditoria', P.fim);
   } catch (e) { return `<div class="card">Não foi possível montar o relatório: ${esc(e.message)}</div>`; }

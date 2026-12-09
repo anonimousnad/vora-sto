@@ -2,10 +2,10 @@
    aprovações e feedbacks, e o diário da turma. Suporte e STO gerenciam; heads responsáveis e diretoria
    acompanham, comentam e aprovam. Do candidato guardamos só nome, contato e origem. */
 import { sb } from '../sb.js';
-import { $, esc, fdy, fdt, today, toast, modal, closeM, ini } from '../ui.js';
+import { $, esc, fdy, fdt, today, toast, modal, closeM, ini, lembrar } from '../ui.js';
 import { linkParaCandidato } from './funcionarios.js';
 
-const UI = { turma: null, aba: 'funil', filtro: 'abertas', diaT: null };
+const UI = lembrar('recrutamento', { turma: null, aba: 'funil', filtro: 'abertas', diaT: null }, ['turma', 'aba', 'filtro']);
 const AV = { bom: ['Bom', 'ok'], regular: ['Regular', 'yl'], atencao: ['Atenção', 'co'] };
 const tagAv = (a) => a && AV[a] ? `<span class="tag ${AV[a][1]}">${AV[a][0]}</span>` : '';
 // etapa de treinamento: a marcada na turma; se não houver, a primeira com "trein" no nome

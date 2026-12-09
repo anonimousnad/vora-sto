@@ -1,8 +1,8 @@
 /* Qualidade e auditorias: ocorrências por equipe/agente, catálogo de erros e matriz de recorrência */
 import { sb } from '../sb.js';
-import { $, esc, fdy, ini, today, MES, ic, toast, modal, closeM } from '../ui.js';
+import { $, esc, fdy, ini, today, MES, ic, toast, modal, closeM, lembrar } from '../ui.js';
 
-const UI = { tab: 'oc', team: null, open: {} };
+const UI = lembrar('qualidade', { tab: 'oc', team: null, open: {} }, ['tab', 'team']);
 let D = null;
 const MATRIZ = { LEVE: { v: 30, passos: ['Advertência verbal', 'Advertência escrita', 'Advertência escrita', 'Multa'] }, GRAVE: { v: 30, passos: ['Advertência escrita', 'Multa', 'Perda da conta'] }, 'MUITO GRAVE': { v: 60, passos: ['Multa e/ou perda da conta'] } };
 const PROV = ['Advertência verbal', 'Advertência escrita', 'Multa', 'Perda da conta', 'Multa e/ou perda da conta', 'Suspensão', 'Demissão', 'Sem providência'];

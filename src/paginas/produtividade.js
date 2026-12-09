@@ -2,10 +2,10 @@
 import { sb } from '../sb.js';
 import { FA } from './agente.js';
 import { caixaLeads, importarLeads, resumoLeads } from './leads.js';
-import { $, esc, hm, fdy, WD, MES, dow, addD, nf, n1, ini, today, ic, toast, modal, closeM } from '../ui.js';
+import { $, esc, hm, fdy, WD, MES, dow, addD, nf, n1, ini, today, ic, toast, modal, closeM, lembrar } from '../ui.js';
 
 /* ---------------- estado da página ---------------- */
-const UI = { dia: null, vis: 'dia', modo: 'total', eq: '', ini: null, fim: null, pdAg: null };
+const UI = lembrar('produtividade', { dia: null, vis: 'dia', modo: 'total', eq: '', ini: null, fim: null, pdAg: null }, ['dia', 'vis', 'modo', 'eq', 'ini', 'fim', 'pdAg']);
 const C = { equipes: [], agentes: [], cfg: {}, just: {}, vinc: {}, deslig: {} };   // cadastros (deslig: data do desligamento)
 let R = { M: {}, conf: {}, datas: [] };                                // apuração lida do banco
 let MK = {};                                                           // marcações (folga, falta…)

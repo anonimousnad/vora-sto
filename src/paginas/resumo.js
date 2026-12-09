@@ -1,8 +1,8 @@
 /* Resumo do dia: produtividade por equipe, faixas, discagens por hora, closers e pontos de atenção (alertas) */
-import { sb } from '../sb.js';
-import { $, esc, hm, fd, fdy, WDL, dow, addD, nf, today, pl, ic, MES } from '../ui.js';
+import { sb, tudo } from '../sb.js';
+import { $, esc, hm, fd, fdy, WDL, dow, addD, nf, today, pl, ic, MES, lembrar } from '../ui.js';
 
-const UI = { dia: null };
+const UI = lembrar('resumo', { dia: null }, ['dia']);
 let HORAS = Array(14).fill(0);
 const N = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
 const fdt = (iso) => iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
@@ -48,12 +48,12 @@ export async function paginaResumo(ctx) {
   const mesAtual = today().slice(0, 7);
   const desde90 = new Date(Date.now() - 90 * 864e5).toLocaleDateString('sv');
   const [rcR, rrR, ocR, hbR, avR, ultR] = await Promise.all([
-    sb.from('resultados_contas').select('agente_id, equipe_id, cadencia, faturamento, data').eq('mes', mesAtual + '-01'),
+    tudo(() => sb.from('resultados_contas').select('agente_id, equipe_id, cadencia, faturamento, data').eq('mes', mesAtual + '-01').order('id')),
     sb.from('resultados_resumo').select('chave, valor').eq('mes', mesAtual + '-01'),
     perfil === 'closer' ? Promise.resolve({ data: [] }) : sb.from('ocorrencias').select('agente_id, providencia, aplicada_em, data_auditoria').gte('data_auditoria', mesAtual + '-01'),
     sb.from('habilidades').select('id, nome').order('ordem'),
-    sb.from('avaliacoes_habilidade').select('agente_id, habilidade_id, nota, origem, data, criado_em').order('data').order('criado_em'),
-    sb.from('resultados_contas').select('agente_id, data').gte('data', desde90).not('agente_id', 'is', null).order('data', { ascending: false }).limit(5000),
+    tudo(() => sb.from('avaliacoes_habilidade').select('agente_id, habilidade_id, nota, origem, data, criado_em').order('data').order('criado_em').order('id')),
+    tudo(() => sb.from('resultados_contas').select('agente_id, data').gte('data', desde90).not('agente_id', 'is', null).order('data', { ascending: false }).order('id')),
   ]);
   const RC = rcR.data || [], RES = Object.fromEntries((rrR.data || []).map((x) => [x.chave, x.valor])), OC = ocR.data || [];
   const metaEq = (e) => { const k = Object.keys(RES).find((k) => k.startsWith('meta_equipe:') && N(k.slice(12)).split(' ')[0] === N(e.nome).split(' ')[0]); return k ? +RES[k] : null; };
@@ -149,7 +149,7 @@ export async function paginaResumo(ctx) {
   const segW = (() => { const x = new Date(hoje0 + 'T12:00:00'); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x.toLocaleDateString('sv'); })();
   const PR = prR.data || [], camp = PR.filter((x) => x.tipo === 'faixas' && x.inicio && x.fim && x.inicio <= hoje0 && x.fim >= hoje0 && x.alvo !== 'heads'), rei = PR.find((x) => x.tipo === 'rei');
   const desdeC = [segW, ...camp.map((x) => x.inicio)].sort()[0];
-  const { data: CW } = await sb.from('resultados_contas').select('agente_id, equipe_id, data, faturamento').gte('data', desdeC).lte('data', hoje0).not('agente_id', 'is', null);
+  const { data: CW } = await tudo(() => sb.from('resultados_contas').select('agente_id, equipe_id, data, faturamento').gte('data', desdeC).lte('data', hoje0).not('agente_id', 'is', null).order('id'));
   const visId = new Set(ags.map((a) => a.id)), nomeAg = (id) => AG(id)?.nome || '';
   const perto = [];
   if (rei) {

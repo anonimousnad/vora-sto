@@ -3,10 +3,10 @@
    Não é feedback: o áudio de feedback fica no próprio card.
    Na biblioteca, a ligação é a linha sem destinatário (para = null); enviar cria as linhas dos destinatários e ela continua lá. */
 import { sb } from '../sb.js';
-import { $, esc, fdt, fdy, toast, modal, closeM } from '../ui.js';
+import { $, esc, fdt, fdy, toast, modal, closeM, lembrar } from '../ui.js';
 
 const TIPOS = { boa: ['Boa', 'ok'], ruim: ['Ruim', 'co'], outra: ['Outra', 'ln'] };
-const UI = { sec: 'bib', pasta: '', sel: null, q: '' };       // pasta: '' todas · 'raiz' sem pasta · id
+const UI = lembrar('ligacoes', { sec: 'bib', pasta: '', sel: null, q: '' }, ['sec', 'pasta']);       // pasta: '' todas · 'raiz' sem pasta · id
 let L = [], PASTAS = [], ITENS = [];
 let SO_OUVE = false;
 let AGP = new Set();                                            // destinatários que são agentes (a ligação some para eles em 7 dias)

@@ -5,9 +5,9 @@ import { sb } from '../sb.js';
 import { vigentes, comissoesExtras } from '../calculo.js';
 import { blocoPagamento } from './pagamento.js';
 import { pote } from './pote.js';
-import { $, esc, ini, hm, MES, today, fdy, toast, modal, closeM } from '../ui.js';
+import { $, esc, ini, hm, MES, today, fdy, toast, modal, closeM, lembrar } from '../ui.js';
 
-const UI = { ag: null, mes: null, calc: '', fb: null };
+const UI = lembrar('eu', { ag: null, mes: null, calc: '', fb: null }, ['ag', 'mes']);
 const brl = (v) => (v == null ? '—' : 'R$ ' + (+v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const brl0 = (v) => (v == null ? '—' : 'R$ ' + Math.round(+v).toLocaleString('pt-BR'));
 const pct = (v) => (+v).toLocaleString('pt-BR', { maximumFractionDigits: 3 }) + '%';

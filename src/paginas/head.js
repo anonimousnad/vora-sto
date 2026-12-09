@@ -8,9 +8,9 @@ import { cardEvolucao } from '../evolucao.js';
 import { sb } from '../sb.js';
 import { vigentes, comissoesExtras } from '../calculo.js';
 import { blocoPagamento } from './pagamento.js';
-import { $, esc, ini, MES, today, toast, modal, closeM } from '../ui.js';
+import { $, esc, ini, MES, today, toast, modal, closeM, lembrar } from '../ui.js';
 
-const UI = { lid: null, mes: null, calc: '', calcN: '' };
+const UI = lembrar('head', { lid: null, mes: null, calc: '', calcN: '' }, ['lid', 'mes']);
 const brl = (v) => (v == null ? '—' : 'R$ ' + (+v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const brl0 = (v) => (v == null ? '—' : 'R$ ' + Math.round(+v).toLocaleString('pt-BR'));
 const pct = (v) => (+v).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + '%';

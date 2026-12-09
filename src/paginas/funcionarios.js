@@ -2,10 +2,10 @@
    (aniversariantes, tempo de casa, férias e calendário).
    Suporte vê e edita tudo; diretoria vê todos; head vê a própria equipe. Head e diretoria editam o salário inicial. */
 import { sb } from '../sb.js';
-import { $, esc, fdy, today, toast, modal, closeM, ini, MES, pl, LOGO } from '../ui.js';
+import { $, esc, fdy, today, toast, modal, closeM, ini, MES, pl, LOGO, lembrar } from '../ui.js';
 import { regrasRemuneracao } from './financeiro.js';
 
-const UI = { aba: 'ativos', setor: '', busca: '', cal: null };
+const UI = lembrar('funcionarios', { aba: 'ativos', setor: '', busca: '', cal: null }, ['aba', 'setor']);
 let F = [], FER = [], SET = [], EQS = [], AGS = [], LNK = [], GER = false, PF = '';
 
 /* ---------- utilidades ---------- */
