@@ -112,7 +112,7 @@ function rpc(nome, b) {
       const novo = String(b.p_codigo || '').toUpperCase().replace(/\s/g, '') || null;
       if (novo && !/^[A-Z]{2,4}-\d{1,4}$/.test(novo)) return { __erro: 'Use o formato SIGLA-000 (ex.: AG-001, SUP-002, STO-020).' };
       const a = tab('agentes').find((x) => x.id === b.p_id); if (novo && tab('agentes').some((x) => x.codigo === novo && x !== a)) return { __erro: `O código ${novo} já é de outra pessoa.` };
-      if (a) { const velho = a.codigo; a.codigo = novo; tab('inv_itens').forEach((i) => { if (velho && i.responsavel === velho) { i.responsavel = novo; i.codigo = novo ? `${i.prefixo}-${novo}` : i.codigo; } }); }
+      if (a) { const velho = a.codigo; a.codigo = novo; tab('inv_itens').forEach((i) => { if (velho && i.responsavel === velho) { i.responsavel = novo; i.codigo = novo || i.codigo; } }); }
       return novo;
     }
     case 'ponto_pessoas': return pessoasPonto();
@@ -181,7 +181,7 @@ export async function demoFetch(entrada, init = {}) {
     const lista = Array.isArray(corpo) ? corpo : [corpo], feitos = [];
     for (const r0 of lista) {
       const r = { id: crypto.randomUUID(), criado_em: new Date().toISOString(), ...r0 };
-      if (m[2] === 'inv_itens' && !r.codigo) r.codigo = r.responsavel ? `${r.prefixo}-${r.responsavel}` : `${r.prefixo}-${String(T.filter((x) => /^[A-Z]+-\d+$/.test(x.codigo || '') && x.codigo.startsWith(r.prefixo + '-')).length + 1).padStart(4, '0')}`;
+      if (m[2] === 'inv_itens' && !r.codigo) r.codigo = r.responsavel ? r.responsavel : `${r.prefixo}-${String(T.filter((x) => /^[A-Z]+-\d+$/.test(x.codigo || '') && x.codigo.startsWith(r.prefixo + '-')).length + 1).padStart(4, '0')}`;
       const chave = q.onConflict ? q.onConflict.split(',') : pref.includes('resolution') ? ['id'] : null;
       const ex = chave && T.find((x) => chave.every((k) => String(x[k]) === String(r[k])));
       if (ex) { if (!pref.includes('ignore-duplicates')) Object.assign(ex, r0); feitos.push(ex); continue; }
@@ -189,7 +189,7 @@ export async function demoFetch(entrada, init = {}) {
     }
     return resp(unico ? feitos[0] : feitos, 201);
   }
-  if (metodo === 'PATCH') { const rows = T.filter((r) => casa(r, q.filtros)); rows.forEach((r) => { const antes = r.responsavel; Object.assign(r, corpo); if (m[2] === 'inv_itens' && 'responsavel' in corpo && antes !== r.responsavel) r.codigo = r.responsavel ? `${r.prefixo}-${r.responsavel}` : `${r.prefixo}-${String(T.filter((x) => /^[A-Z]+-\d+$/.test(x.codigo || '') && x.codigo.startsWith(r.prefixo + '-')).length + 1).padStart(4, '0')}`; }); return resp(unico ? rows[0] : rows); }
+  if (metodo === 'PATCH') { const rows = T.filter((r) => casa(r, q.filtros)); rows.forEach((r) => { const antes = r.responsavel; Object.assign(r, corpo); if (m[2] === 'inv_itens' && 'responsavel' in corpo && antes !== r.responsavel) r.codigo = r.responsavel ? r.responsavel : `${r.prefixo}-${String(T.filter((x) => /^[A-Z]+-\d+$/.test(x.codigo || '') && x.codigo.startsWith(r.prefixo + '-')).length + 1).padStart(4, '0')}`; }); return resp(unico ? rows[0] : rows); }
   if (metodo === 'DELETE') { const fica = T.filter((r) => !casa(r, q.filtros)); T.length = 0; T.push(...fica); return resp([]); }
   return resp({});
 }
