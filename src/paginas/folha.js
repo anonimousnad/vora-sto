@@ -53,10 +53,10 @@ export async function paginaFolha() {
 async function preparar(render, atualizar) {
   let C; try { C = await calcularMes(UI.mes, { sto: true, closers: true, contas: true }); } catch (e) { return toast('Não foi possível calcular: ' + e.message); }
   const mes = `${UI.mes}-01`;
-  if (!atualizar) { const { error } = await sb.from('folha_meses').insert({ mes }); if (error) return toast(error.message); }
+  if (!atualizar) { const { error } = await sb.from('folha_meses').insert({ mes, status: 'aberta', prazo_dias: 3 }); if (error) return toast(error.message); }
   const gente = C.pessoas.filter((x) => x.regraOk);
   const linhas = gente.map((x) => { const velho = ITENS.find((i) => i.pessoa === x.pessoa); const calc = fotoDe(x); const aj = velho?.ajustes || [];
-    return { mes, pessoa: x.pessoa, perfil_id: x.perfil_id, nome: x.nome, papel: x.papel, equipe: x.equipe, calculo: calc, ajustes: aj, total: totalDe(calc, aj), atualizado_em: new Date().toISOString() }; });
+    return { mes, pessoa: x.pessoa, perfil_id: x.perfil_id, nome: x.nome, papel: x.papel, equipe: x.equipe, calculo: calc, ajustes: aj, total: totalDe(calc, aj), status: 'previa', atualizado_em: new Date().toISOString() }; });
   const { error } = await sb.from('folha_itens').upsert(linhas, { onConflict: 'mes,pessoa' });
   if (error) return toast(error.message);
   toast(atualizar ? 'Prévia atualizada.' : `Folha preparada com ${linhas.length} pessoas.${C.regraOk ? '' : ' Os agentes ficaram de fora: a regra salarial ainda não foi cadastrada.'}`); render();
