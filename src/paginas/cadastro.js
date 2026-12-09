@@ -123,3 +123,50 @@ export async function acoesCadastro(e, render) {
     });
   }
 }
+
+/* ---------- Avatares dos outros setores (STO, diretoria, financeiro, suporte, heads, TI) ----------
+   A pessoa é identificada pela conta. O avatar é o nome que aparece no sistema no lugar do nome da conta;
+   "nomes no CSV" são os usuários dela na telefonia. */
+let AV = [];
+export async function paginaAvatares() {
+  const { data, error } = await sb.rpc('avatares_contas');
+  if (error) return `<div class="card">Não foi possível carregar: ${esc(error.message)}</div>`;
+  AV = data || [];
+  return `<div class="card"><h2>Avatares dos outros setores</h2>
+    <p class="sm mut" style="margin-top:0">Para quem tem conta no sistema e não é agente. O avatar é o nome que aparece no Inventário, no ponto e nas listas. Os nomes no CSV são os usuários da telefonia dessa pessoa. Um nome não pode ser de duas pessoas.</p>
+    ${AV.length ? `<div class="scroll"><table class="t fut"><thead><tr><th>Conta</th><th>Função</th><th>Código</th><th>Avatar</th><th>Nomes no CSV</th></tr></thead><tbody>
+    ${AV.map((x) => `<tr><td><b>${esc(x.conta)}</b></td><td>${esc(x.funcao || '')}</td><td>${esc(x.codigo || '—')}</td>
+      <td><input type="text" class="avin" data-avc="${x.id}" value="${esc(x.avatar || '')}" placeholder="Nome no sistema" maxlength="60" style="width:14em"></td>
+      <td><div class="chips">${(x.nomes || []).map((n) => `<span class="chip">${esc(n.nome)}<button data-avrm="${n.id}" aria-label="Remover nome">×</button></span>`).join('')}<button class="btn s" data-avadd="${x.id}">+ nome</button></div></td></tr>`).join('')}
+    </tbody></table></div>` : '<div class="empty">Nenhuma conta de outro setor ainda. Crie as contas em Acessos e planilha.</div>'}</div>`;
+}
+
+export function acoesAvatares(e, render) {
+  if (e.type === 'change' && e.target.dataset?.avc) {
+    const inp = e.target;
+    sb.rpc('definir_avatar_conta', { p_id: inp.dataset.avc, p_avatar: inp.value }).then(({ data, error }) => {
+      if (error) { toast(error.message); inp.focus(); return; }
+      inp.value = data || ''; toast(data ? `Avatar ${data} salvo.` : 'Avatar removido.');
+    });
+    return;
+  }
+  if (e.type !== 'click') return;
+  const add = e.target.closest('[data-avadd]');
+  if (add) {
+    const x = AV.find((a) => a.id === add.dataset.avadd);
+    modal(`<h2>Nome no CSV · ${esc(x.avatar || x.conta)}</h2><form class="form" id="favn"><label class="f">Usuário como aparece na telefonia<input type="text" id="avn" required maxlength="80"></label>
+      <div class="err" id="avnerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Adicionar</button></div></form>`);
+    $('#favn').onsubmit = async (ev) => {
+      ev.preventDefault();
+      const nome = $('#avn').value.trim().replace(/\s+/g, ' ');
+      const { data: uso } = await sb.rpc('nome_em_uso', { p_nome: nome, p_perfil: x.id });
+      if (uso) return ($('#avnerr').textContent = 'Esse nome já é de outra pessoa.');
+      const { error } = await sb.from('perfil_nomes').insert({ perfil_id: x.id, nome });
+      if (error) return ($('#avnerr').textContent = /duplicate|unique/i.test(error.message) ? 'Esse nome já está cadastrado.' : error.message);
+      closeM(); toast('Nome adicionado.'); render();
+    };
+    return;
+  }
+  const rm = e.target.closest('[data-avrm]');
+  if (rm) sb.from('perfil_nomes').delete().eq('id', rm.dataset.avrm).then(({ error }) => { if (error) return toast(error.message); toast('Nome removido.'); render(); });
+}
