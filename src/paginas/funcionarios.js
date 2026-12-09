@@ -216,10 +216,10 @@ function verFicha(f, render) {
   $('#fufer')?.addEventListener('click', () => formFerias(f, render, fr));
   $('#fuaj')?.addEventListener('click', () => formAjuste(f, render));
   $('#fuexc')?.addEventListener('click', async () => { if (!confirm(`Excluir o cadastro de ${f.nome}?`)) return; const { error } = await sb.from('funcionarios').delete().eq('id', f.id); if (error) return toast(error.message); closeM(); toast('Cadastro excluído.'); render(); });
-  $('#fureat')?.addEventListener('click', async () => { const { error } = await sb.from('funcionarios').update({ status: 'ativo', desligamento: null }).eq('id', f.id); if (error) return toast(error.message); closeM(); toast(`${f.nome} reativado.`); render(); });
+  $('#fureat')?.addEventListener('click', async () => { const { error } = await sb.from('funcionarios').update({ status: 'ativo', desligamento: null }).eq('id', f.id); if (error) return toast(error.message); closeM(); toast(`${f.nome} reativado${f.agente_id ? ' (o agente também voltou a ficar ativo)' : ''}.`); render(); });
   $('#fudesl')?.addEventListener('click', () => {
     modal(`<h2>Desligamento de ${esc(f.nome)}</h2><form class="form" id="fdesl"><label class="f">Data do desligamento<input id="fdd" required value="${brData(today())}" ${DTA}></label>
-      <label class="f">Observação<input id="fdo" maxlength="200" placeholder="Opcional"></label><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Confirmar</button></div></form>`);
+      <label class="f">Observação<input id="fdo" maxlength="200" placeholder="Opcional"></label>${f.agente_id ? `<div class="note sm">O agente ${esc(AGS.find((x) => x.id === f.agente_id)?.nome || '')} também é inativado no cadastro, com os ramais encerrados nessa data.</div>` : ''}<div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Confirmar</button></div></form>`);
     $('#fdesl').addEventListener('submit', async (ev) => { ev.preventDefault();
       const obs = [f.obs, $('#fdo').value.trim() && `Desligamento: ${$('#fdo').value.trim()}`].filter(Boolean).join('\n') || null;
       const dd = lerData($('#fdd').value); if (!dd) return toast('Confira a data do desligamento (dd/mm/aaaa).');

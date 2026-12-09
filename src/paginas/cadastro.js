@@ -86,7 +86,7 @@ export async function acoesCadastro(e, render) {
   }
   if (t.dataset.tog) {
     const a = AG(t.dataset.tog);
-    modal(`<h2>${a.ativo ? 'Inativar' : 'Reativar'} ${esc(a.nome)}?</h2><p class="sm">${a.ativo ? 'Use para desligamento. O histórico continua; novas ligações dos ramais dele deixam de contar.' : 'Volta a receber registros.'}</p>${a.ativo ? `<form class="form" id="ft"><label class="f">Encerrar os ramais em<input type="date" id="ta" value="${today()}"></label><div class="foot"><button type="button" class="btn" data-close>Voltar</button><button class="btn p">Inativar</button></div></form>` : '<div class="foot"><button class="btn" data-close>Voltar</button><button class="btn p" id="okt">Reativar</button></div>'}`);
+    modal(`<h2>${a.ativo ? 'Inativar' : 'Reativar'} ${esc(a.nome)}?</h2><p class="sm">${a.ativo ? 'Use para desligamento. O histórico continua; novas ligações dos ramais dele deixam de contar. Se houver ficha em Funcionários ligada a ele, ela também fica como desligada.' : 'Volta a receber registros. A ficha em Funcionários ligada a ele também volta a ficar ativa.'}</p>${a.ativo ? `<form class="form" id="ft"><label class="f">Encerrar os ramais em<input type="date" id="ta" value="${today()}"></label><div class="foot"><button type="button" class="btn" data-close>Voltar</button><button class="btn p">Inativar</button></div></form>` : '<div class="foot"><button class="btn" data-close>Voltar</button><button class="btn p" id="okt">Reativar</button></div>'}`);
     if (a.ativo) $('#ft').addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const r1 = await sb.from('agentes').update({ ativo: false }).eq('id', a.id);
