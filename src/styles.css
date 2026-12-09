@@ -969,3 +969,17 @@ table.fut tr.clk:hover td{background:var(--sf2)}
 .pfx .pfxb{margin-left:auto;background:#fff;color:var(--co);font-weight:700;border-radius:10px;padding:9px 14px;white-space:nowrap}
 .pfx.ok{background:#E3F1E5;color:#1E6B43;box-shadow:none;padding:8px 14px;font-weight:600;font-size:14px}
 @media (max-width:640px){.pfx{flex-wrap:wrap}.pfx .pfxb{margin-left:0;width:100%;text-align:center}}
+/* férias: calendário do mês */
+.fcw{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:14px;align-items:start}
+.fcal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.fcwd{font-size:12px;color:var(--mut);text-align:center}
+.fcd{min-height:78px;border:1px solid var(--ln);border-radius:10px;padding:4px;background:var(--sf);display:flex;flex-direction:column;gap:2px}
+.fcd.dom{background:transparent}.fcd.hj{border-color:var(--ink)}
+.fcd.ch{border:1.5px solid #E24B4A;background:#FCEBEB}
+.fcn{display:flex;justify-content:space-between;font-size:12px;color:var(--mut)}
+.fcc{font-size:11px;padding:0 7px;border-radius:999px;background:var(--ln)}.fcd.ch .fcc{background:#E24B4A;color:#fff}
+.fcp{font-size:11px;border-radius:5px;padding:1px 5px;border:0;text-align:left;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:color-mix(in srgb,var(--c) 18%,#fff);color:color-mix(in srgb,var(--c) 70%,#000)}
+.fcp.pr{background:transparent;border:1px dashed var(--c)}
+.fcli{width:100%;background:none;border:0;text-align:left;cursor:pointer}
+.fdot{width:10px;height:10px;border-radius:3px;flex:none;margin-top:4px}
+@media (max-width:900px){.fcw{grid-template-columns:1fr}.fcd{min-height:60px}}

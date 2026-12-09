@@ -3,11 +3,11 @@
    Suporte vê e edita tudo; diretoria vê todos; head vê a própria equipe. Head e diretoria editam o salário inicial. */
 import { curta, lerData, mascaraData } from '../datas.js';
 import { sb } from '../sb.js';
-import { $, esc, fdy, today, toast, modal, closeM, ini, MES, pl, LOGO, lembrar } from '../ui.js';
+import { $, esc, fdy, today, toast, modal, closeM, ini, MES, pl, LOGO, lembrar, addD, dow } from '../ui.js';
 import { regrasRemuneracao } from './financeiro.js';
 import { resumoPontoSuporte } from './ponto.js';
 
-const UI = lembrar('funcionarios', { aba: 'ativos', setor: '', busca: '', cal: null }, ['aba', 'setor']);
+const UI = lembrar('funcionarios', { aba: 'ativos', setor: '', busca: '', cal: null, fmes: null, grupo: '' }, ['aba', 'setor', 'fmes', 'grupo']);
 let F = [], FER = [], SET = [], EQS = [], AGS = [], CTS = [], LNK = [], GER = false, SAL = true, PF = '';
 /* o STO gerencia as fichas, mas não vê salário: a consulta dele nem traz a coluna */
 const COLS_SEM_SALARIO = 'id, nome, nascimento, cpf, telefone, email, cep, logradouro, numero, complemento, bairro, cidade, uf, avatar, emergencia_nome, emergencia_telefone, emergencia_parentesco, setor_id, equipe_id, admissao, desligamento, status, origem, consentimento_em, obs, criado_em, atualizado_em, agente_id, codigo, cargo, perfil_id';
@@ -173,11 +173,11 @@ export async function paginaFuncionarios(ctx) {
   };
   return `<div class="top"><div><h1>Funcionários</h1><div class="sub">${GER ? (SAL ? 'Cadastro, admissão, setores, salário inicial e férias.' : 'Cadastro, admissão, setores e férias.') : PF === 'lider' ? 'Fichas de admissão da sua equipe.' : 'Todos os funcionários por setor.'}</div></div>
     ${GER ? '<div class="ctrls">' + (PF === 'suporte' ? '<button class="btn" id="furegras">Regras de remuneração</button>' : '') + '<button class="btn" id="fusetores">Setores</button><button class="btn" id="fulink">Link de admissão</button><button class="btn p" id="funovo">Cadastrar</button></div>' : ''}</div>
-    <div class="tabs">${[['ativos', 'Ativos', n('ativo')], ['pendentes', 'Aguardando conferência', n('pendente')], ['desligados', 'Desligados', n('desligado')]].map(([k, nm, c]) => `<button data-fua="${k}" class="${UI.aba === k ? 'on' : ''}">${nm}${c ? ` <span class="${k === 'pendentes' ? 'bd' : 'mut'}">${c}</span>` : ''}</button>`).join('')}</div>
-    <div class="row mb" style="gap:8px;flex-wrap:wrap"><input id="fubusca" type="search" placeholder="Buscar por nome, avatar ou CPF" value="${esc(UI.busca)}" style="max-width:300px">
+    <div class="tabs">${[['ativos', 'Ativos', n('ativo')], ['pendentes', 'Aguardando conferência', n('pendente')], ['desligados', 'Desligados', n('desligado')], ['ferias', 'Férias', 0]].map(([k, nm, c]) => `<button data-fua="${k}" class="${UI.aba === k ? 'on' : ''}">${nm}${c ? ` <span class="${k === 'pendentes' ? 'bd' : 'mut'}">${c}</span>` : ''}</button>`).join('')}</div>
+    ${UI.aba === 'ferias' ? abaFerias() : `<div class="row mb" style="gap:8px;flex-wrap:wrap"><input id="fubusca" type="search" placeholder="Buscar por nome, avatar ou CPF" value="${esc(UI.busca)}" style="max-width:300px">
       <select id="fusetor" aria-label="Setor"><option value="">Todos os setores</option>${SET.map((s) => `<option value="${s.id}" ${UI.setor === s.id ? 'selected' : ''}>${esc(s.nome)}</option>`).join('')}</select></div>
     <div class="card" style="padding:0;overflow-x:auto">${lista.length ? `<table class="t fut"><thead><tr><th>Nome</th><th>Setor</th><th>Admissão</th><th>Tempo de casa</th><th>Férias</th><th>Aniversário</th></tr></thead><tbody>${lista.map(linha).join('')}</tbody></table>`
-      : `<div class="empty" style="padding:28px">${UI.aba === 'pendentes' ? 'Nenhum formulário de admissão esperando conferência.' : F.length ? 'Ninguém aqui com esse filtro.' : 'Nenhum funcionário ainda. Cadastre direto em "Cadastrar" ou envie um "Link de admissão" para a pessoa preencher.'}</div>`}</div>`;
+      : `<div class="empty" style="padding:28px">${UI.aba === 'pendentes' ? 'Nenhum formulário de admissão esperando conferência.' : F.length ? 'Ninguém aqui com esse filtro.' : 'Nenhum funcionário ainda. Cadastre direto em "Cadastrar" ou envie um "Link de admissão" para a pessoa preencher.'}</div>`}</div>`}`;
 }
 
 /* ---------- ficha ---------- */
@@ -191,7 +191,7 @@ function verFicha(f, render) {
     <div class="sm mut">${pl(fr.per, 'período completo', 'períodos completos')} · próximo período completa em ${fdy(fr.prox)} (${fr.avos}/12 avos)</div>
     ${fr.agora ? `<div class="sm"><span class="tag co">de férias</span> até ${fdy(fr.agora.fim)}</div>` : fr.proxGozo ? `<div class="sm">Próximas férias: ${fdy(fr.proxGozo.inicio)} a ${fdy(fr.proxGozo.fim)}</div>` : ''}
     ${fr.venc ? `<div class="sm fuv">${fr.venc.tipo === 'vencida' ? `${pl(fr.venc.dias, 'dia', 'dias')} além de um período: confira se há férias vencidas (pagamento em dobro).` : `${pl(fr.venc.dias, 'dia vence', 'dias vencem')} em ${fdy(fr.venc.em)}. Agende antes para não pagar em dobro.`}</div>` : ''}
-    ${L.length ? `<div class="list" style="margin-top:6px">${L.map((x) => `<div class="li"><div class="tx sm">${x.tipo === 'gozo' ? `<b>Férias</b> ${fdy(x.inicio)} a ${fdy(x.fim)} · ${x.dias} dias` : `<b>Ajuste</b> ${x.dias > 0 ? '+' : ''}${x.dias} dias`}${x.obs ? ` · <span class="mut">${esc(x.obs)}</span>` : ''}</div>${GER ? `<button class="chx" data-fudel="${x.id}" title="Apagar lançamento" aria-label="Apagar lançamento">×</button>` : ''}</div>`).join('')}</div>` : ''}
+    ${L.length ? `<div class="list" style="margin-top:6px">${L.map((x) => `<div class="li"><div class="tx sm">${x.tipo === 'gozo' ? `<b>Férias</b> ${fdy(x.inicio)} a ${fdy(x.fim)} · ${x.dias} dias${x.status === 'programada' ? ' <span class="tag yl">programada</span>' : ''}` : `<b>Ajuste</b> ${x.dias > 0 ? '+' : ''}${x.dias} dias`}${x.obs ? ` · <span class="mut">${esc(x.obs)}</span>` : ''}</div>${GER ? `<button class="chx" data-fudel="${x.id}" title="Apagar lançamento" aria-label="Apagar lançamento">×</button>` : ''}</div>`).join('')}</div>` : ''}
     <div class="sm mut">Estimativa pela CLT: 30 dias a cada 12 meses de casa, menos os dias registrados. Use "Ajustar saldo" para saldo anterior ao sistema ou abono.</div></div>`;
   modal(`<div class="row" style="gap:12px"><span class="av">${esc(ini(f.nome))}</span><div><h2 style="margin:0">${esc(f.nome)}</h2><div class="sm mut">${esc(nomeSetor(f.setor_id, f.equipe_id))}${f.admissao ? ' · desde ' + fdy(f.admissao) + ' · ' + tempoCasa(f.admissao) : ''}</div></div><span class="sp"></span><span class="tag ${st[1]}">${st[0]}</span></div>
     ${SAL ? `<div class="fusal"><div><span class="sm mut">Salário inicial</span><div class="fub">${f.salario == null ? '<span class="mut" style="font-size:16px">não definido</span>' : brl(f.salario)}</div></div><span class="sp"></span><button class="btn s" id="fusalb">${f.salario == null ? 'Definir' : 'Editar'}</button></div>` : ''}
@@ -332,10 +332,15 @@ export async function acoesFuncionarios(e, ctx, render) {
   if (ctx.rota === 'painel' && e.type === 'click') { const b = e.target.closest('[data-cal]'); if (b) { UI.cal = b.dataset.cal; return render(); } const p = e.target.closest('[data-fupv]'); if (p) { UI.aba = 'pendentes'; location.hash = 'funcionarios'; return; } }
   if (ctx.rota !== 'funcionarios') return;
   if (e.type === 'change' && e.target.id === 'fusetor') { UI.setor = e.target.value; return render(); }
+  if (e.type === 'change' && e.target.id === 'fugrp') { UI.grupo = e.target.value; return render(); }
   if (e.type === 'change' && e.target.id === 'fubusca') { UI.busca = e.target.value.trim(); return render(); }
   if (e.type !== 'click') return;
   const b = e.target.closest('button, tr[data-fu]'); if (!b) return;
   if (b.dataset.fua) { UI.aba = b.dataset.fua; return render(); }
+  if (b.dataset.fcm != null) { const [y, m] = (UI.fmes || today().slice(0, 7)).split('-').map(Number), k = +b.dataset.fcm, d = new Date(y, m - 1 + k, 1); UI.fmes = k === 0 ? null : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; return render(); }
+  if (b.id === 'fuprog' && GER) return formProgramar(render);
+  if (b.dataset.fprog && GER) return formProgramar(render, b.dataset.fprog);
+  if (b.dataset.fper) return verPeriodo(b.dataset.fper, render);
   if (b.id === 'funovo' && GER) return formFuncionario(render);
   if (b.id === 'fulink' && GER) return verLinks(render);
   if (b.id === 'fusetores' && GER) return verSetores(render);
@@ -404,3 +409,96 @@ function calendario(mes) {
     <div class="calp"><div class="cw">dom</div><div class="cw">seg</div><div class="cw">ter</div><div class="cw">qua</div><div class="cw">qui</div><div class="cw">sex</div><div class="cw">sáb</div>${cel.join('')}</div></div>`;
 }
 const diaDe2 = (iso, y, m) => Math.min(+iso.slice(8, 10), new Date(y, m, 0).getDate());   // 29/02 cai no 28 em ano comum
+
+/* ---------- aba Férias: calendário do mês para programar sem choque de datas ----------
+   Cada dia mostra quem está de férias; o dia fica vermelho quando duas pessoas do mesmo grupo (equipe ou setor)
+   estão fora juntas. Ao lado, quem está de férias no mês e quantos dias; abaixo, quem precisa programar. */
+const grupoDe = (f) => (f.equipe_id ? `eq:${f.equipe_id}` : `st:${f.setor_id || ''}`);
+const nomeGrupo = (g) => (g.startsWith('eq:') ? EQS.find((e) => `eq:${e.id}` === g)?.nome : SET.find((s) => `st:${s.id}` === g)?.nome) || 'Sem setor';
+const nomeF = (f) => nomeSis(f, true) || f.nome;
+const CORES = ['#1D9E75', '#7F77DD', '#D4537E', '#378ADD', '#BA7517', '#D85A30', '#639922', '#888780'];
+const fimDe = (ini, dias) => addD(ini, dias - 1);
+
+function abaFerias() {
+  const mes = UI.fmes || today().slice(0, 7), [y, m] = mes.split('-').map(Number), ult = new Date(y, m, 0).getDate();
+  const ini = `${mes}-01`, fim = `${mes}-${String(ult).padStart(2, '0')}`;
+  const at = F.filter((f) => f.status === 'ativo' && (!UI.grupo || grupoDe(f) === UI.grupo));
+  const per = FER.filter((x) => x.tipo === 'gozo' && x.inicio <= fim && x.fim >= ini).map((x) => ({ x, f: at.find((f) => f.id === x.funcionario_id) })).filter((r) => r.f);
+  const cor = {}; per.forEach((r, i) => (cor[r.f.id] ??= CORES[Object.keys(cor).length % CORES.length]));
+  const choques = [];
+  const dias = [...Array(ult)].map((_, i) => {
+    const d = `${mes}-${String(i + 1).padStart(2, '0')}`, nela = per.filter((r) => r.x.inicio <= d && r.x.fim >= d);
+    const porG = {}; nela.forEach((r) => (porG[grupoDe(r.f)] ??= []).push(r));
+    const ch = Object.entries(porG).filter(([, l]) => l.length > 1);
+    if (ch.length) choques.push({ d, ch });
+    return { d, nela, ch: ch.length > 0 };
+  });
+  const prim = new Date(y, m - 1, 1).getDay(), hoje = today();
+  const cel = (x) => `<div class="fcd${dow(x.d) === 0 ? ' dom' : ''}${x.ch ? ' ch' : ''}${x.d === hoje ? ' hj' : ''}"><div class="fcn"><span>${+x.d.slice(8)}</span>${x.nela.length ? `<span class="fcc">${x.nela.length}</span>` : ''}</div>
+    ${x.nela.map((r) => `<button class="fcp${r.x.status === 'programada' ? ' pr' : ''}" data-fper="${r.x.id}" style="--c:${cor[r.f.id]}" title="${esc(nomeF(r.f))} · ${fdy(r.x.inicio)} a ${fdy(r.x.fim)}${r.x.status === 'programada' ? ' · programada' : ''}">${esc(nomeF(r.f).split(' ')[0])}</button>`).join('')}</div>`;
+  // resumo do mês: dias de férias de cada pessoa dentro do mês
+  const doMes = per.map((r) => { const a = r.x.inicio > ini ? r.x.inicio : ini, b = r.x.fim < fim ? r.x.fim : fim; return { ...r, nm: diasEntre(a, b) + 1 }; }).sort((a, b) => (a.x.inicio < b.x.inicio ? -1 : 1));
+  // trechos seguidos de choque, para o aviso
+  const avisos = []; choques.forEach((c) => c.ch.forEach(([g, l]) => { const k = g + l.map((r) => r.f.id).sort().join(); const ul = avisos[avisos.length - 1];
+    if (ul && ul.k === k && addD(ul.ate, 1) === c.d) ul.ate = c.d; else avisos.push({ k, g, l, de: c.d, ate: c.d }); }));
+  // quem precisa programar: saldo de férias, vencidas primeiro
+  const fila = F.filter((f) => f.status === 'ativo' && (!UI.grupo || grupoDe(f) === UI.grupo)).map((f) => ({ f, r: calcFerias(f, lancDe(f.id), hoje) }))
+    .filter((o) => o.r && o.r.saldo > 0).sort((a, b) => (a.r.venc?.tipo === 'vencida' ? -1 : 0) - (b.r.venc?.tipo === 'vencida' ? -1 : 0) || (a.r.prox < b.r.prox ? -1 : 1)).slice(0, 12);
+  const grupos = [...new Set(F.filter((f) => f.status === 'ativo').map(grupoDe))];
+  return `<div class="row mb" style="gap:8px;flex-wrap:wrap"><button class="btn s" data-fcm="-1" aria-label="Mês anterior">‹</button><h2 style="margin:0;min-width:11em;text-align:center">${MES[m - 1]} de ${y}</h2><button class="btn s" data-fcm="1" aria-label="Próximo mês">›</button>
+      ${mes !== today().slice(0, 7) ? '<button class="btn s" data-fcm="0">Hoje</button>' : ''}<span class="sp"></span>
+      <select id="fugrp" aria-label="Equipe ou setor"><option value="">Todas as equipes e setores</option>${grupos.map((g) => `<option value="${g}" ${UI.grupo === g ? 'selected' : ''}>${esc(nomeGrupo(g))}</option>`).join('')}</select>
+      ${GER ? '<button class="btn p" id="fuprog">Programar férias</button>' : ''}</div>
+    <div class="fcw"><div><div class="fcal">${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'].map((d) => `<div class="fcwd">${d}</div>`).join('')}${'<div></div>'.repeat(prim)}${dias.map(cel).join('')}</div>
+      <div class="sm mut" style="margin-top:6px"><span class="fcp" style="--c:#1D9E75">nome</span> confirmada · <span class="fcp pr" style="--c:#1D9E75">nome</span> programada · dia em vermelho: duas pessoas da mesma equipe ou setor fora juntas</div></div>
+      <div class="fcs">${avisos.map((a) => `<div class="mcfg" style="margin:0 0 8px"><div><span class="dot"></span><span><b>${fdy(a.de).slice(0, 5)}${a.ate !== a.de ? ' a ' + fdy(a.ate).slice(0, 5) : ''}</b>: ${a.l.map((r) => esc(nomeF(r.f))).join(' e ')} (${esc(nomeGrupo(a.g))}) fora ao mesmo tempo.</span></div></div>`).join('')}
+        <div class="card mb"><h2 style="margin-bottom:2px">Neste mês</h2><div class="sm mut">${pl(new Set(doMes.map((r) => r.f.id)).size, 'pessoa', 'pessoas')} · ${doMes.reduce((s, r) => s + r.nm, 0)} dias de férias</div>
+          <div class="list">${doMes.map((r) => `<button class="li fcli" data-fper="${r.x.id}"><span class="fdot" style="background:${cor[r.f.id]}"></span><div class="tx"><b class="sm">${esc(nomeF(r.f))}</b><div class="sm mut">${fdy(r.x.inicio).slice(0, 5)} a ${fdy(r.x.fim).slice(0, 5)} · ${r.nm} ${r.nm === 1 ? 'dia' : 'dias'} no mês${r.x.status === 'programada' ? ' · programada' : ''}</div></div></button>`).join('') || '<div class="empty sm">Ninguém de férias neste mês.</div>'}</div></div>
+        <div class="card"><h2 style="margin-bottom:2px">Precisam programar</h2><div class="sm mut">Com saldo, pelo prazo</div>
+          <div class="list">${fila.map((o) => `<button class="li fcli" data-fprog="${o.f.id}" ${GER ? '' : 'disabled'}><div class="tx"><b class="sm">${esc(nomeF(o.f))}</b><div class="sm mut">${o.r.saldo} dias de saldo</div></div>${o.r.venc?.tipo === 'vencida' ? '<span class="tag co">vencida</span>' : o.r.venc ? `<span class="tag yl">vence ${fdy(o.r.venc.em).slice(0, 5)}</span>` : `<span class="tag ln">até ${fdy(o.r.prox).slice(0, 5)}</span>`}</button>`).join('') || '<div class="empty sm">Ninguém com saldo para programar.</div>'}</div></div></div></div>`;
+}
+
+/* programar ou remarcar: pessoa, início e dias; mostra a volta, o saldo e o choque antes de salvar */
+function formProgramar(render, fid = '', per = null) {
+  const at = F.filter((f) => f.status === 'ativo' && f.admissao);
+  modal(`<h2>${per ? 'Remarcar férias' : 'Programar férias'}</h2><form class="form" id="fpf">
+    <label class="f">Pessoa<select id="fpp" required ${per ? 'disabled' : ''}><option value="">Escolha</option>${at.sort((a, b) => nomeF(a).localeCompare(nomeF(b))).map((f) => `<option value="${f.id}" ${(per?.funcionario_id || fid) === f.id ? 'selected' : ''}>${esc(nomeF(f))}</option>`).join('')}</select></label>
+    <div class="fr"><label class="f">Início<input type="date" id="fpi" required value="${per?.inicio || ''}"></label><label class="f">Dias<input type="number" id="fpd" required min="5" max="30" step="1" value="${per?.dias || 30}"></label></div>
+    <label class="f">Situação<select id="fps"><option value="programada" ${per?.status !== 'confirmada' ? 'selected' : ''}>Programada (ainda pode mudar)</option><option value="confirmada" ${per?.status === 'confirmada' ? 'selected' : ''}>Confirmada (entra no ponto)</option></select></label>
+    <div id="fpinfo" class="sm"></div><div class="err" id="fperr"></div>
+    <div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">${per ? 'Salvar' : 'Programar'}</button></div></form>`);
+  const ler = () => { const f = F.find((x) => x.id === ($('#fpp').value || per?.funcionario_id)), i = $('#fpi').value, d = +$('#fpd').value; return { f, i, d, fim: i && d > 0 ? fimDe(i, d) : null }; };
+  const conflitos = ({ f, i, fim }) => FER.filter((x) => x.tipo === 'gozo' && x.id !== per?.id && x.funcionario_id !== f.id && x.inicio <= fim && x.fim >= i)
+    .map((x) => F.find((o) => o.id === x.funcionario_id && o.status === 'ativo' && grupoDe(o) === grupoDe(f)) && { x, o: F.find((o) => o.id === x.funcionario_id) }).filter(Boolean);
+  const info = () => {
+    const v = ler(); if (!v.f || !v.fim) return ($('#fpinfo').innerHTML = '');
+    const r = calcFerias(v.f, lancDe(v.f.id).filter((x) => x.id !== per?.id)), c = conflitos(v);
+    $('#fpinfo').innerHTML = `Volta em <b>${fdy(addD(v.fim, 1))}</b> · férias até ${fdy(v.fim)}.${r ? ` Saldo: ${r.saldo} → <b>${r.saldo - v.d}</b> dias.` : ''}
+      ${c.length ? `<div class="mcfg" style="margin:8px 0 0"><div><span class="dot"></span><span>Choca com ${c.map((k) => `<b>${esc(nomeF(k.o))}</b> (${fdy(k.x.inicio).slice(0, 5)} a ${fdy(k.x.fim).slice(0, 5)})`).join(', ')}, de ${esc(nomeGrupo(grupoDe(v.f)))}.</span></div></div>` : ''}`;
+  };
+  ['fpp', 'fpi', 'fpd'].forEach((id) => { $('#' + id).addEventListener('input', info); $('#' + id).addEventListener('change', info); }); info();
+  $('#fpf').onsubmit = async (ev) => {
+    ev.preventDefault(); const v = ler();
+    if (!v.f) return ($('#fperr').textContent = 'Escolha a pessoa.');
+    if (!v.i) return ($('#fperr').textContent = 'Informe o início (dd/mm/aa).');
+    if (!(v.d >= 5 && v.d <= 30)) return ($('#fperr').textContent = 'Pela CLT, cada período tem de 5 a 30 dias.');
+    const r = calcFerias(v.f, lancDe(v.f.id).filter((x) => x.id !== per?.id));
+    if (r && v.d > r.saldo && !confirm(`São ${v.d} dias e o saldo é ${r.saldo}. Programar mesmo assim?`)) return;
+    if (conflitos(v).length && !confirm('Essas férias chocam com outra pessoa da mesma equipe ou setor. Programar mesmo assim?')) return;
+    const o = { inicio: v.i, fim: v.fim, dias: v.d, status: $('#fps').value };
+    const q = per ? await sb.from('ferias').update(o).eq('id', per.id) : await sb.from('ferias').insert({ ...o, funcionario_id: v.f.id, tipo: 'gozo' });
+    if (q.error) return ($('#fperr').textContent = q.error.message);
+    closeM(); toast(per ? 'Férias remarcadas.' : o.status === 'confirmada' ? 'Férias confirmadas.' : 'Férias programadas.'); render();
+  };
+}
+
+function verPeriodo(id, render) {
+  const x = FER.find((p) => p.id === id); if (!x) return; const f = F.find((o) => o.id === x.funcionario_id);
+  modal(`<h2>Férias · ${esc(nomeF(f))}</h2><p>${fdy(x.inicio)} a ${fdy(x.fim)} · ${x.dias} dias · volta em ${fdy(addD(x.fim, 1))}</p>
+    <p><span class="tag ${x.status === 'programada' ? 'yl' : 'ok'}">${x.status}</span>${x.obs ? ` <span class="sm mut">${esc(x.obs)}</span>` : ''}</p>
+    ${x.status === 'confirmada' ? '<p class="sm mut">Confirmada: está no ponto como férias e a pessoa fica fora do ritmo e dos alertas de resultado.</p>' : ''}
+    <div class="foot">${GER ? `<button class="btn" id="fpx">Excluir</button><button class="btn" id="fpe">Remarcar</button>${x.status === 'programada' ? '<button class="btn p" id="fpc">Confirmar</button>' : ''}` : ''}<button class="btn" data-close>Fechar</button></div>`);
+  $('#fpe')?.addEventListener('click', () => formProgramar(render, '', x));
+  $('#fpc')?.addEventListener('click', async () => { const { error } = await sb.from('ferias').update({ status: 'confirmada' }).eq('id', x.id); closeM(); if (error) return toast(error.message); toast('Férias confirmadas.'); render(); });
+  $('#fpx')?.addEventListener('click', async () => { if (!confirm('Excluir estas férias? O saldo volta para a pessoa.')) return; const { error } = await sb.from('ferias').delete().eq('id', x.id); closeM(); if (error) return toast(error.message); toast('Férias excluídas.'); render(); });
+}

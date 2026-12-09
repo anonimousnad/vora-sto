@@ -13,7 +13,7 @@ export async function afastados() {
   try {
     const [mk, fe, pj] = await Promise.all([
       sb.from('marcacoes_dia').select('data, agente_id, status').in('status', MOTIVOS).gte('data', desde).order('data', { ascending: false }),
-      sb.from('ferias').select('inicio, fim, funcionarios!inner(agente_id)').eq('tipo', 'gozo').lte('inicio', hoje).gte('fim', hoje),
+      sb.from('ferias').select('inicio, fim, funcionarios!inner(agente_id)').eq('tipo', 'gozo').eq('status', 'confirmada').lte('inicio', hoje).gte('fim', hoje),
       sb.from('ponto_justificativas').select('inicio, fim, tipo, agente_id, perfis(agente_id)').in('tipo', MOTIVOS).lte('inicio', hoje).gte('fim', hoje),
     ]);
     // produtividade: a última marcação de cada agente vale até ele voltar a produzir
