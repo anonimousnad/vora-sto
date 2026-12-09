@@ -1,0 +1,177 @@
+-- VORA STO · Códigos de colaborador (COL-0001…) e inventário simples (perfil financeiro, que hoje cuida da TI).
+--
+-- Códigos: agentes e closers ativos recebem um código único e permanente — agentes por equipe e ordem, depois os
+-- closers. Novos agentes recebem o próximo. A ficha em Funcionários usa o código do agente ligado a ela; quem não é
+-- agente (suporte, diretoria…) recebe um código próprio quando a ficha fica ativa.
+--
+-- Inventário: código <PREFIXO>-<0000> por categoria, responsável (código do colaborador) ou local, situação e
+-- observações. Toda mudança de responsável, local ou situação vira uma linha de histórico, sem trabalho extra.
+-- O financeiro cadastra e edita; diretoria e suporte consultam.
+
+-- ---------- códigos de colaborador ----------
+create sequence if not exists public.seq_colaborador;
+alter table public.agentes add column if not exists codigo text;
+alter table public.funcionarios add column if not exists codigo text;
+create unique index if not exists agentes_codigo on public.agentes (codigo) where codigo is not null;
+
+create or replace function public.novo_codigo_colaborador() returns text language sql volatile as $$
+  select 'COL-' || lpad(nextval('public.seq_colaborador')::text, 4, '0')
+$$;
+
+do $$
+declare r record;
+begin
+  for r in select a.id from public.agentes a left join public.equipes e on e.id = a.equipe_id
+            where a.codigo is null and a.ativo
+            order by (a.papel = 'closer'), e.ordem nulls last, a.ordem, a.nome loop
+    update public.agentes set codigo = public.novo_codigo_colaborador() where id = r.id;
+  end loop;
+end $$;
+
+create or replace function public.codigo_agente_novo() returns trigger language plpgsql as $$
+begin
+  if new.codigo is null and new.ativo then new.codigo := public.novo_codigo_colaborador(); end if;
+  return new;
+end $$;
+drop trigger if exists agente_codigo on public.agentes;
+create trigger agente_codigo before insert or update of ativo on public.agentes for each row execute function public.codigo_agente_novo();
+
+create or replace function public.codigo_funcionario() returns trigger language plpgsql security definer set search_path = public as $$
+declare c text;
+begin
+  if new.agente_id is not null then
+    select codigo into c from agentes where id = new.agente_id;
+    if c is not null then new.codigo := c; end if;
+  end if;
+  if new.codigo is null and new.status = 'ativo' then new.codigo := public.novo_codigo_colaborador(); end if;
+  return new;
+end $$;
+drop trigger if exists func_codigo on public.funcionarios;
+create trigger func_codigo before insert or update of agente_id, status, codigo on public.funcionarios for each row execute function public.codigo_funcionario();
+update public.funcionarios f set codigo = a.codigo from public.agentes a where f.agente_id = a.id and a.codigo is not null and f.codigo is distinct from a.codigo;
+update public.funcionarios set codigo = public.novo_codigo_colaborador() where codigo is null and status = 'ativo';
+
+-- ---------- inventário ----------
+create or replace function public.inv_gere() returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce(public.meu_perfil() = 'financeiro', false) $$;
+create or replace function public.inv_ve() returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce(public.meu_perfil() in ('financeiro', 'diretoria', 'suporte'), false) $$;
+grant execute on function public.inv_gere() to authenticated;
+grant execute on function public.inv_ve() to authenticated;
+
+create table if not exists public.inv_categorias (
+  prefixo text primary key check (prefixo ~ '^[A-Z]{2,3}$'),
+  nome text not null unique,
+  ordem int not null default 0
+);
+insert into public.inv_categorias (prefixo, nome, ordem) values
+  ('CP', 'Computador (desktop)', 1), ('NB', 'Notebook', 2), ('MN', 'Monitor', 3), ('HS', 'Headset / fone', 4), ('MS', 'Mouse', 5),
+  ('TC', 'Teclado', 6), ('WC', 'Webcam', 7), ('CR', 'Carregador / fonte', 8), ('AD', 'Adaptador / cabo', 9), ('CL', 'Celular corporativo', 10),
+  ('LN', 'Chip / linha', 11), ('IM', 'Impressora', 12), ('TV', 'Televisor', 13), ('AC', 'Ar-condicionado', 14), ('BB', 'Bebedouro', 15),
+  ('EN', 'Nobreak / estabilizador', 16), ('RD', 'Rede (roteador, switch)', 17), ('ME', 'Mesa', 18), ('CD', 'Cadeira', 19),
+  ('AR', 'Armário / gaveteiro', 20), ('EL', 'Eletrodoméstico', 21), ('OU', 'Outros', 22)
+on conflict (prefixo) do nothing;
+
+create table if not exists public.inv_locais (
+  nome text primary key,
+  ordem int not null default 0
+);
+insert into public.inv_locais (nome, ordem) values
+  ('Sala de operação', 1), ('Sala do suporte', 2), ('Sala do STO', 3), ('Diretoria', 4), ('Sala de reunião', 5),
+  ('Recepção', 6), ('Copa', 7), ('Estoque de TI', 8)
+on conflict (nome) do nothing;
+
+create table if not exists public.inv_itens (
+  id uuid primary key default gen_random_uuid(),
+  codigo text unique,
+  prefixo text not null references public.inv_categorias(prefixo),
+  descricao text not null,
+  marca_modelo text,
+  serie text,
+  situacao text not null default 'Em estoque' check (situacao in ('Em uso', 'Em estoque', 'Em manutenção', 'Baixado')),
+  responsavel text,            -- código do colaborador (COL-0001)
+  local text,
+  obs text,
+  criado_em timestamptz not null default now(),
+  atualizado_em timestamptz not null default now()
+);
+create index if not exists inv_itens_resp on public.inv_itens (responsavel);
+
+create table if not exists public.inv_historico (
+  id bigserial primary key,
+  item_id uuid not null references public.inv_itens(id) on delete cascade,
+  em timestamptz not null default now(),
+  por text,
+  o_que text not null
+);
+create index if not exists inv_hist_item on public.inv_historico (item_id, em desc);
+
+-- código do item: <PREFIXO>-<próximo número da categoria>, nunca reaproveitado
+create or replace function public.inv_codigo() returns trigger language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  new.atualizado_em := now();
+  if tg_op = 'INSERT' and (new.codigo is null or trim(new.codigo) = '') then
+    perform pg_advisory_xact_lock(hashtext('inv_codigo_' || new.prefixo));
+    select coalesce(max(substring(codigo from '(\d+)$')::int), 0) + 1 into n from inv_itens where codigo like new.prefixo || '-%';
+    new.codigo := new.prefixo || '-' || lpad(n::text, 4, '0');
+  else
+    new.codigo := upper(trim(new.codigo));
+  end if;
+  return new;
+end $$;
+drop trigger if exists inv_item_codigo on public.inv_itens;
+create trigger inv_item_codigo before insert or update on public.inv_itens for each row execute function public.inv_codigo();
+
+create or replace function public.inv_registra() returns trigger language plpgsql security definer set search_path = public as $$
+declare quem text; partes text[] := '{}';
+begin
+  select nome into quem from perfis where id = auth.uid();
+  if tg_op = 'INSERT' then
+    partes := array['Cadastrado · ' || new.situacao || coalesce(' · ' || new.responsavel, '') || coalesce(' · ' || new.local, '')];
+  else
+    if new.situacao is distinct from old.situacao then partes := partes || ('Situação: ' || coalesce(old.situacao, '—') || ' → ' || new.situacao); end if;
+    if new.responsavel is distinct from old.responsavel then partes := partes || ('Responsável: ' || coalesce(old.responsavel, '—') || ' → ' || coalesce(new.responsavel, '—')); end if;
+    if new.local is distinct from old.local then partes := partes || ('Local: ' || coalesce(old.local, '—') || ' → ' || coalesce(new.local, '—')); end if;
+  end if;
+  if array_length(partes, 1) > 0 then
+    insert into inv_historico (item_id, por, o_que) values (new.id, quem, array_to_string(partes, ' · '));
+  end if;
+  return null;
+end $$;
+drop trigger if exists inv_item_hist on public.inv_itens;
+create trigger inv_item_hist after insert or update on public.inv_itens for each row execute function public.inv_registra();
+
+-- colaboradores para o inventário: só código, nome, equipe e função (sem dados pessoais)
+create or replace function public.inv_colaboradores() returns table (codigo text, nome text, equipe text, funcao text)
+language sql stable security definer set search_path = public as $$
+  select x.codigo, x.nome, x.equipe, x.funcao from (
+    select a.codigo, a.nome, coalesce(e.nome, ee.nome, a.rotulo, 'Geral') as equipe,
+           case a.papel when 'closer' then 'Closer' else 'Agente' end as funcao, 0 as g, a.ordem as o
+      from agentes a left join equipes e on e.id = a.equipe_id left join equipes ee on ee.id = a.escopo_equipe_id
+     where a.ativo and a.codigo is not null
+    union all
+    select f.codigo, f.nome, coalesce(s.nome, '—'), coalesce(s.nome, 'Equipe interna'), 1, 0
+      from funcionarios f left join setores s on s.id = f.setor_id
+     where f.status = 'ativo' and f.codigo is not null and f.agente_id is null
+  ) x where public.inv_ve() order by x.codigo
+$$;
+grant execute on function public.inv_colaboradores() to authenticated;
+
+alter table public.inv_categorias enable row level security;
+alter table public.inv_locais enable row level security;
+alter table public.inv_itens enable row level security;
+alter table public.inv_historico enable row level security;
+do $$
+declare t text;
+begin
+  foreach t in array array['inv_categorias', 'inv_locais', 'inv_itens', 'inv_historico'] loop
+    execute format('drop policy if exists inv_ver on public.%I', t);
+    execute format('create policy inv_ver on public.%I for select to authenticated using (public.inv_ve())', t);
+    execute format('drop policy if exists inv_ger on public.%I', t);
+    execute format('create policy inv_ger on public.%I for all to authenticated using (public.inv_gere()) with check (public.inv_gere())', t);
+    execute format('revoke all on public.%I from anon', t);
+    execute format('grant select, insert, update, delete on public.%I to authenticated', t);
+  end loop;
+end $$;
+grant usage on sequence public.inv_historico_id_seq to authenticated;

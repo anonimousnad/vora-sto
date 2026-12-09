@@ -32,7 +32,7 @@ export async function paginaAgente(ctx) {
   const perfil = ctx.perfil.perfil;
   const [eq, ag, ld, cf] = await Promise.all([
     sb.from('equipes').select('*').order('ordem'),
-    sb.from('agentes').select('id, nome, papel, equipe_id, escopo_equipe_id, rotulo, ativo, ordem, agente_ramais(ramal, desde, ate), agente_nomes(nome)').order('ordem'),
+    sb.from('agentes').select('id, nome, codigo, papel, equipe_id, escopo_equipe_id, rotulo, ativo, ordem, agente_ramais(ramal, desde, ate), agente_nomes(nome)').order('ordem'),
     sb.from('liderancas').select('*'),
     sb.from('configuracoes').select('*'),
   ]);
@@ -95,7 +95,7 @@ export async function paginaAgente(ctx) {
   const est = (k) => (k.r.aj ? k.r.aj.estagio : k.r.est) || 0;
   const porEst = [1, 2, 3].map((e) => [e, hab.filter((k) => est(k) === e).length]).filter(([, n]) => n);
   const cab = `<div class="card mb"><div class="row" style="gap:14px;flex-wrap:wrap"><span class="av" style="width:52px;height:52px;font-size:17px">${esc(ini(a.nome))}</span>
-    <div style="flex:1 1 240px"><div class="row" style="gap:8px;flex-wrap:wrap"><h2 style="margin:0">${esc(a.nome)}</h2>${a.ativo ? '<span class="tag ok">Ativo</span>' : `<span class="tag co">Desligado${desl ? ' em ' + fdy(desl) : ''}</span>`}</div>
+    <div style="flex:1 1 240px"><div class="row" style="gap:8px;flex-wrap:wrap"><h2 style="margin:0">${esc(a.nome)}</h2>${a.codigo ? `<span class="tag ln">${esc(a.codigo)}</span>` : ''}${a.ativo ? '<span class="tag ok">Ativo</span>' : `<span class="tag co">Desligado${desl ? ' em ' + fdy(desl) : ''}</span>`}</div>
     <div class="sm mut" style="margin-top:3px">${esc(eqN)}${lid ? ' · Head ' + esc(lid.nome) : ''}${closers.length ? ' · Closer ' + esc(closers.join(', ')) : ''}</div></div>
     <div class="sm" style="text-align:right">${!abas.includes('habilidades') ? '' : porEst.length ? porEst.map(([e, n]) => `<div>${n} ${ESTAGIOS[e].toLowerCase()}</div>`).join('') : '<span class="mut">Habilidades não avaliadas</span>'}</div></div></div>`;
 

@@ -74,6 +74,7 @@ function rpc(nome, b) {
     case 'meu_aniversario': return { aniversario: p === 'agente', nome: 'Bianca' };
     case 'vendas_hoje': return { total: 0, faturamento: 0, ultimas: [] };
     case 'ligacoes_novas': return 0;
+    case 'inv_colaboradores': return tab('agentes').filter((a) => a.ativo && a.codigo).map((a) => ({ codigo: a.codigo, nome: a.nome, equipe: tab('equipes').find((e) => e.id === (a.equipe_id || a.escopo_equipe_id))?.nome || 'Geral', funcao: a.papel === 'closer' ? 'Closer' : 'Agente' })).sort((x, y) => x.codigo.localeCompare(y.codigo));
     case 'ver_admissao': return [{ valido: true, nome_previsto: 'Pessoa de teste' }];
     case 'criar_link_admissao': case 'criar_convite': case 'criar_redefinicao': case 'gerar_chave_planilha': return 'demonstracao' + Math.random().toString(36).slice(2, 10);
     case 'definir_salario': { const f = tab('funcionarios').find((x) => x.id === b.p_id); if (f) f.salario = b.p_valor; return null; }
@@ -116,6 +117,7 @@ export async function demoFetch(entrada, init = {}) {
     const lista = Array.isArray(corpo) ? corpo : [corpo], feitos = [];
     for (const r0 of lista) {
       const r = { id: crypto.randomUUID(), criado_em: new Date().toISOString(), ...r0 };
+      if (m[2] === 'inv_itens' && !r.codigo) r.codigo = `${r.prefixo}-${String(T.filter((x) => x.codigo?.startsWith(r.prefixo + '-')).length + 1).padStart(4, '0')}`;
       const chave = q.onConflict ? q.onConflict.split(',') : pref.includes('resolution') ? ['id'] : null;
       const ex = chave && T.find((x) => chave.every((k) => String(x[k]) === String(r[k])));
       if (ex) { if (!pref.includes('ignore-duplicates')) Object.assign(ex, r0); feitos.push(ex); continue; }

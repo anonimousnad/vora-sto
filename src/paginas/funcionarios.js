@@ -175,7 +175,7 @@ export async function paginaFuncionarios(ctx) {
   const linha = (f) => {
     const fr = calcFerias(f, lancDe(f.id), hoje);
     const ferTxt = !fr ? '<span class="mut">—</span>' : fr.agora ? '<span class="tag co">de férias</span>' : `${fr.saldo} dias${fr.venc ? ` <span class="tag ${fr.venc.tipo === 'vencida' ? 'co' : 'yl'}">${fr.venc.tipo === 'vencida' ? 'vencida' : 'vence ' + fdy(fr.venc.em).slice(0, 5)}</span>` : ''}`;
-    return `<tr data-fu="${f.id}" class="clk"><td><div class="row" style="gap:10px"><span class="av sm">${esc(ini(f.nome))}</span><div><b>${esc(f.nome)}</b>${f.avatar ? `<div class="sm mut">${esc(f.avatar)}</div>` : ''}</div></div></td>
+    return `<tr data-fu="${f.id}" class="clk"><td><div class="row" style="gap:10px"><span class="av sm">${esc(ini(f.nome))}</span><div><b>${esc(f.nome)}</b>${f.codigo || f.avatar ? `<div class="sm mut">${[f.codigo, f.avatar].filter(Boolean).map(esc).join(' · ')}</div>` : ''}</div></div></td>
       <td>${esc(nomeSetor(f.setor_id, f.equipe_id))}</td><td>${f.admissao ? fdy(f.admissao) : '<span class="mut">a definir</span>'}</td>
       <td>${f.status === 'desligado' ? (f.desligamento ? 'saiu ' + fdy(f.desligamento) : '—') : tempoCasa(f.admissao, hoje)}</td>
       <td>${f.status === 'ativo' ? ferTxt : '<span class="mut">—</span>'}</td><td>${f.nascimento ? fdy(f.nascimento).slice(0, 5) : '—'}</td></tr>`;
@@ -205,7 +205,7 @@ function verFicha(f, render) {
   modal(`<div class="row" style="gap:12px"><span class="av">${esc(ini(f.nome))}</span><div><h2 style="margin:0">${esc(f.nome)}</h2><div class="sm mut">${esc(nomeSetor(f.setor_id, f.equipe_id))}${f.admissao ? ' · desde ' + fdy(f.admissao) + ' · ' + tempoCasa(f.admissao) : ''}</div></div><span class="sp"></span><span class="tag ${st[1]}">${st[0]}</span></div>
     <div class="fusal"><div><span class="sm mut">Salário inicial</span><div class="fub">${f.salario == null ? '<span class="mut" style="font-size:16px">não definido</span>' : brl(f.salario)}</div></div><span class="sp"></span><button class="btn s" id="fusalb">${f.salario == null ? 'Definir' : 'Editar'}</button></div>
     ${f.status === 'pendente' && GER ? `<div class="fupend">Enviado pelo formulário em ${fdy(f.criado_em)}. Confira os dados, defina o setor e a data de admissão para ativar.<button class="btn p s" id="fuativar">Conferir e ativar</button></div>` : ''}
-    <div class="fug">${it('Nascimento', f.nascimento && `${fdy(f.nascimento)} (${anosEntre(f.nascimento, today())} anos)`)}${it('CPF', f.cpf && fmtCpf(f.cpf))}${it('Telefone', f.telefone && fmtTel(f.telefone))}${it('E-mail', f.email)}${it('Avatar', f.avatar)}${it('Agente no sistema', AGS.find((a) => a.id === f.agente_id)?.nome)}
+    <div class="fug">${it('Nascimento', f.nascimento && `${fdy(f.nascimento)} (${anosEntre(f.nascimento, today())} anos)`)}${it('CPF', f.cpf && fmtCpf(f.cpf))}${it('Telefone', f.telefone && fmtTel(f.telefone))}${it('E-mail', f.email)}${it('Código', f.codigo)}${it('Avatar', f.avatar)}${it('Agente no sistema', AGS.find((a) => a.id === f.agente_id)?.nome)}
       ${it('Contato de emergência', [f.emergencia_nome, f.emergencia_parentesco && `(${f.emergencia_parentesco})`, f.emergencia_telefone && fmtTel(f.emergencia_telefone)].filter(Boolean).join(' '))}</div>
     <div class="fug1">${it('Endereço', end)}${f.obs ? it('Observações', f.obs) : ''}</div>
     ${ferias}
