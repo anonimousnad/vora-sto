@@ -13,6 +13,7 @@
 -- TI-001, DIR-001 (diretoria), FIN-001 (financeiro), HD-001 (head / operacional sem ser agente)
 alter table public.agentes add column if not exists codigo text;
 alter table public.funcionarios add column if not exists codigo text;
+alter table public.perfis add column if not exists codigo text;
 create unique index if not exists agentes_codigo on public.agentes (codigo) where codigo is not null;
 
 create or replace function public.sigla_setor(p_setor uuid) returns text language sql stable security definer set search_path = public as $$
@@ -28,7 +29,7 @@ declare n int;
 begin
   perform pg_advisory_xact_lock(hashtext('codigo_colab_' || p_sigla));
   select coalesce(max(substring(c from '(\d+)$')::int), 0) + 1 into n
-    from (select codigo c from agentes union all select codigo from funcionarios) x where c like p_sigla || '-%';
+    from (select codigo c from agentes union all select codigo from funcionarios union all select codigo from perfis) x where c like p_sigla || '-%';
   return p_sigla || '-' || lpad(n::text, 3, '0');
 end $$;
 
@@ -75,6 +76,12 @@ begin
     select codigo into c from agentes where id = new.agente_id;
     if c is not null then new.codigo := c; end if;
   end if;
+  -- quem tem conta no sistema (STO, diretoria, suporte…) com o mesmo nome usa o código da conta
+  if new.codigo is null and new.agente_id is null then
+    select min(p.codigo) into c from perfis p where p.codigo is not null and p.ativo
+       and public.nome_chave(p.nome) = public.nome_chave(new.nome) having count(*) = 1;
+    new.codigo := c;
+  end if;
   -- cadastrado com avatar (agente) ou ativo: já ganha código e entra na lista do inventário
   if new.codigo is null and new.agente_id is null and new.status <> 'desligado'
      and (new.status = 'ativo' or nullif(trim(new.avatar), '') is not null) then
@@ -95,6 +102,42 @@ begin
   for r in select id from public.funcionarios where codigo is null and agente_id is null and status <> 'desligado'
             and (status = 'ativo' or nullif(trim(avatar), '') is not null) order by admissao nulls last, nome loop
     update public.funcionarios set codigo = null where id = r.id;   -- o gatilho atribui
+  end loop;
+end $$;
+
+-- contas que não são agente (STO, diretoria, financeiro, suporte, heads, TI) também têm equipamentos
+create or replace function public.sigla_perfil(p text) returns text language sql immutable as $$
+  select case p when 'admin' then 'STO' when 'diretoria' then 'DIR' when 'financeiro' then 'FIN' when 'suporte' then 'SUP'
+                when 'lider' then 'HD' when 'ti' then 'TI' end
+$$;
+create or replace function public.codigo_perfil() returns trigger language plpgsql security definer set search_path = public as $$
+declare c text;
+begin
+  if new.codigo is null and new.ativo and public.sigla_perfil(new.perfil) is not null then
+    select min(f.codigo) into c from funcionarios f
+     where f.agente_id is null and f.codigo is not null and f.status <> 'desligado'
+       and public.nome_chave(f.nome) = public.nome_chave(new.nome)
+       and not exists (select 1 from perfis x where x.codigo = f.codigo and x.id <> new.id)
+    having count(*) = 1;
+    new.codigo := coalesce(c, public.novo_codigo_colaborador(public.sigla_perfil(new.perfil)));
+  end if;
+  return new;
+end $$;
+drop trigger if exists perfil_codigo on public.perfis;
+update public.perfis set codigo = null where codigo like 'COL-%';
+do $$
+declare r record;
+begin
+  for r in select id from public.perfis where codigo is null and ativo and public.sigla_perfil(perfil) is not null order by criado_em, nome loop
+    update public.perfis set codigo = null where id = r.id;
+  end loop;
+end $$;
+create trigger perfil_codigo before insert or update of perfil, ativo, codigo, nome on public.perfis for each row execute function public.codigo_perfil();
+do $$
+declare r record;
+begin
+  for r in select id from public.perfis where codigo is null and ativo and public.sigla_perfil(perfil) is not null order by criado_em, nome loop
+    update public.perfis set codigo = null where id = r.id;
   end loop;
 end $$;
 
@@ -192,17 +235,25 @@ create trigger inv_item_hist after insert or update on public.inv_itens for each
 -- colaboradores para o inventário: só código, nome, equipe e função (sem dados pessoais)
 create or replace function public.inv_colaboradores() returns table (codigo text, nome text, equipe text, funcao text)
 language sql stable security definer set search_path = public as $$
-  select x.codigo, x.nome, x.equipe, x.funcao from (
+  with ag as (
     select a.codigo, a.nome, coalesce(e.nome, ee.nome, a.rotulo, 'Geral') as equipe,
-           case a.papel when 'closer' then 'Closer' else 'Agente' end as funcao, 0 as g, a.ordem as o
+           case a.papel when 'closer' then 'Closer' else 'Agente' end as funcao
       from agentes a left join equipes e on e.id = a.equipe_id left join equipes ee on ee.id = a.escopo_equipe_id
-     where a.ativo and a.codigo is not null
-    union all
-    select f.codigo, coalesce(nullif(trim(f.avatar), ''), f.nome), coalesce(e.nome, s.nome, '—'),
-           case when f.codigo like 'AG-%' then 'Agente' when f.codigo like 'CLO-%' then 'Closer' else coalesce(s.nome, 'Equipe interna') end, 1, 0
+     where a.ativo and a.codigo is not null),
+  pf as (
+    select p.codigo, p.nome, coalesce(e.nome, '—') as equipe,
+           case p.perfil when 'admin' then 'STO' when 'diretoria' then 'Diretoria' when 'financeiro' then 'Financeiro'
+                         when 'suporte' then 'Suporte' when 'lider' then 'Head' when 'ti' then 'TI' end as funcao
+      from perfis p left join liderancas l on l.id = p.lideranca_id left join equipes e on e.id = l.equipe_id
+     where p.ativo and p.codigo is not null and p.codigo not in (select codigo from ag)),
+  fu as (
+    select f.codigo, coalesce(nullif(trim(f.avatar), ''), f.nome) as nome, coalesce(e.nome, s.nome, '—') as equipe,
+           case when f.codigo like 'AG-%' then 'Agente' when f.codigo like 'CLO-%' then 'Closer' else coalesce(s.nome, 'Equipe interna') end as funcao
       from funcionarios f left join setores s on s.id = f.setor_id left join equipes e on e.id = f.equipe_id
      where f.status <> 'desligado' and f.codigo is not null and f.agente_id is null
-  ) x where public.inv_ve() order by x.codigo
+       and f.codigo not in (select codigo from ag union select codigo from pf))
+  select * from (select * from ag union all select * from pf union all select * from fu) x
+   where public.inv_ve() order by split_part(x.codigo, '-', 1) <> 'AG', x.codigo
 $$;
 grant execute on function public.inv_colaboradores() to authenticated;
 
