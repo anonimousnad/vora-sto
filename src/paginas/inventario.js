@@ -12,7 +12,13 @@ const tagSit = (s) => `<span class="tag ${SITS.find(([n]) => n === s)?.[1] || ''
 const nomeCol = (c) => COL.find((x) => x.codigo === c)?.nome;
 const rotCol = (c) => (c ? `${esc(c)}${nomeCol(c) ? ` · ${esc(nomeCol(c))}` : ''}` : '');
 const nomeCat = (p) => CAT.find((c) => c.prefixo === p)?.nome || p;
-const proximo = (p) => `${p}-${String(Math.max(0, ...IT.filter((i) => i.codigo?.startsWith(p + '-')).map((i) => +i.codigo.split('-').pop() || 0)) + 1).padStart(4, '0')}`;
+/* com responsável: PREFIXO-<código da pessoa> (HS-AG-005, depois -2, -3…); sem: PREFIXO-0000 da categoria */
+const proximo = (p, resp, id) => {
+  const outros = IT.filter((i) => i.id !== id);
+  if (resp) { const b = `${p}-${resp}`; let c = b, k = 1; while (outros.some((i) => i.codigo === c)) c = `${b}-${++k}`; return c; }
+  const ns = outros.map((i) => i.codigo?.match(new RegExp(`^${p}-(\\d+)$`))?.[1]).filter(Boolean).map(Number);
+  return `${p}-${String(Math.max(0, ...ns) + 1).padStart(4, '0')}`;
+};
 const sem = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 export async function paginaInventario(ctx) {
@@ -27,7 +33,7 @@ export async function paginaInventario(ctx) {
   if (erro) return `<div class="card">Não foi possível carregar o inventário: ${esc(erro.message)}</div>`;
   IT = it.data || []; CAT = ca.data || []; LOC = lo.data || []; COL = co.data || [];
 
-  const top = `<div class="top"><div><h1>Inventário</h1><div class="sub">${IT.filter((i) => i.situacao !== 'Baixado').length} itens · códigos PREFIXO-0000 (ex.: NB-0001)</div></div>
+  const top = `<div class="top"><div><h1>Inventário</h1><div class="sub">${IT.filter((i) => i.situacao !== 'Baixado').length} itens · com alguém, o item leva o código da pessoa (ex.: HS-AG-005)</div></div>
     <div class="ctrls">${gere ? '<button class="btn p" data-ivnovo>Novo item</button>' : ''}</div></div>`;
   const filtros = `<div class="row mb" style="gap:8px;flex-wrap:wrap">
     <input id="ivbusca" type="text" placeholder="Buscar código, item ou pessoa" value="${esc(UI.busca)}" style="max-width:300px">
@@ -53,15 +59,19 @@ function formItem(render, i) {
     <label class="f">Observações<textarea name="obs" rows="2" maxlength="600">${esc(i?.obs || '')}</textarea></label>
     <div class="err" id="fiverr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
   const fm = $('#fiv');
-  const cod = () => { if (!i) $('#ivcod').textContent = fm.prefixo.value ? `Código: ${proximo(fm.prefixo.value)}` : ''; };
-  fm.prefixo.onchange = cod; cod();
+  const cod = () => {
+    const p = fm.prefixo.value || i?.prefixo, resp = fm.responsavel.value || null;
+    const novo = !p ? '' : i && resp === (i.responsavel || null) ? i.codigo : i && !resp && !i.responsavel ? i.codigo : proximo(p, resp, i?.id);
+    $('#ivcod').textContent = novo ? (i && novo !== i.codigo ? `Código passa a ser ${novo}` : `Código: ${novo}`) : '';
+  };
+  fm.prefixo.onchange = cod; fm.responsavel.onchange = cod; cod();
   fm.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const o = { descricao: fm.descricao.value.trim(), marca_modelo: fm.marca_modelo.value.trim() || null, serie: fm.serie.value.trim() || null, situacao: fm.situacao.value, responsavel: fm.responsavel.value || null, local: fm.local.value || null, obs: fm.obs.value.trim() || null };
     if (!o.descricao) return ($('#fiverr').textContent = 'Informe a descrição.');
     const r = i ? await sb.from('inv_itens').update(o).eq('id', i.id).select('codigo').single() : await sb.from('inv_itens').insert({ ...o, prefixo: fm.prefixo.value }).select('codigo').single();
     if (r.error) return ($('#fiverr').textContent = r.error.message);
-    closeM(); toast(i ? `${r.data.codigo} atualizado.` : `${r.data.codigo} cadastrado. Anote o código na etiqueta.`); render();
+    closeM(); toast(i ? (r.data.codigo !== i.codigo ? `Código mudou para ${r.data.codigo}. Troque a etiqueta.` : `${r.data.codigo} atualizado.`) : `${r.data.codigo} cadastrado.`); render();
   });
 }
 
