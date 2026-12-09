@@ -25,6 +25,7 @@ import { paginaPote, acoesPote } from './paginas/pote.js';
 import { paginaRecrutamento, acoesRecrutamento, ativarArrastoRs } from './paginas/recrutamento.js';
 import { conferirAniversario } from './festa.js';
 import { acoesEvolucao } from './evolucao.js';
+import { paginaMinhaProd, acoesMinhaProd } from './paginas/minhaprod.js';
 import { setDonoNotif, lerNotif, limparNotif, marcarLidas } from './avisos.js';
 import { paginaMeusFeedbacks, paginaMinhasOcorrencias, acoesMeus } from './paginas/meus.js';
 import { demoAtivo, entrarDemo, sairDemo, PERFIS_DEMO } from './demo.js';
@@ -34,13 +35,13 @@ import { acoesPagamento, contarPagamentos } from './paginas/pagamento.js';
 import { paginaProdutividade, paginaImportacoes, paginaPendencias, acoesProdutividade, ligarArrastar } from './paginas/produtividade.js';
 
 const ROTAS = [
-  ['eu', 'Meu perfil', 'lid'], ['minhaequipe', 'Equipe', 'lid'], ['resultados', 'Dashboard', 'star'], ['financeiro', 'Financeiro', 'rel'], ['head', 'Meu perfil', 'lid'], ['folha', 'Folha', 'check'], ['promocoes', 'Promoções', 'star'], ['pote', 'Pote de ouro', 'star'], ['painel', 'Resumo', 'painel'], ['produtividade', 'Produtividade', 'prod'],
+  ['eu', 'Meu perfil', 'lid'], ['minhaequipe', 'Equipe', 'lid'], ['minhaprod', 'Minha produtividade', 'prod'], ['resultados', 'Dashboard', 'star'], ['financeiro', 'Financeiro', 'rel'], ['head', 'Meu perfil', 'lid'], ['folha', 'Folha', 'check'], ['promocoes', 'Promoções', 'star'], ['pote', 'Pote de ouro', 'star'], ['painel', 'Resumo', 'painel'], ['produtividade', 'Produtividade', 'prod'],
   ['importacoes', 'Importações', 'imp'], ['feedbacks', 'Feedbacks', 'fb'], ['habilidades', 'Habilidades', 'hab'],
   ['ligacoes', 'Ligações', 'audio'], ['tarefas', 'Tarefas', 'check'], ['meusfeedbacks', 'Feedbacks', 'fb'], ['minhasocorrencias', 'Ocorrências', 'qual'], ['qualidade', 'Qualidade e auditorias', 'qual'], ['recrutamento', 'Recrutamento', 'lid'], ['funcionarios', 'Funcionários', 'lid'], ['agente', 'Agentes', 'lid'],
   ['relatorios', 'Relatórios', 'rel'], ['configuracoes', 'Configurações', 'cfg'],
 ];
 const GRUPOS = [
-  ['Resultado', ['eu', 'minhaequipe', 'resultados', 'pote', 'financeiro', 'head', 'painel', 'produtividade']],
+  ['Resultado', ['eu', 'minhaequipe', 'minhaprod', 'resultados', 'pote', 'financeiro', 'head', 'painel', 'produtividade']],
   ['Pessoas', ['feedbacks', 'eu', 'agente', 'tarefas', 'meusfeedbacks', 'minhasocorrencias', 'ligacoes', 'habilidades', 'qualidade', 'recrutamento', 'funcionarios']],
   ['Gestão', ['folha', 'promocoes', 'importacoes', 'relatorios', 'configuracoes']],
 ];
@@ -110,6 +111,7 @@ async function pagina(r) {
   if (r === 'painel') return ctx.perfil.perfil === 'suporte' ? paginaResumoSuporte(ctx) : paginaResumo(ctx);
   if (r === 'funcionarios') return paginaFuncionarios(ctx);
   if (r === 'minhaequipe') return paginaMinhaEquipe(ctx);
+  if (r === 'minhaprod') return paginaMinhaProd(ctx);
   if (r === 'meusfeedbacks') return paginaMeusFeedbacks(ctx);
   if (r === 'minhasocorrencias') return paginaMinhasOcorrencias(ctx);
   if (r === 'feedbacks') return paginaFeedbacks(ctx);
@@ -268,6 +270,7 @@ document.addEventListener('click', async (e) => {
   acoesRecrutamento(e, ctx, render);
   acoesFuncionarios(e, ctx, render);
   acoesMeus(e, ctx);
+  acoesMinhaProd(e, ctx, render);
   acoesEvolucao(e, render);
   acoesFolha(e, ctx, render);
   acoesPagamento(e, ctx, render);

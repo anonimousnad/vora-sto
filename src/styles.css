@@ -944,3 +944,13 @@ table.fut tr.clk:hover td{background:var(--sf2)}
 @media(max-width:700px){.plf{grid-template-columns:1fr}}
 .kpi .kcalc{float:right;margin:-4px -4px 0 6px;background:rgba(255,255,255,.18);border:0;color:inherit;border-radius:8px;width:30px;height:30px;display:grid;place-items:center;cursor:pointer}
 .kpi .kcalc:hover{background:rgba(255,255,255,.3)}
+/* minha produtividade */
+.segm{display:inline-flex;align-items:center;border:1px solid var(--ln);border-radius:10px;overflow:hidden;background:var(--sf)}
+.segm button{border:0;background:none;font:inherit;font-size:13.5px;padding:7px 12px;cursor:pointer;color:var(--mut)}
+.segm button.on{background:var(--co);color:#fff}
+.segm button:disabled{opacity:.35;cursor:default}
+.mprot{font-size:13.5px;padding:0 6px;min-width:150px;text-align:center}
+.evg .al{fill:#5DB38A}.evg .bi{fill:#E9B949}.evg .bx{fill:var(--co)}.evg .bv{fill:var(--ln)}
+.evl i.al{background:#5DB38A}.evl i.bi{background:#E9B949}.evl i.bx{background:var(--co)}
+.kpi .v small{font-size:13px;font-weight:500;color:var(--mut)}
+.kpi.hl .evu,.kpi.hl .evd{color:#fff}

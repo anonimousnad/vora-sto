@@ -42,6 +42,7 @@ const TELA = {
   qualidade: { _: 'Ocorrências por equipe e agente, com a sugestão da matriz. Multas viram desconto no salário do mês.' },
   recrutamento: { _: 'Turmas de seleção: funil por etapas, candidatos com comentários e aprovações, e os feedbacks da turma no treinamento.', lider: 'As turmas em que você é responsável: acompanhe o funil, comente e aprove candidatos, e veja os feedbacks do treinamento.', suporte: 'Crie turmas, adicione candidatos, mova pelo funil e registre os feedbacks do treinamento. Contratado vira agente com um clique.' },
   minhaequipe: { _: 'O resultado da sua equipe no mês (contas, meta e quem está na frente) e o pote de ouro da semana.' },
+  minhaprod: { _: 'Seu tempo falado, discagens, atendidas e contatos por dia, semana ou mês, comparando com o período anterior. A cor das barras mostra a faixa de tempo falado.' },
   meusfeedbacks: { _: 'Todos os feedbacks que o seu head aplicou com você, mês a mês. Clique em um para rever.' },
   minhasocorrencias: { _: 'Advertências, multas e outras providências registradas com você. Multas aparecem com o valor descontado do salário.' },
   funcionarios: { _: 'Todos os funcionários por setor, com o salário inicial.', lider: 'Fichas de admissão da sua equipe. Você pode definir ou corrigir o salário inicial.', suporte: 'Cadastre funcionários ou envie o link de admissão para a pessoa preencher. Aqui também ficam os setores e o saldo de férias.' },
