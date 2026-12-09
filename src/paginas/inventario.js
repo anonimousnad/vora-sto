@@ -1,10 +1,10 @@
 /* Financeiro (hoje também TI): inventário simples. Código <PREFIXO>-<0000> por categoria, responsável pelo código
-   do colaborador pela sigla do cargo (AG-001, SUP-001…) ou um local, situação e observações. Histórico gravado sozinho pelo banco.
+   do colaborador pela sigla do cargo (AG-001, SUP-001…) ou um local, situação e observações. Uma tabela só, como a planilha.
    Financeiro cadastra e edita; diretoria e suporte só consultam (RLS). */
 import { sb, tudo } from '../sb.js';
-import { $, esc, toast, modal, closeM, fdt, lembrar } from '../ui.js';
+import { $, esc, toast, modal, closeM, lembrar } from '../ui.js';
 
-const UI = lembrar('inventario', { aba: 'itens', busca: '', cat: '', sit: '', resp: '' }, ['aba', 'cat', 'sit', 'resp']);
+const UI = lembrar('inventario', { busca: '', cat: '', sit: '' }, ['cat', 'sit']);
 const SITS = [['Em uso', 'ok'], ['Em estoque', ''], ['Em manutenção', 'yl'], ['Baixado', 'ln']];
 let IT = [], CAT = [], LOC = [], COL = [], gere = false;
 
@@ -27,55 +27,17 @@ export async function paginaInventario(ctx) {
   if (erro) return `<div class="card">Não foi possível carregar o inventário: ${esc(erro.message)}</div>`;
   IT = it.data || []; CAT = ca.data || []; LOC = lo.data || []; COL = co.data || [];
 
-  const ativos = IT.filter((i) => i.situacao !== 'Baixado');
-  const kpi = (l, v, n = '') => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div>${n ? `<div class="n">${n}</div>` : ''}</div>`;
-  const kpis = `<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(9em,1fr))">${kpi('Itens', ativos.length, 'sem os baixados')}${kpi('Em uso', IT.filter((i) => i.situacao === 'Em uso').length)}${kpi('Em estoque', IT.filter((i) => i.situacao === 'Em estoque').length)}${kpi('Em manutenção', IT.filter((i) => i.situacao === 'Em manutenção').length)}</div>`;
-  const abas = `<div class="segm">${[['itens', 'Itens'], ['colab', 'Por colaborador'], ['codigos', 'Códigos']].map(([k, n]) => `<button data-iva="${k}" class="${UI.aba === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
-  const top = `<div class="top"><div><h1>Inventário</h1><div class="sub">Equipamentos e mobiliário: com quem está, onde está e em que situação.</div></div>
-    <div class="ctrls">${abas}${gere ? '<button class="btn p" data-ivnovo>Novo item</button>' : ''}</div></div>`;
-
-  if (UI.aba === 'colab') return top + kpis + abaColab();
-  if (UI.aba === 'codigos') return top + abaCodigos();
-  return top + kpis + abaItens();
-}
-
-function abaItens() {
+  const top = `<div class="top"><div><h1>Inventário</h1><div class="sub">${IT.filter((i) => i.situacao !== 'Baixado').length} itens · códigos PREFIXO-0000 (ex.: NB-0001)</div></div>
+    <div class="ctrls">${gere ? '<button class="btn p" data-ivnovo>Novo item</button>' : ''}</div></div>`;
   const filtros = `<div class="row mb" style="gap:8px;flex-wrap:wrap">
-    <input id="ivbusca" type="search" placeholder="Buscar código, descrição, série ou pessoa" value="${esc(UI.busca)}" style="max-width:320px">
+    <input id="ivbusca" type="text" placeholder="Buscar código, item ou pessoa" value="${esc(UI.busca)}" style="max-width:300px">
     <select id="ivcat"><option value="">Todas as categorias</option>${CAT.map((c) => `<option value="${c.prefixo}" ${UI.cat === c.prefixo ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select>
-    <select id="ivsit"><option value="">Todas as situações</option>${SITS.map(([s]) => `<option ${UI.sit === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
-    ${UI.resp ? `<button class="btn s" data-ivresp="">${rotCol(UI.resp)} ×</button>` : ''}</div>`;
-  const L = IT.filter((i) => (!UI.cat || i.prefixo === UI.cat) && (!UI.sit || i.situacao === UI.sit) && (!UI.resp || i.responsavel === UI.resp));
-  if (!IT.length) return `<div class="card">${filtros}<div class="empty">Nenhum item cadastrado ainda.${gere ? ' Use “Novo item” para começar.' : ''}</div></div>`;
-  return `<div class="card">${filtros}<div class="scroll"><table class="t fut"><thead><tr><th>Código</th><th>Categoria</th><th>Descrição</th><th>Marca / modelo</th><th>Nº de série</th><th>Situação</th><th>Responsável</th><th>Local</th></tr></thead><tbody>
-    ${L.map((i) => `<tr class="clk" data-iv="${i.id}" data-q="${esc(sem([i.codigo, i.descricao, i.marca_modelo, i.serie, i.responsavel, nomeCol(i.responsavel), i.local].join(' ')))}"><td style="white-space:nowrap"><b>${esc(i.codigo)}</b></td><td>${esc(nomeCat(i.prefixo))}</td><td>${esc(i.descricao)}</td><td>${esc(i.marca_modelo || '')}</td><td>${esc(i.serie || '')}</td><td>${tagSit(i.situacao)}</td><td>${rotCol(i.responsavel)}</td><td>${esc(i.local || '')}</td></tr>`).join('')}
+    <select id="ivsit"><option value="">Todas as situações</option>${SITS.map(([s]) => `<option ${UI.sit === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>`;
+  if (!IT.length) return top + `<div class="card"><div class="empty">Nenhum item cadastrado ainda.${gere ? ' Use “Novo item” para começar.' : ''}</div></div>`;
+  const L = IT.filter((i) => (!UI.cat || i.prefixo === UI.cat) && (!UI.sit || i.situacao === UI.sit));
+  return top + `<div class="card">${filtros}<div class="scroll"><table class="t fut"><thead><tr><th>Código</th><th>Item</th><th>Nº de série</th><th>Situação</th><th>Responsável</th><th>Local</th><th>Observações</th></tr></thead><tbody>
+    ${L.map((i) => `<tr ${gere ? `class="clk" data-iv="${i.id}"` : 'data-iv=""'} data-q="${esc(sem([i.codigo, i.descricao, i.marca_modelo, i.serie, i.responsavel, nomeCol(i.responsavel), i.local].join(' ')))}"><td style="white-space:nowrap"><b>${esc(i.codigo)}</b></td><td>${esc(i.descricao)}<div class="sm mut">${esc([nomeCat(i.prefixo), i.marca_modelo].filter(Boolean).join(' · '))}</div></td><td>${esc(i.serie || '')}</td><td>${tagSit(i.situacao)}</td><td>${rotCol(i.responsavel)}</td><td>${esc(i.local || '')}</td><td class="sm">${esc(i.obs || '')}</td></tr>`).join('')}
     </tbody></table></div><div class="empty" id="ivvazio" style="display:none">Nada encontrado.</div></div>`;
-}
-
-function abaColab() {
-  const n = (c) => IT.filter((i) => i.responsavel === c && i.situacao !== 'Baixado').length;
-  return `<div class="card"><div class="scroll"><table class="t fut"><thead><tr><th>Código</th><th>Nome</th><th>Equipe / setor</th><th>Função</th><th class="n">Itens com ele</th></tr></thead><tbody>
-    ${COL.map((c) => `<tr class="clk" data-ivresp="${esc(c.codigo)}"><td><b>${esc(c.codigo)}</b></td><td>${esc(c.nome)}</td><td>${esc(c.equipe || '')}</td><td>${esc(c.funcao || '')}</td><td class="n">${n(c.codigo) || '—'}</td></tr>`).join('') || '<tr><td colspan="5" class="mut">Nenhum colaborador com código.</td></tr>'}
-    </tbody></table></div></div>`;
-}
-
-function abaCodigos() {
-  return `<div class="card mb"><h2>Padrão dos códigos</h2><p class="sm">Itens: <b>PREFIXO-0000</b>, numeração própria de cada categoria, sem reaproveitar número de item baixado. O sistema gera o código ao salvar.<br>Colaboradores: <b>SIGLA-000</b> pelo cargo, com numeração própria de cada sigla: AG (agente), CLO (closer), HD (head), SUP (suporte), STO, TI, DIR (diretoria), FIN (financeiro). Atribuído sozinho a cada agente, closer e funcionário ativo.</p></div>
-    <div class="card mb"><h2>Categorias</h2><div class="scroll"><table class="t"><thead><tr><th>Categoria</th><th>Prefixo</th><th>Próximo código</th><th class="n">Itens</th></tr></thead><tbody>
-    ${CAT.map((c) => `<tr><td>${esc(c.nome)}</td><td><b>${esc(c.prefixo)}</b></td><td>${proximo(c.prefixo)}</td><td class="n">${IT.filter((i) => i.prefixo === c.prefixo).length || '—'}</td></tr>`).join('')}</tbody></table></div></div>
-    <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Locais</h2>${gere ? '<button class="btn s" data-ivlocal>Novo local</button>' : ''}</div>
-    <p class="sm">${LOC.map((l) => esc(l.nome)).join(' · ') || 'Nenhum local.'}</p></div>`;
-}
-
-function verItem(i, render) {
-  modal(`<h2>${esc(i.codigo)} · ${esc(i.descricao)}</h2><div id="ivdet" class="sm">Carregando…</div>
-    <div class="foot"><button type="button" class="btn" data-close>Fechar</button>${gere ? `<button class="btn p" id="ivedit">Editar</button>` : ''}</div>`);
-  $('#ivedit')?.addEventListener('click', () => formItem(render, i));
-  sb.from('inv_historico').select('em, por, o_que').eq('item_id', i.id).order('em', { ascending: false }).then(({ data }) => {
-    const d = (l, v) => (v ? `<div><span class="mut">${l}</span><br>${v}</div>` : '');
-    $('#ivdet').innerHTML = `<div class="fr mb">${d('Categoria', esc(nomeCat(i.prefixo)))}${d('Situação', tagSit(i.situacao))}${d('Responsável', rotCol(i.responsavel))}${d('Local', esc(i.local || ''))}${d('Marca / modelo', esc(i.marca_modelo || ''))}${d('Nº de série', esc(i.serie || ''))}</div>
-      ${i.obs ? `<p>${esc(i.obs)}</p>` : ''}<h3>Histórico</h3>${(data || []).map((h) => `<div class="mb"><span class="mut">${fdt(h.em)}${h.por ? ` · ${esc(h.por)}` : ''}</span><br>${esc(h.o_que)}</div>`).join('') || '<p class="mut">Sem registros.</p>'}`;
-  });
 }
 
 function formItem(render, i) {
@@ -114,16 +76,9 @@ export function acoesInventario(e, ctx, render) {
   if (e.type === 'input' && e.target.id === 'ivbusca') { UI.busca = e.target.value; return filtrarBusca(); }
   if (e.type === 'change' && e.target.id === 'ivcat') { UI.cat = e.target.value; return render(); }
   if (e.type === 'change' && e.target.id === 'ivsit') { UI.sit = e.target.value; return render(); }
-  if (e.type !== 'click') return;
-  const a = e.target.closest('[data-iva]'); if (a) { UI.aba = a.dataset.iva; return render(); }
-  const r = e.target.closest('[data-ivresp]'); if (r) { UI.resp = r.dataset.ivresp; UI.aba = 'itens'; return render(); }
+  if (e.type !== 'click' || !gere) return;
   if (e.target.closest('[data-ivnovo]')) return formItem(render);
-  if (e.target.closest('[data-ivlocal]')) {
-    const nome = (prompt('Nome do novo local:') || '').trim(); if (!nome) return;
-    sb.from('inv_locais').insert({ nome, ordem: LOC.length + 1 }).then(({ error }) => { if (error) return toast(/duplicate/i.test(error.message) ? 'Esse local já existe.' : error.message); toast('Local criado.'); render(); });
-    return;
-  }
-  const tr = e.target.closest('[data-iv]'); if (tr) { const i = IT.find((x) => x.id === tr.dataset.iv); if (i) verItem(i, render); }
+  const tr = e.target.closest('tr[data-iv]'); if (tr?.dataset.iv) { const i = IT.find((x) => x.id === tr.dataset.iv); if (i) formItem(render, i); }
 }
 
 /* depois de cada render: reaplica a busca digitada */
