@@ -34,7 +34,8 @@ async function config() {
 }
 
 /* ---------- análise de um dia e de um período ---------- */
-function justDe(J, pid, dia) { return J.find((j) => (!j.perfil_id || j.perfil_id === pid) && j.inicio <= dia && j.fim >= dia)?.tipo || null; }
+/* justificativa do dia: para todos, para a conta ou para o agente (quem não tem conta) */
+function justDe(J, pid, dia, agenteId = null) { return J.find((j) => ((!j.perfil_id && !j.agente_id) || j.perfil_id === pid || (agenteId && j.agente_id === agenteId)) && j.inicio <= dia && j.fim >= dia)?.tipo || null; }
 
 export function analisarDia(dia, B, just, expediente, cfg, hoje = today()) {
   const nb = Object.keys(B).length;
@@ -54,11 +55,12 @@ export function analisarDia(dia, B, just, expediente, cfg, hoje = today()) {
 }
 
 /* dias do período de uma pessoa: expediente, dias com batida dela ou com justificativa */
-export function analisarPeriodo(pid, ini, fim, BAT, J, EXP, cfg) {
+/* semConta: quem não bate ponto no sistema só tem falta quando ela é lançada à mão */
+export function analisarPeriodo(pid, ini, fim, BAT, J, EXP, cfg, { agenteId = null, semConta = false } = {}) {
   const hoje = today(), dias = [], tot = { atrasos: 0, minAtraso: 0, estouros: 0, faltas: 0, incompletos: 0, saldo: 0, trab: 0, dias: 0 };
   const minhas = {}; for (const b of BAT) if (b.perfil_id === pid) (minhas[b.dia] ??= {})[b.tipo] = b;
   for (let d = ini; d <= fim && d <= hoje; d = addD(d, 1)) {
-    const B = minhas[d] || {}, just = justDe(J, pid, d), exp = EXP.has(d);
+    const B = minhas[d] || {}, just = justDe(J, pid, d, agenteId), exp = !semConta && EXP.has(d);
     if (dow(d) === 0 && !Object.keys(B).length) continue;
     const r = analisarDia(d, B, just, exp, cfg, hoje); if (!r) continue;
     dias.push({ dia: d, B, ...r });
@@ -167,12 +169,12 @@ export async function paginaMeuPonto(ctx) {
   const ordem = TIPOS.map(([k]) => k), ult = Math.max(-1, ...Object.keys(hojeB).map((k) => ordem.indexOf(k)));
   const restantes = ordem.slice(ult + 1), prox = restantes[0];
   MEU = { pid, cfg, mes, hojeB, restantes };
-  const P = analisarPeriodo(pid, ini, fim, D.BAT, D.J, D.EXP, cfg);
+  const P = analisarPeriodo(pid, ini, fim, D.BAT, D.J, D.EXP, cfg, { agenteId: ctx.perfil.agente_id });
   // acumulado do banco desde a primeira batida
   let acum = null;
   try {
     const { data: pri } = await sb.from('ponto_batidas').select('dia').eq('perfil_id', pid).order('dia').limit(1);
-    if (pri?.[0]) { const A = await carregar(pri[0].dia, hoje, pid); acum = analisarPeriodo(pid, pri[0].dia, hoje, A.BAT, A.J, A.EXP, cfg).tot.saldo; }
+    if (pri?.[0]) { const A = await carregar(pri[0].dia, hoje, pid); acum = analisarPeriodo(pid, pri[0].dia, hoje, A.BAT, A.J, A.EXP, cfg, { agenteId: ctx.perfil.agente_id }).tot.saldo; }
   } catch { /* sem acumulado */ }
   const domingo = dow(hoje) === 0;
   const slots = TIPOS.map(([k, n]) => { const b = hojeB[k]; return `<div class="pps ${b ? 'ok' : k === prox ? 'nx' : ''}"><span class="sm mut">${n}</span><b>${b ? hSP(b.hora) : cfg[k]}</b><small>${b ? (b.origem !== 'batida' ? 'corrigida' : 'registrada') : k === prox ? 'próxima' : 'prevista'}</small></div>`; }).join('');
@@ -238,7 +240,7 @@ export function acoesMeuPonto(e, ctx, render) {
   const c = e.target.closest('[data-ppcorr]'); if (c) return formCorrecao(c.dataset.ppcorr, render);
   if (e.target.closest('#ppimp')) {
     const mes = UIm.mes || mesAtual();
-    return carregar(`${mes}-01`, fimMes(mes), MEU.pid).then((D) => imprimirEspelho(ctx.perfil.nome, mes, analisarPeriodo(MEU.pid, `${mes}-01`, fimMes(mes), D.BAT, D.J, D.EXP, MEU.cfg), MEU.cfg));
+    return carregar(`${mes}-01`, fimMes(mes), MEU.pid).then((D) => imprimirEspelho(ctx.perfil.nome, mes, analisarPeriodo(MEU.pid, `${mes}-01`, fimMes(mes), D.BAT, D.J, D.EXP, MEU.cfg, { agenteId: ctx.perfil.agente_id }), MEU.cfg));
   }
 }
 
@@ -247,7 +249,7 @@ export function acoesMeuPonto(e, ctx, render) {
    ===================================================================================== */
 let G = null;
 export async function paginaPonto(ctx) {
-  const gere = ctx.perfil.perfil === 'suporte', mes = UI.mes || mesAtual(), ini = `${mes}-01`, fim = fimMes(mes), hoje = today();
+  const gere = ['suporte', 'admin'].includes(ctx.perfil.perfil), mes = UI.mes || mesAtual(), ini = `${mes}-01`, fim = fimMes(mes), hoje = today();
   const cfg = await config();
   let D, ps, sol, med;
   try {
@@ -257,7 +259,7 @@ export async function paginaPonto(ctx) {
     const er = [ps, sol, med].find((r) => r.error)?.error; if (er) throw er;
   } catch (e) { return `<div class="card">Não foi possível carregar o ponto: ${esc(e.message)}</div>`; }
   const P = ps.data || [], nome = (id) => P.find((p) => p.id === id)?.nome || '—';
-  const AN = Object.fromEntries(P.map((p) => [p.id, analisarPeriodo(p.id, ini, fim, D.BAT, D.J, D.EXP, cfg)]));
+  const AN = Object.fromEntries(P.map((p) => [p.id, analisarPeriodo(p.id, ini, fim, D.BAT, D.J, D.EXP, cfg, { agenteId: p.agente_id, semConta: p.conta === false })]));
   G = { gere, cfg, mes, ini, fim, P, D, AN, ctx, MED: med.data || [], SOL: sol.data || [] };
   const pendentes = G.SOL.filter((s) => s.status === 'pendente');
   const alertas = calcularAlertas();
@@ -265,7 +267,7 @@ export async function paginaPonto(ctx) {
   const top = `<div class="top"><div><h1>Ponto</h1><div class="sub">${gere ? 'Presença, atrasos, faltas, correções e justificativas.' : 'Acompanhamento da presença.'} · ${nomeMes(mes)}</div></div>
     <div class="ctrls"><select id="pgmes">${meses().map((m) => `<option value="${m}" ${m === mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select></div></div>
     <div class="segm mb" style="flex-wrap:wrap">${abas.map(([k, n]) => `<button data-pga="${k}" class="${UI.aba === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
-  if (!P.length) return top + '<div class="card"><div class="empty">Ninguém com conta registra ponto ainda (agentes, closers, suporte e TI).</div></div>';
+  if (!P.length) return top + '<div class="card"><div class="empty">Nenhum agente, closer, suporte ou TI ativo.</div></div>';
   const corpo = { hoje: abaHoje, alertas: () => abaAlertas(alertas), correcoes: abaCorrecoes, justificativas: abaJustificativas, espelho: abaEspelho, banco: abaBanco }[UI.aba] || abaHoje;
   return top + corpo();
 }
@@ -285,13 +287,14 @@ function calcularAlertas() {
   return out;
 }
 
-const pessoaCel = (p) => `<b>${esc(p.nome)}</b><div class="sm mut">${esc(p.equipe || '')}${p.perfil !== 'agente' ? ' · ' + ({ closer: 'Closer', suporte: 'Suporte', ti: 'TI' }[p.perfil] || '') : ''}</div>`;
+const pessoaCel = (p) => `<b>${esc(p.nome)}</b><div class="sm mut">${esc(p.equipe || '')}${p.perfil !== 'agente' ? ' · ' + ({ closer: 'Closer', suporte: 'Suporte', ti: 'TI' }[p.perfil] || '') : ''}${p.conta === false ? ' · sem login' : ''}</div>`;
 
 function abaHoje() {
-  const { P, D, cfg } = G, hoje = today(), exp = D.EXP.has(hoje) || dow(hoje) !== 0;
+  const { D, cfg } = G, P = G.P.filter((p) => p.conta !== false), hoje = today(), exp = D.EXP.has(hoje) || dow(hoje) !== 0;
+  if (!P.length) return '<div class="card"><div class="empty">Ninguém bate ponto pelo sistema ainda. Atestados, faltas e férias podem ser lançados em Justificativas.</div></div>';
   const rows = P.map((p) => {
     const B = {}; D.BAT.filter((b) => b.perfil_id === p.id && b.dia === hoje).forEach((b) => (B[b.tipo] = b));
-    const r = analisarDia(hoje, B, justDe(D.J, p.id, hoje), exp, cfg, hoje) || { st: '—', cls: '' };
+    const r = analisarDia(hoje, B, justDe(D.J, p.id, hoje, p.agente_id), exp, cfg, hoje) || { st: '—', cls: '' };
     return `<tr><td>${pessoaCel(p)}</td>${TIPOS.map(([k]) => `<td class="n">${B[k] ? hSP(B[k].hora) : '<span class="mut">—</span>'}</td>`).join('')}<td><span class="tag ${r.cls}">${esc(r.st)}</span>${r.atraso ? ` <span class="sm mut">${r.atraso} min</span>` : ''}</td>
       ${G.gere ? `<td><button class="btn s" data-pglanc="${p.id}|${hoje}">Lançar</button></td>` : ''}</tr>`;
   }).join('');
@@ -324,9 +327,9 @@ function abaCorrecoes() {
 function abaJustificativas() {
   const { D, P } = G;
   return `<div class="card"><div class="row mb"><h2 style="margin:0">Justificativas do mês</h2><span class="sp"></span>${G.gere ? '<button class="btn p" data-pgjust="">Nova justificativa</button>' : ''}</div>
-    ${D.J.length ? `<div class="list">${D.J.map((j) => `<div class="li"><div class="tx"><b class="sm">${j.perfil_id ? esc(P.find((p) => p.id === j.perfil_id)?.nome || '—') : 'Todos'} · ${esc(j.tipo)}</b>
+    ${D.J.length ? `<div class="list">${D.J.map((j) => `<div class="li"><div class="tx"><b class="sm">${j.perfil_id ? esc(P.find((p) => p.id === j.perfil_id)?.nome || '—') : j.agente_id ? esc(P.find((p) => p.agente_id === j.agente_id)?.nome || '—') : 'Todos'} · ${esc(j.tipo)}</b>
       <div class="sm mut">${curta(j.inicio)}${j.fim !== j.inicio ? ' a ' + curta(j.fim) : ''}${j.obs ? ' · ' + esc(j.obs) : ''}${j.por ? ' · ' + esc(j.por) : ''}</div></div>${G.gere ? `<button class="btn s" data-pgjdel="${j.id}">Excluir</button>` : ''}</div>`).join('')}</div>` : '<div class="empty">Nenhuma justificativa no mês.</div>'}
-    <p class="sm mut">Atestado, férias, folga, feriado e afastamento abonam o dia. "Falta" registra falta mesmo com batida. Férias e afastamento também tiram o agente dos alertas de resultado.</p></div>`;
+    <p class="sm mut">Atestado, férias, folga, feriado e afastamento abonam o dia. "Falta" registra a falta, mesmo de quem ainda não bate ponto pelo sistema (marcados como "sem login"). Férias e afastamento também tiram o agente dos alertas de resultado.</p></div>`;
 }
 
 function abaEspelho() {
@@ -355,7 +358,8 @@ function formJust(pid, render) {
     <div class="err" id="pjerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
   $('#fpj').onsubmit = async (ev) => {
     ev.preventDefault();
-    const o = { perfil_id: $('#pjp').value || null, tipo: $('#pjt').value, inicio: $('#pji').value, fim: $('#pjf').value, obs: $('#pjo').value.trim() || null, por: G.ctx.perfil.nome };
+    const quem = P.find((p) => p.id === $('#pjp').value);
+    const o = { perfil_id: quem && quem.conta !== false ? quem.id : null, agente_id: quem && quem.conta === false ? quem.agente_id : null, tipo: $('#pjt').value, inicio: $('#pji').value, fim: $('#pjf').value, obs: $('#pjo').value.trim() || null, por: G.ctx.perfil.nome };
     if (!o.inicio || !o.fim || o.fim < o.inicio) return ($('#pjerr').textContent = 'Confira as datas.');
     const { error } = await sb.from('ponto_justificativas').insert(o);
     if (error) return ($('#pjerr').textContent = error.message);
@@ -449,11 +453,11 @@ export async function resumoPontoSuporte() {
     const [D, ps, sol, med] = await Promise.all([carregar(ini, today()), sb.rpc('ponto_pessoas'), sb.from('ponto_solicitacoes').select('perfil_id, status').eq('status', 'pendente'), sb.from('ponto_medidas').select('*').eq('mes', ini)]);
     if (ps.error) return '';
     const P = ps.data || [];
-    G = { gere: true, cfg, mes, ini, fim, P, D, AN: Object.fromEntries(P.map((p) => [p.id, analisarPeriodo(p.id, ini, fim, D.BAT, D.J, D.EXP, cfg)])), MED: med.data || [], SOL: sol.data || [], ctx: null };
+    G = { gere: true, cfg, mes, ini, fim, P, D, AN: Object.fromEntries(P.map((p) => [p.id, analisarPeriodo(p.id, ini, fim, D.BAT, D.J, D.EXP, cfg, { agenteId: p.agente_id, semConta: p.conta === false })])), MED: med.data || [], SOL: sol.data || [], ctx: null };
     const al = calcularAlertas().filter((a) => !a.info);
-    const hoje = today(), bateram = new Set(D.BAT.filter((b) => b.dia === hoje).map((b) => b.perfil_id)).size;
+    const hoje = today(), bateram = new Set(D.BAT.filter((b) => b.dia === hoje).map((b) => b.perfil_id)).size, comConta = P.filter((p) => p.conta !== false).length;
     return `<div class="card mb"><div class="row"><h2 style="margin:0">Ponto</h2><span class="sp"></span><a class="btn s" href="#pontogestao">Abrir</a></div>
-      <p class="sm" style="margin:8px 0 0">Hoje: <b>${bateram}</b> de ${P.length} com batida${al.length ? ` · <span class="tag co">${pl(al.length, 'alerta', 'alertas')}</span>` : ' · sem alertas'}</p>
+      <p class="sm" style="margin:8px 0 0">Hoje: <b>${bateram}</b> de ${comConta} com batida${al.length ? ` · <span class="tag co">${pl(al.length, 'alerta', 'alertas')}</span>` : ' · sem alertas'}</p>
       ${al.slice(0, 5).map((a) => `<div class="sm" style="margin-top:4px">• ${a.p ? `<b>${esc(a.p.nome)}</b>: ` : ''}${esc(a.tx)}</div>`).join('')}</div>`;
   } catch { return ''; }
 }

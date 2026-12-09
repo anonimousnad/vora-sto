@@ -29,8 +29,8 @@ const tab = (n) => (DB[n] ??= []);
 /* ponto fictício: últimos 12 dias, com atrasos, uma falta e um dia incompleto para as telas terem o que mostrar */
 function pessoasPonto() {
   const p = demoAtivo(), eu = DB.perfis[0];
-  const L = (DB.agentes || []).filter((a) => a.ativo).map((a) => ({ id: a.id === eu.agente_id ? UID : a.id, nome: a.nome, perfil: a.papel, equipe: (DB.equipes || []).find((e) => e.id === (a.equipe_id || a.escopo_equipe_id))?.nome || 'Geral' }));
-  if (p === 'suporte') L.push({ id: UID, nome: 'Demonstração Suporte', perfil: 'suporte', equipe: 'Suporte' }, { id: 'sup2', nome: 'Rita (suporte)', perfil: 'suporte', equipe: 'Suporte' });
+  const L = (DB.agentes || []).filter((a) => a.ativo).map((a, i) => ({ id: a.id === eu.agente_id ? UID : a.id, nome: a.nome, perfil: a.papel, equipe: (DB.equipes || []).find((e) => e.id === (a.equipe_id || a.escopo_equipe_id))?.nome || 'Geral', agente_id: a.id, conta: i < 6 || a.id === eu.agente_id }));
+  if (p === 'suporte') L.push({ id: UID, nome: 'Demonstração Suporte', perfil: 'suporte', equipe: 'Suporte', agente_id: null, conta: true }, { id: 'sup2', nome: 'Rita (suporte)', perfil: 'suporte', equipe: 'Suporte', agente_id: null, conta: true });
   return L;
 }
 function gerarPonto() {
@@ -40,6 +40,7 @@ function gerarPonto() {
   for (let k = 12; k >= 0; k--) {
     const d = new Date(); d.setDate(d.getDate() - k); const dia = d.toLocaleDateString('sv'); if (d.getDay() === 0) continue;
     P.forEach((pp, i) => {
+      if (pp.conta === false) return;                               // sem login: não bate ponto
       if (pp.id === UID && dia === hoje) return;                    // o usuário da demonstração bate o de hoje
       if (i === 2 && k === 4) return;                               // uma falta
       T.forEach((t, j) => {

@@ -14,7 +14,7 @@ export async function afastados() {
     const [mk, fe, pj] = await Promise.all([
       sb.from('marcacoes_dia').select('data, agente_id, status').in('status', MOTIVOS).gte('data', desde).order('data', { ascending: false }),
       sb.from('ferias').select('inicio, fim, funcionarios!inner(agente_id)').eq('tipo', 'gozo').lte('inicio', hoje).gte('fim', hoje),
-      sb.from('ponto_justificativas').select('inicio, fim, tipo, perfis!inner(agente_id)').in('tipo', MOTIVOS).lte('inicio', hoje).gte('fim', hoje),
+      sb.from('ponto_justificativas').select('inicio, fim, tipo, agente_id, perfis(agente_id)').in('tipo', MOTIVOS).lte('inicio', hoje).gte('fim', hoje),
     ]);
     // produtividade: a última marcação de cada agente vale até ele voltar a produzir
     const ult = {}; for (const m of mk.data || []) if (!ult[m.agente_id]) ult[m.agente_id] = m;
@@ -26,7 +26,7 @@ export async function afastados() {
       for (const m of Object.values(ult)) if (!voltou[m.agente_id] || voltou[m.agente_id] <= m.data) out.set(m.agente_id, { motivo: m.status, desde: m.data });
     }
     for (const f of fe.data || []) { const id = f.funcionarios?.agente_id; if (id && !out.has(id)) out.set(id, { motivo: 'Férias', desde: f.inicio, ate: f.fim }); }
-    for (const j of pj.data || []) { const id = j.perfis?.agente_id; if (id && !out.has(id)) out.set(id, { motivo: j.tipo, desde: j.inicio, ate: j.fim }); }
+    for (const j of pj.data || []) { const id = j.agente_id || j.perfis?.agente_id; if (id && !out.has(id)) out.set(id, { motivo: j.tipo, desde: j.inicio, ate: j.fim }); }
   } catch { /* sem acesso a alguma fonte: segue com o que conseguiu */ }
   cache = out; quando = Date.now();
   return out;
