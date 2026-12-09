@@ -8,7 +8,9 @@ import { regrasRemuneracao } from './financeiro.js';
 import { resumoPontoSuporte } from './ponto.js';
 
 const UI = lembrar('funcionarios', { aba: 'ativos', setor: '', busca: '', cal: null }, ['aba', 'setor']);
-let F = [], FER = [], SET = [], EQS = [], AGS = [], CTS = [], LNK = [], GER = false, PF = '';
+let F = [], FER = [], SET = [], EQS = [], AGS = [], CTS = [], LNK = [], GER = false, SAL = true, PF = '';
+/* o STO gerencia as fichas, mas não vê salário: a consulta dele nem traz a coluna */
+const COLS_SEM_SALARIO = 'id, nome, nascimento, cpf, telefone, email, cep, logradouro, numero, complemento, bairro, cidade, uf, avatar, emergencia_nome, emergencia_telefone, emergencia_parentesco, setor_id, equipe_id, admissao, desligamento, status, origem, consentimento_em, obs, criado_em, atualizado_em, agente_id, codigo, cargo, perfil_id';
 
 /* ---------- utilidades ---------- */
 const so = (v) => String(v ?? '').replace(/\D/g, '');
@@ -139,9 +141,9 @@ export function ligarAdmissao(token) {
 
 /* ---------- carregamento ---------- */
 async function carregar(ctx) {
-  if (ctx) { PF = ctx.perfil.perfil; GER = PF === 'suporte'; }
+  if (ctx) { PF = ctx.perfil.perfil; GER = PF === 'suporte' || PF === 'admin'; SAL = PF !== 'admin'; }
   const [f, fe, s, eq, ag, ct] = await Promise.all([
-    sb.from('funcionarios').select('*').order('nome'),
+    sb.from('funcionarios').select(SAL ? '*' : COLS_SEM_SALARIO).order('nome'),
     sb.from('ferias').select('*').order('inicio', { ascending: false }),
     sb.from('setores').select('*').order('ordem').order('nome'),
     sb.from('equipes').select('id, nome').eq('ativo', true).order('ordem'),
@@ -169,8 +171,8 @@ export async function paginaFuncionarios(ctx) {
       <td>${f.status === 'desligado' ? (f.desligamento ? 'saiu ' + fdy(f.desligamento) : '—') : tempoCasa(f.admissao, hoje)}</td>
       <td>${f.status === 'ativo' ? ferTxt : '<span class="mut">—</span>'}</td><td>${f.nascimento ? fdy(f.nascimento).slice(0, 5) : '—'}</td></tr>`;
   };
-  return `<div class="top"><div><h1>Funcionários</h1><div class="sub">${GER ? 'Cadastro, admissão, setores, salário inicial e férias.' : PF === 'lider' ? 'Fichas de admissão da sua equipe.' : 'Todos os funcionários por setor.'}</div></div>
-    ${GER ? '<div class="ctrls"><button class="btn" id="furegras">Regras de remuneração</button><button class="btn" id="fusetores">Setores</button><button class="btn" id="fulink">Link de admissão</button><button class="btn p" id="funovo">Cadastrar</button></div>' : ''}</div>
+  return `<div class="top"><div><h1>Funcionários</h1><div class="sub">${GER ? (SAL ? 'Cadastro, admissão, setores, salário inicial e férias.' : 'Cadastro, admissão, setores e férias.') : PF === 'lider' ? 'Fichas de admissão da sua equipe.' : 'Todos os funcionários por setor.'}</div></div>
+    ${GER ? '<div class="ctrls">' + (PF === 'suporte' ? '<button class="btn" id="furegras">Regras de remuneração</button>' : '') + '<button class="btn" id="fusetores">Setores</button><button class="btn" id="fulink">Link de admissão</button><button class="btn p" id="funovo">Cadastrar</button></div>' : ''}</div>
     <div class="tabs">${[['ativos', 'Ativos', n('ativo')], ['pendentes', 'Aguardando conferência', n('pendente')], ['desligados', 'Desligados', n('desligado')]].map(([k, nm, c]) => `<button data-fua="${k}" class="${UI.aba === k ? 'on' : ''}">${nm}${c ? ` <span class="${k === 'pendentes' ? 'bd' : 'mut'}">${c}</span>` : ''}</button>`).join('')}</div>
     <div class="row mb" style="gap:8px;flex-wrap:wrap"><input id="fubusca" type="search" placeholder="Buscar por nome, avatar ou CPF" value="${esc(UI.busca)}" style="max-width:300px">
       <select id="fusetor" aria-label="Setor"><option value="">Todos os setores</option>${SET.map((s) => `<option value="${s.id}" ${UI.setor === s.id ? 'selected' : ''}>${esc(s.nome)}</option>`).join('')}</select></div>
@@ -192,7 +194,7 @@ function verFicha(f, render) {
     ${L.length ? `<div class="list" style="margin-top:6px">${L.map((x) => `<div class="li"><div class="tx sm">${x.tipo === 'gozo' ? `<b>Férias</b> ${fdy(x.inicio)} a ${fdy(x.fim)} · ${x.dias} dias` : `<b>Ajuste</b> ${x.dias > 0 ? '+' : ''}${x.dias} dias`}${x.obs ? ` · <span class="mut">${esc(x.obs)}</span>` : ''}</div>${GER ? `<button class="chx" data-fudel="${x.id}" title="Apagar lançamento" aria-label="Apagar lançamento">×</button>` : ''}</div>`).join('')}</div>` : ''}
     <div class="sm mut">Estimativa pela CLT: 30 dias a cada 12 meses de casa, menos os dias registrados. Use "Ajustar saldo" para saldo anterior ao sistema ou abono.</div></div>`;
   modal(`<div class="row" style="gap:12px"><span class="av">${esc(ini(f.nome))}</span><div><h2 style="margin:0">${esc(f.nome)}</h2><div class="sm mut">${esc(nomeSetor(f.setor_id, f.equipe_id))}${f.admissao ? ' · desde ' + fdy(f.admissao) + ' · ' + tempoCasa(f.admissao) : ''}</div></div><span class="sp"></span><span class="tag ${st[1]}">${st[0]}</span></div>
-    <div class="fusal"><div><span class="sm mut">Salário inicial</span><div class="fub">${f.salario == null ? '<span class="mut" style="font-size:16px">não definido</span>' : brl(f.salario)}</div></div><span class="sp"></span><button class="btn s" id="fusalb">${f.salario == null ? 'Definir' : 'Editar'}</button></div>
+    ${SAL ? `<div class="fusal"><div><span class="sm mut">Salário inicial</span><div class="fub">${f.salario == null ? '<span class="mut" style="font-size:16px">não definido</span>' : brl(f.salario)}</div></div><span class="sp"></span><button class="btn s" id="fusalb">${f.salario == null ? 'Definir' : 'Editar'}</button></div>` : ''}
     ${f.status === 'pendente' && GER ? `<div class="fupend">Enviado pelo formulário em ${fdy(f.criado_em)}. Confira os dados, defina o setor e a data de admissão para ativar.<button class="btn p s" id="fuativar">Conferir e ativar</button></div>` : ''}
     <div class="fug">${it('Nascimento', f.nascimento && `${fdy(f.nascimento)} (${anosEntre(f.nascimento, today())} anos)`)}${it('CPF', f.cpf && fmtCpf(f.cpf))}${it('Telefone', f.telefone && fmtTel(f.telefone))}${it('E-mail', f.email)}${it('Cargo', f.cargo)}${it('Conta no sistema', f.perfil_id ? CTS.find((c) => c.id === f.perfil_id)?.nome || 'ligada' : '')}${it('Código', f.codigo)}${it('Avatar', f.avatar)}${it('Agente no sistema', AGS.find((a) => a.id === f.agente_id)?.nome)}
       ${it('Contato de emergência', [f.emergencia_nome, f.emergencia_parentesco && `(${f.emergencia_parentesco})`, f.emergencia_telefone && fmtTel(f.emergencia_telefone)].filter(Boolean).join(' '))}</div>
@@ -225,7 +227,7 @@ function formFuncionario(render, f, ativar) {
       <label class="f" id="fueqw">Equipe<select name="equipe_id"><option value="">Escolha</option>${EQS.map((e) => `<option value="${e.id}" ${f?.equipe_id === e.id ? 'selected' : ''}>${esc(e.nome)}</option>`).join('')}</select></label>
       <label class="f">Cargo<select name="cargo" required><option value="">Escolha</option>${CARGOS.map((c) => `<option ${(f?.cargo || cargoPadrao(f)) === c ? 'selected' : ''}>${c}</option>`).join('')}</select><span class="sm mut">Define a sigla do código (AG, CLO, HD, SUP…)</span></label></div>
       <div class="fr"><label class="f">Data de admissão<input name="admissao" required value="${curta(f?.admissao)}" ${DTA}></label>
-      <label class="f">Salário inicial (R$)<input type="number" name="salario" min="0" step="0.01" inputmode="decimal" value="${f?.salario ?? ''}" placeholder="0,00"></label></div>
+      ${SAL ? `<label class="f">Salário inicial (R$)<input type="number" name="salario" min="0" step="0.01" inputmode="decimal" value="${f?.salario ?? ''}" placeholder="0,00"></label>` : ''}</div>
       <label class="f">Agente no sistema<select name="agente_id"><option value="">Não é agente / não ligado</option>${AGS.filter((a) => a.id === f?.agente_id || !F.some((x) => x.agente_id === a.id)).map((a) => `<option value="${a.id}" ${f?.agente_id === a.id ? 'selected' : ''}>${esc(a.nome)}${a.papel === 'closer' ? ' (closer)' : ''}</option>`).join('')}</select><span class="sm mut">O sistema liga sozinho pelo nome ou avatar; escolha aqui só se não ligou ou ligou errado.</span></label>
       <label class="f" id="fuctw">Conta no sistema<select name="perfil_id"><option value="">Não tem conta / não ligada</option>${CTS.filter((c) => c.id === f?.perfil_id || !c.ligada_a || c.ligada_a === f?.id).map((c) => `<option value="${c.id}" ${f?.perfil_id === c.id ? 'selected' : ''}>${esc(c.nome)} (${esc(c.funcao)})</option>`).join('')}</select><span class="sm mut">Para quem já usa o sistema (STO, diretoria, financeiro, suporte, heads): liga a ficha à conta, e a pessoa aparece uma vez só, com o nome do sistema e o mesmo código.</span></label>
       <label class="f">Observações<textarea name="obs" rows="2" maxlength="600">${esc(f?.obs || '')}</textarea></label></fieldset>
@@ -235,7 +237,7 @@ function formFuncionario(render, f, ativar) {
   const eqv = () => { $('#fueqw').style.display = porEq() ? '' : 'none'; $('#ffu').equipe_id.required = porEq(); }; eqv(); $('#ffu').setor_id.onchange = eqv;
   $('#ffu').addEventListener('submit', async (ev) => {
     ev.preventDefault(); const fm = ev.target, o = lerCampos(fm), err = checarCampos(o); if (err) return ($('#fferr').textContent = err);
-    o.equipe_id = porEq() ? fm.equipe_id.value || null : null; o.agente_id = fm.agente_id.value || null; o.perfil_id = o.agente_id ? null : fm.perfil_id.value || null; o.salario = fm.salario.value === '' ? null : +fm.salario.value;
+    o.equipe_id = porEq() ? fm.equipe_id.value || null : null; o.agente_id = fm.agente_id.value || null; o.perfil_id = o.agente_id ? null : fm.perfil_id.value || null; if (SAL) o.salario = fm.salario.value === '' ? null : +fm.salario.value;
     o.setor_id = fm.setor_id.value || null; o.cargo = fm.cargo.value || null; o.admissao = lerData(fm.admissao.value) ?? null;
     if (lerData(fm.admissao.value) === undefined) return ($('#fferr').textContent = 'Confira a data de admissão (dd/mm/aa).'); o.obs = fm.obs.value.trim() || null;
     if (!f || ativar) o.status = 'ativo';
@@ -337,7 +339,7 @@ export async function acoesFuncionarios(e, ctx, render) {
   if (b.id === 'funovo' && GER) return formFuncionario(render);
   if (b.id === 'fulink' && GER) return verLinks(render);
   if (b.id === 'fusetores' && GER) return verSetores(render);
-  if (b.id === 'furegras' && GER) return regrasRemuneracao(render);
+  if (b.id === 'furegras' && PF === 'suporte') return regrasRemuneracao(render);
   if (b.dataset.fu) { const f = F.find((x) => x.id === b.dataset.fu); if (f) return verFicha(f, render); }
 }
 
