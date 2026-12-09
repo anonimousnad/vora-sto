@@ -4,7 +4,8 @@
 import { sb, tudo } from '../sb.js';
 import { $, esc, toast, modal, closeM, lembrar } from '../ui.js';
 
-const UI = lembrar('inventario', { busca: '', cat: '', sit: '' }, ['cat', 'sit']);
+const UI = lembrar('inventario', { busca: '', cat: '', sit: '', aba: 'itens' }, ['cat', 'sit', 'aba']);
+let defineCod = false;
 const SITS = [['Em uso', 'ok'], ['Em estoque', ''], ['Em manutenção', 'yl'], ['Baixado', 'ln']];
 let IT = [], CAT = [], LOC = [], COL = [], gere = false;
 
@@ -34,7 +35,9 @@ export async function paginaInventario(ctx) {
   IT = it.data || []; CAT = ca.data || []; LOC = lo.data || []; COL = co.data || [];
 
   const top = `<div class="top"><div><h1>Inventário</h1><div class="sub">${IT.filter((i) => i.situacao !== 'Baixado').length} itens · com alguém, o item leva o código da pessoa (ex.: HS-AG-005)</div></div>
-    <div class="ctrls">${gere ? '<button class="btn p" data-ivnovo>Novo item</button>' : ''}</div></div>`;
+    <div class="ctrls"><div class="segm"><button data-iva="itens" class="${UI.aba !== 'codigos' ? 'on' : ''}">Itens</button><button data-iva="codigos" class="${UI.aba === 'codigos' ? 'on' : ''}">Códigos</button></div>${gere && UI.aba !== 'codigos' ? '<button class="btn p" data-ivnovo>Novo item</button>' : ''}</div></div>`;
+  defineCod = ['admin', 'financeiro', 'ti'].includes(ctx.perfil.perfil);
+  if (UI.aba === 'codigos') return top + await abaCodigos();
   const filtros = `<div class="row mb" style="gap:8px;flex-wrap:wrap">
     <input id="ivbusca" type="text" placeholder="Buscar código, item ou pessoa" value="${esc(UI.busca)}" style="max-width:300px">
     <select id="ivcat"><option value="">Todas as categorias</option>${CAT.map((c) => `<option value="${c.prefixo}" ${UI.cat === c.prefixo ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select>
@@ -81,11 +84,32 @@ function filtrarBusca() {
   const z = $('#ivvazio'); if (z) z.style.display = n ? 'none' : '';
 }
 
+async function abaCodigos() {
+  const { data, error } = await sb.rpc('colaboradores_codigos');
+  if (error) return `<div class="card">Não foi possível carregar os códigos: ${esc(error.message)}</div>`;
+  const L = data || [], sem = L.filter((x) => !x.codigo).length;
+  return `<div class="card"><div class="row mb" style="gap:8px;flex-wrap:wrap"><h2 style="margin:0">Códigos dos colaboradores</h2><span class="sp"></span><span class="sm mut">${L.length - sem} com código · ${sem} sem</span></div>
+    <p class="sm mut" style="margin-top:0">Formato SIGLA-000 pela função: AG (agente), CLO (closer), HD (head), SUP (suporte), STO, TI, DIR (diretoria), FIN (financeiro). ${defineCod ? 'Digite e saia do campo para salvar. Os itens com a pessoa acompanham o código novo.' : ''}</p>
+    <div class="scroll"><table class="t fut"><thead><tr><th>Código</th><th>Nome</th><th>Função</th><th>Equipe / setor</th><th class="n">Itens</th></tr></thead><tbody>
+    ${L.map((x) => `<tr><td style="width:9em">${defineCod ? `<input type="text" class="ivcod" data-ivc="${x.origem}|${x.id}" value="${esc(x.codigo || '')}" placeholder="${x.funcao === 'Closer' ? 'CLO' : x.funcao === 'Agente' ? 'AG' : ({ STO: 'STO', Diretoria: 'DIR', Financeiro: 'FIN', Suporte: 'SUP', Head: 'HD', TI: 'TI' }[x.funcao] || 'SIG')}-000" maxlength="9" style="width:8em;text-transform:uppercase">` : `<b>${esc(x.codigo || '—')}</b>`}</td>
+      <td>${esc(x.nome)}</td><td>${esc(x.funcao || '')}</td><td>${esc(x.equipe || '')}</td><td class="n">${x.codigo ? IT.filter((i) => i.responsavel === x.codigo && i.situacao !== 'Baixado').length || '—' : '—'}</td></tr>`).join('')}
+    </tbody></table></div></div>`;
+}
+
 export function acoesInventario(e, ctx, render) {
   if (ctx.rota !== 'inventario') return;
   if (e.type === 'input' && e.target.id === 'ivbusca') { UI.busca = e.target.value; return filtrarBusca(); }
   if (e.type === 'change' && e.target.id === 'ivcat') { UI.cat = e.target.value; return render(); }
   if (e.type === 'change' && e.target.id === 'ivsit') { UI.sit = e.target.value; return render(); }
+  if (e.type === 'change' && e.target.dataset?.ivc) {
+    const [origem, id] = e.target.dataset.ivc.split('|'), inp = e.target;
+    sb.rpc('definir_codigo', { p_origem: origem, p_id: id, p_codigo: inp.value }).then(({ data, error }) => {
+      if (error) { toast(error.message); inp.focus(); return; }
+      inp.value = data || ''; toast(data ? `Código ${data} salvo.` : 'Código removido.');
+    });
+    return;
+  }
+  if (e.type === 'click') { const a = e.target.closest('[data-iva]'); if (a) { UI.aba = a.dataset.iva; return render(); } }
   if (e.type !== 'click' || !gere) return;
   if (e.target.closest('[data-ivnovo]')) return formItem(render);
   const tr = e.target.closest('tr[data-iv]'); if (tr?.dataset.iv) { const i = IT.find((x) => x.id === tr.dataset.iv); if (i) formItem(render, i); }

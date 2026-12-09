@@ -1,7 +1,7 @@
 -- VORA STO · Códigos de colaborador pela sigla do cargo (AG-001, SUP-001…) e inventário simples (perfil financeiro, que hoje cuida da TI).
 --
--- Códigos: agentes (AG) e closers (CLO) ativos recebem um código único e permanente, por equipe e ordem.
--- Novos agentes recebem o próximo da sigla. A ficha em Funcionários usa o código do agente ligado a ela; quem não é
+-- Códigos: definidos à mão no início (Inventário → Códigos). A numeração automática fica desligada até
+-- a configuração codigo_automatico ser ligada (atualização seguinte). A ficha em Funcionários usa o código do agente ligado a ela; quem não é
 -- agente (suporte, diretoria…) recebe um código próprio quando a ficha fica ativa.
 --
 -- Inventário: código <PREFIXO>-<0000> por categoria, responsável (código do colaborador) ou local, situação e
@@ -42,15 +42,6 @@ update public.agentes set codigo = null where codigo like 'COL-%';
 drop function if exists public.novo_codigo_colaborador();
 drop sequence if exists public.seq_colaborador;
 
-do $$
-declare r record;
-begin
-  for r in select a.id, a.papel from public.agentes a left join public.equipes e on e.id = a.equipe_id
-            where a.codigo is null and a.ativo
-            order by (a.papel = 'closer'), e.ordem nulls last, a.ordem, a.nome loop
-    update public.agentes set codigo = public.novo_codigo_colaborador(case when r.papel = 'closer' then 'CLO' else 'AG' end) where id = r.id;
-  end loop;
-end $$;
 
 -- agente novo: se a ficha dele em Funcionários (pelo avatar ou nome) já ganhou código, usa o mesmo
 create or replace function public.codigo_agente_novo() returns trigger language plpgsql security definer set search_path = public as $$
@@ -96,14 +87,6 @@ drop trigger if exists func_codigo on public.funcionarios;
 drop trigger if exists zz_func_codigo on public.funcionarios;
 create trigger zz_func_codigo before insert or update of agente_id, status, codigo, avatar, setor_id on public.funcionarios for each row execute function public.codigo_funcionario();
 update public.funcionarios f set codigo = a.codigo from public.agentes a where f.agente_id = a.id and a.codigo is not null and f.codigo is distinct from a.codigo;
-do $$
-declare r record;
-begin
-  for r in select id from public.funcionarios where codigo is null and agente_id is null and status <> 'desligado'
-            and (status = 'ativo' or nullif(trim(avatar), '') is not null) order by admissao nulls last, nome loop
-    update public.funcionarios set codigo = null where id = r.id;   -- o gatilho atribui
-  end loop;
-end $$;
 
 -- contas que não são agente (STO, diretoria, financeiro, suporte, heads, TI) também têm equipamentos
 create or replace function public.sigla_perfil(p text) returns text language sql immutable as $$
@@ -125,21 +108,7 @@ begin
 end $$;
 drop trigger if exists perfil_codigo on public.perfis;
 update public.perfis set codigo = null where codigo like 'COL-%';
-do $$
-declare r record;
-begin
-  for r in select id from public.perfis where codigo is null and ativo and public.sigla_perfil(perfil) is not null order by criado_em, nome loop
-    update public.perfis set codigo = null where id = r.id;
-  end loop;
-end $$;
 create trigger perfil_codigo before insert or update of perfil, ativo, codigo, nome on public.perfis for each row execute function public.codigo_perfil();
-do $$
-declare r record;
-begin
-  for r in select id from public.perfis where codigo is null and ativo and public.sigla_perfil(perfil) is not null order by criado_em, nome loop
-    update public.perfis set codigo = null where id = r.id;
-  end loop;
-end $$;
 
 -- ---------- inventário ----------
 create or replace function public.inv_gere() returns boolean language sql stable security definer set search_path = public as $$

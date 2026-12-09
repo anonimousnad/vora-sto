@@ -106,6 +106,15 @@ function rpc(nome, b) {
   const p = demoAtivo();
   switch (nome) {
     case 'agora': return new Date().toISOString();
+    case 'colaboradores_codigos': return tab('agentes').filter((a) => a.ativo).map((a) => ({ origem: 'agente', id: a.id, nome: a.nome, funcao: a.papel === 'closer' ? 'Closer' : 'Agente', equipe: tab('equipes').find((e) => e.id === (a.equipe_id || a.escopo_equipe_id))?.nome || 'Geral', codigo: a.codigo || null }))
+      .concat([{ origem: 'perfil', id: UID, nome: 'Demonstração', funcao: 'STO', equipe: '—', codigo: null }]);
+    case 'definir_codigo': {
+      const novo = String(b.p_codigo || '').toUpperCase().replace(/\s/g, '') || null;
+      if (novo && !/^[A-Z]{2,4}-\d{1,4}$/.test(novo)) return { __erro: 'Use o formato SIGLA-000 (ex.: AG-001, SUP-002, STO-020).' };
+      const a = tab('agentes').find((x) => x.id === b.p_id); if (novo && tab('agentes').some((x) => x.codigo === novo && x !== a)) return { __erro: `O código ${novo} já é de outra pessoa.` };
+      if (a) { const velho = a.codigo; a.codigo = novo; tab('inv_itens').forEach((i) => { if (velho && i.responsavel === velho) { i.responsavel = novo; i.codigo = novo ? `${i.prefixo}-${novo}` : i.codigo; } }); }
+      return novo;
+    }
     case 'ponto_pessoas': return pessoasPonto();
     case 'ponto_dias_expediente': return [...new Set(tab('ponto_batidas').filter((x) => x.dia >= b.p_ini && x.dia <= b.p_fim).map((x) => x.dia))].sort();
     case 'bater_ponto': {
