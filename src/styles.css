@@ -964,3 +964,8 @@ table.fut tr.clk:hover td{background:var(--sf2)}
 .kpi.al{border-color:var(--co);box-shadow:inset 3px 0 0 var(--co)}
 .lnk{background:none;border:0;color:var(--co);text-decoration:underline;cursor:pointer;padding:0}
 @media (max-width:640px){.ppslots{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.pfx{display:flex;align-items:center;gap:14px;background:var(--co);color:#fff;border-radius:14px;padding:14px 18px;margin-bottom:14px;text-decoration:none;box-shadow:0 6px 18px rgba(255,90,60,.25)}
+.pfx b{display:block;font-size:18px}.pfx small{opacity:.9}.pfx .pfxi{font-size:26px}
+.pfx .pfxb{margin-left:auto;background:#fff;color:var(--co);font-weight:700;border-radius:10px;padding:9px 14px;white-space:nowrap}
+.pfx.ok{background:#E3F1E5;color:#1E6B43;box-shadow:none;padding:8px 14px;font-weight:600;font-size:14px}
+@media (max-width:640px){.pfx{flex-wrap:wrap}.pfx .pfxb{margin-left:0;width:100%;text-align:center}}

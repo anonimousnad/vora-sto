@@ -27,7 +27,7 @@ import { conferirAniversario } from './festa.js';
 import { acoesEvolucao } from './evolucao.js';
 import { paginaMinhaProd, acoesMinhaProd } from './paginas/minhaprod.js';
 import { datasBR } from './datas.js';
-import { paginaMeuPonto, acoesMeuPonto, paginaPonto, acoesPonto } from './paginas/ponto.js';
+import { paginaMeuPonto, acoesMeuPonto, paginaPonto, acoesPonto, proximaBatida, faixaPonto } from './paginas/ponto.js';
 import { paginaInventario, acoesInventario, posInventario } from './paginas/inventario.js';
 import { setDonoNotif, lerNotif, limparNotif, marcarLidas } from './avisos.js';
 import { paginaMeusFeedbacks, paginaMinhasOcorrencias, acoesMeus } from './paginas/meus.js';
@@ -44,8 +44,9 @@ const ROTAS = [
   ['relatorios', 'Relatórios', 'rel'], ['configuracoes', 'Configurações', 'cfg'],
 ];
 const GRUPOS = [
+  ['Ponto', ['ponto', 'pontogestao']],
   ['Resultado', ['eu', 'minhaequipe', 'minhaprod', 'resultados', 'pote', 'financeiro', 'head', 'painel', 'produtividade']],
-  ['Pessoas', ['ponto', 'pontogestao', 'feedbacks', 'eu', 'agente', 'tarefas', 'meusfeedbacks', 'minhasocorrencias', 'ligacoes', 'habilidades', 'qualidade', 'recrutamento', 'funcionarios']],
+  ['Pessoas', ['feedbacks', 'eu', 'agente', 'tarefas', 'meusfeedbacks', 'minhasocorrencias', 'ligacoes', 'habilidades', 'qualidade', 'recrutamento', 'funcionarios']],
   ['Gestão', ['folha', 'promocoes', 'inventario', 'importacoes', 'relatorios', 'configuracoes']],
 ];
 
@@ -177,7 +178,10 @@ export async function render() {
   if (!ctx.perfil) { ctx.rota = 'login'; app.innerHTML = telaLogin(); fixLogos(); $('#lnome')?.focus(); return; }
   const anterior = ctx.rota;
   if (rota === 'liderancas' || rota === 'equipes') { history.replaceState(null, '', '#feedbacks'); return render(); }
-  ctx.rota = pode(rota) ? rota : (PERFIS[ctx.perfil?.perfil]?.rotas[0] || 'resultados');
+  // quem bate ponto e ainda tem batida pendente hoje entra direto em Meu ponto
+  const pb = await proximaBatida(ctx).catch(() => null);
+  const rotaIni = !rota && pb?.prox && pode('ponto') ? 'ponto' : rota;
+  ctx.rota = pode(rotaIni) ? rotaIni : (PERFIS[ctx.perfil?.perfil]?.rotas[0] || 'resultados');
   if (ctx.perfil && rota !== ctx.rota) history.replaceState(null, '', '#' + ctx.rota);
   const mesma = anterior === ctx.rota;
   const y = window.scrollY, ym = document.querySelector('.main')?.scrollTop || 0;
@@ -186,7 +190,8 @@ export async function render() {
   if (ctx.perfil.perfil === 'admin') { const { count } = await sb.from('apuracao_pendencias').select('*', { count: 'exact', head: true }); ctx.pendencias = count || 0; }
   const [corpo, nao, pg, pm] = await Promise.all([pagina(ctx.rota), contarNaoOuvidas(ctx).catch(() => 0), contarPagamentos(ctx).catch(() => 0), pendenciasMes(ctx).catch(() => [])]);
   ctx.naoOuvidas = nao; ctx.pagamentos = pg; ctx.pendMes = pm;
-  app.innerHTML = shell(faixaDemo() + faixaPendencias(pm) + corpo);
+  const fp = await faixaPonto(ctx, pb).catch(() => '');
+  app.innerHTML = shell(faixaDemo() + fp + faixaPendencias(pm) + corpo);
   setDonoNotif(ctx.perfil.id);
   if (pm.length && !tourPendente(ctx.perfil)) avisarPendencias(ctx, pm);
   if (!tourPendente(ctx.perfil)) avisoPote(ctx).catch(() => {});

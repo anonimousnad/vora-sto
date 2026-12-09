@@ -27,6 +27,8 @@ const TELA = {
     suporte: 'Valide os clientes de perfil alto, confira as contas que saíram da planilha (reembolso ou manter) e crie campanhas do mês.',
     admin: 'Valide os clientes de perfil alto e confira as contas que saíram da planilha (reembolso ou manter).',
     diretoria: 'Resumo do pote de ouro e das promoções do mês. Você também pode criar campanhas do mês.' },
+  ponto: { _: 'Seu ponto: bata as 6 batidas do dia (entrada, almoço, volta, pausa, volta e saída). Cada uma só uma vez; se errar, peça a correção no espelho.' },
+  pontogestao: { _: 'Presença de todos: quem bateu hoje, atrasos, faltas, correções, justificativas, banco de horas e espelho para imprimir.', diretoria: 'Acompanhe a presença: atrasos, faltas, banco de horas e espelho de ponto.' },
   painel: { _: 'Resumo do dia: quem está produzindo, faixas de tempo falado e marcações.', suporte: 'Aniversariantes do mês, quem completa ano de casa, férias vencendo ou agendadas e o calendário da equipe.' },
   produtividade: { _: 'Tempo falado, contatos e discagens por agente e por dia.' },
   feedbacks: { _: 'Equipes, heads e agentes num só lugar. Clique no agente para abrir a ficha com resumo, feedbacks, habilidades, tarefas e ocorrências.',

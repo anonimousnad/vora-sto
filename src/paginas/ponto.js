@@ -425,6 +425,23 @@ export function acoesPonto(e, ctx, render) {
   }
 }
 
+/* ---------- destaque no topo de todas as telas: próxima batida de hoje ---------- */
+export const BATEM = ['agente', 'closer', 'suporte', 'ti'];
+export async function proximaBatida(ctx) {
+  if (!BATEM.includes(ctx.perfil?.perfil) || dow(today()) === 0) return null;
+  const { data, error } = await sb.from('ponto_batidas').select('tipo').eq('perfil_id', ctx.perfil.id).eq('dia', today());
+  if (error) return null;
+  const feitas = new Set((data || []).map((b) => b.tipo)), ordem = TIPOS.map(([k]) => k);
+  const ult = Math.max(-1, ...[...feitas].map((k) => ordem.indexOf(k)));
+  return { prox: ordem[ult + 1] || null, feitas: feitas.size };
+}
+export async function faixaPonto(ctx, pb) {
+  if (!pb || ctx.rota === 'ponto') return '';
+  if (!pb.prox) return `<a class="pfx ok" href="#ponto">${'<span>✓</span>'} Ponto de hoje completo</a>`;
+  const cfg = await config().catch(() => PADRAO);
+  return `<a class="pfx" href="#ponto"><span class="pfxi">⏱</span><span><b>Bater ponto · ${esc(nomeTipo(pb.prox))}</b><small>previsto ${cfg[pb.prox]} · ${pb.feitas} de 6 batidas hoje</small></span><span class="pfxb">Bater agora ›</span></a>`;
+}
+
 /* resumo para o suporte: alertas e pedidos de correção do mês */
 export async function resumoPontoSuporte() {
   try {
