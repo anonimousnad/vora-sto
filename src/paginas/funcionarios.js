@@ -7,7 +7,7 @@ import { $, esc, fdy, today, toast, modal, closeM, ini, MES, pl, LOGO, lembrar, 
 import { regrasRemuneracao } from './financeiro.js';
 import { resumoPontoSuporte } from './ponto.js';
 
-const UI = lembrar('funcionarios', { aba: 'ativos', setor: '', busca: '', cal: null, fmes: null, grupo: '' }, ['aba', 'setor', 'fmes', 'grupo']);
+const UI = lembrar('funcionarios', { aba: 'ativos', setor: '', busca: '', cal: null, fmes: null, grupo: '', fvis: 'cal' }, ['aba', 'setor', 'fmes', 'grupo', 'fvis']);
 let F = [], FER = [], SET = [], EQS = [], AGS = [], CTS = [], LNK = [], GER = false, SAL = true, PF = '';
 /* o STO gerencia as fichas, mas não vê salário: a consulta dele nem traz a coluna */
 const COLS_SEM_SALARIO = 'id, nome, nascimento, cpf, telefone, email, cep, logradouro, numero, complemento, bairro, cidade, uf, avatar, emergencia_nome, emergencia_telefone, emergencia_parentesco, setor_id, equipe_id, admissao, desligamento, status, origem, consentimento_em, obs, criado_em, atualizado_em, agente_id, codigo, cargo, perfil_id';
@@ -338,6 +338,9 @@ export async function acoesFuncionarios(e, ctx, render) {
   const b = e.target.closest('button, tr[data-fu]'); if (!b) return;
   if (b.dataset.fua) { UI.aba = b.dataset.fua; return render(); }
   if (b.dataset.fcm != null) { const [y, m] = (UI.fmes || today().slice(0, 7)).split('-').map(Number), k = +b.dataset.fcm, d = new Date(y, m - 1 + k, 1); UI.fmes = k === 0 ? null : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; return render(); }
+  if (b.dataset.fvis) { UI.fvis = b.dataset.fvis; if (b.dataset.fvis === 'ano') UI.fano = +(UI.fmes || today()).slice(0, 4); return render(); }
+  if (b.dataset.fca) { UI.fano = (UI.fano || +today().slice(0, 4)) + +b.dataset.fca; return render(); }
+  if (b.dataset.fmes) { UI.fmes = b.dataset.fmes; UI.fvis = 'cal'; return render(); }
   if (b.id === 'fuprog' && GER) return formProgramar(render);
   if (b.dataset.fprog && GER) return formProgramar(render, b.dataset.fprog);
   if (b.dataset.fper) return verPeriodo(b.dataset.fper, render);
@@ -419,7 +422,25 @@ const nomeF = (f) => nomeSis(f, true) || f.nome;
 const CORES = ['#1D9E75', '#7F77DD', '#D4537E', '#378ADD', '#BA7517', '#D85A30', '#639922', '#888780'];
 const fimDe = (ini, dias) => addD(ini, dias - 1);
 
+/* visão do ano: mês a mês, quem sai de férias (Janeiro: fulano, ciclano…) */
+function feriasAno(y, grupos) {
+  const at = F.filter((f) => f.status === 'ativo' && (!UI.grupo || grupoDe(f) === UI.grupo));
+  const meses = MES.map((nome, i) => {
+    const mm = `${y}-${String(i + 1).padStart(2, '0')}`, ini = `${mm}-01`, fim = `${mm}-${String(new Date(y, i + 1, 0).getDate()).padStart(2, '0')}`;
+    const L = FER.filter((x) => x.tipo === 'gozo' && x.inicio <= fim && x.fim >= ini).map((x) => ({ x, f: at.find((f) => f.id === x.funcionario_id) })).filter((r) => r.f)
+      .map((r) => { const a = r.x.inicio > ini ? r.x.inicio : ini, b = r.x.fim < fim ? r.x.fim : fim; return { ...r, nm: diasEntre(a, b) + 1 }; }).sort((a, b) => (a.x.inicio < b.x.inicio ? -1 : 1));
+    return { nome, mm, L };
+  });
+  return `<div class="row mb" style="gap:8px;flex-wrap:wrap"><button class="btn s" data-fca="-1" aria-label="Ano anterior">‹</button><h2 style="margin:0;min-width:5em;text-align:center">${y}</h2><button class="btn s" data-fca="1" aria-label="Próximo ano">›</button>
+      <div class="segm"><button data-fvis="cal">Calendário</button><button data-fvis="ano" class="on">Ano</button></div><span class="sp"></span>
+      <select id="fugrp" aria-label="Equipe ou setor"><option value="">Todas as equipes e setores</option>${grupos.map((g) => `<option value="${g}" ${UI.grupo === g ? 'selected' : ''}>${esc(nomeGrupo(g))}</option>`).join('')}</select>
+      ${GER ? '<button class="btn p" id="fuprog">Programar férias</button>' : ''}</div>
+    <div class="grid g3">${meses.map((o) => `<div class="card"><div class="row" style="margin-bottom:6px"><button class="lnk" data-fmes="${o.mm}" style="font-weight:600;font-size:16px;text-decoration:none;color:inherit">${o.nome[0].toUpperCase() + o.nome.slice(1)}</button><span class="sp"></span><span class="bd2">${new Set(o.L.map((r) => r.f.id)).size}</span></div>
+      ${o.L.length ? `<div class="list">${o.L.map((r) => `<button class="li fcli" data-fper="${r.x.id}"><div class="tx"><b class="sm">${esc(nomeF(r.f))}</b><div class="sm mut">${fdy(r.x.inicio).slice(0, 5)} a ${fdy(r.x.fim).slice(0, 5)} · ${r.nm} ${r.nm === 1 ? 'dia' : 'dias'} no mês${r.x.status === 'programada' ? ' · programada' : ''}</div></div></button>`).join('')}</div>` : '<div class="empty sm">Ninguém de férias.</div>'}</div>`).join('')}</div>`;
+}
+
 function abaFerias() {
+  if (UI.fvis === 'ano') return feriasAno(UI.fano || +today().slice(0, 4), [...new Set(F.filter((f) => f.status === 'ativo').map(grupoDe))]);
   const mes = UI.fmes || today().slice(0, 7), [y, m] = mes.split('-').map(Number), ult = new Date(y, m, 0).getDate();
   const ini = `${mes}-01`, fim = `${mes}-${String(ult).padStart(2, '0')}`;
   const at = F.filter((f) => f.status === 'ativo' && (!UI.grupo || grupoDe(f) === UI.grupo));
@@ -446,7 +467,7 @@ function abaFerias() {
     .filter((o) => o.r && o.r.saldo > 0).sort((a, b) => (a.r.venc?.tipo === 'vencida' ? -1 : 0) - (b.r.venc?.tipo === 'vencida' ? -1 : 0) || (a.r.prox < b.r.prox ? -1 : 1)).slice(0, 12);
   const grupos = [...new Set(F.filter((f) => f.status === 'ativo').map(grupoDe))];
   return `<div class="row mb" style="gap:8px;flex-wrap:wrap"><button class="btn s" data-fcm="-1" aria-label="Mês anterior">‹</button><h2 style="margin:0;min-width:11em;text-align:center">${MES[m - 1]} de ${y}</h2><button class="btn s" data-fcm="1" aria-label="Próximo mês">›</button>
-      ${mes !== today().slice(0, 7) ? '<button class="btn s" data-fcm="0">Hoje</button>' : ''}<span class="sp"></span>
+      ${mes !== today().slice(0, 7) ? '<button class="btn s" data-fcm="0">Hoje</button>' : ''}<div class="segm"><button data-fvis="cal" class="on">Calendário</button><button data-fvis="ano">Ano</button></div><span class="sp"></span>
       <select id="fugrp" aria-label="Equipe ou setor"><option value="">Todas as equipes e setores</option>${grupos.map((g) => `<option value="${g}" ${UI.grupo === g ? 'selected' : ''}>${esc(nomeGrupo(g))}</option>`).join('')}</select>
       ${GER ? '<button class="btn p" id="fuprog">Programar férias</button>' : ''}</div>
     <div class="fcw"><div><div class="fcal">${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'].map((d) => `<div class="fcwd">${d}</div>`).join('')}${'<div></div>'.repeat(prim)}${dias.map(cel).join('')}</div>
