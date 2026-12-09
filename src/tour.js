@@ -57,6 +57,7 @@ export function tourPendente(p) { try { return !sessionStorage.getItem('sto.demo
 
 export function iniciarTour(ctx, rotulo) {
   const p = ctx.perfil; if (!p) return;
+  try { localStorage.setItem(chave(p), '1'); } catch { /* sem armazenamento */ }   // aparece sozinho uma vez só, mesmo se a página recarregar no meio
   const links = [...document.querySelectorAll('nav a[href^="#"]')];
   const passos = [{ t: `Bem-vindo, ${p.nome.split(' ')[0]}`, x: BOAS[p.perfil] || '' }];
   for (const a of links) {
