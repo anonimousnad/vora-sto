@@ -17,11 +17,11 @@ export const fmtCpf = (v) => { const d = so(v); return d.length === 11 ? `${d.sl
 const DTA = 'inputmode="numeric" data-mask="data" placeholder="dd/mm/aa" maxlength="10" autocomplete="off"';
 const fmtCep = (v) => { const d = so(v); return d.length === 8 ? `${d.slice(0, 5)}-${d.slice(5)}` : (v || ''); };
 const fmtTel = (v) => { const d = so(v).slice(0, 11); if (d.length < 3) return d; if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`; if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`; return `(${d.slice(0, 2)}) ${d.slice(2, 3)} ${d.slice(3, 7)}-${d.slice(7)}`; };
-export function cpfOk(v) {
-  const d = so(v); if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false;
-  for (const k of [9, 10]) { let s = 0; for (let i = 0; i < k; i++) s += +d[i] * (k + 1 - i); const r = (s * 10) % 11 % 10; if (r !== +d[k]) return false; }
-  return true;
-}
+/* CPF: só o formato (11 números); os dígitos verificadores não são conferidos */
+export function cpfOk(v) { return so(v).length === 11; }
+const CARGOS = ['Agente', 'Closer', 'Head', 'Suporte', 'STO', 'TI', 'Diretoria', 'Financeiro', 'Outro'];
+/* sugestão para fichas antigas sem cargo: ligado a agente → papel do agente */
+const cargoPadrao = (f) => (f?.agente_id ? (AGS.find((a) => a.id === f.agente_id)?.papel === 'closer' ? 'Closer' : 'Agente') : '');
 const anosEntre = (de, ate) => { const [y1, m1, d1] = de.split('-').map(Number), [y2, m2, d2] = ate.split('-').map(Number); return y2 - y1 - (m2 < m1 || (m2 === m1 && d2 < d1) ? 1 : 0); };
 const addAnos = (iso, n) => { const [y, m, d] = iso.split('-'); return `${+y + n}-${m}-${m === '02' && d === '29' ? '28' : d}`; };
 const diasEntre = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5);
@@ -75,7 +75,7 @@ export function lerCampos(form) {
 export function checarCampos(o) {
   if (!o.nome || o.nome.length < 2) return 'Informe o nome completo.';
   if (o.nascimento === undefined) return 'Confira a data de nascimento (dd/mm/aa).';
-  if (o.cpf && !cpfOk(o.cpf)) return 'CPF inválido. Confira os números.';
+  if (o.cpf && !cpfOk(o.cpf)) return 'CPF incompleto: precisa ter 11 números.';
   if (o.nascimento && (o.nascimento > today() || o.nascimento < '1930-01-01')) return 'Confira a data de nascimento.';
   if (o.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(o.email)) return 'Confira o e-mail.';
   return '';
@@ -193,7 +193,7 @@ function verFicha(f, render) {
   modal(`<div class="row" style="gap:12px"><span class="av">${esc(ini(f.nome))}</span><div><h2 style="margin:0">${esc(f.nome)}</h2><div class="sm mut">${esc(nomeSetor(f.setor_id, f.equipe_id))}${f.admissao ? ' · desde ' + fdy(f.admissao) + ' · ' + tempoCasa(f.admissao) : ''}</div></div><span class="sp"></span><span class="tag ${st[1]}">${st[0]}</span></div>
     <div class="fusal"><div><span class="sm mut">Salário inicial</span><div class="fub">${f.salario == null ? '<span class="mut" style="font-size:16px">não definido</span>' : brl(f.salario)}</div></div><span class="sp"></span><button class="btn s" id="fusalb">${f.salario == null ? 'Definir' : 'Editar'}</button></div>
     ${f.status === 'pendente' && GER ? `<div class="fupend">Enviado pelo formulário em ${fdy(f.criado_em)}. Confira os dados, defina o setor e a data de admissão para ativar.<button class="btn p s" id="fuativar">Conferir e ativar</button></div>` : ''}
-    <div class="fug">${it('Nascimento', f.nascimento && `${fdy(f.nascimento)} (${anosEntre(f.nascimento, today())} anos)`)}${it('CPF', f.cpf && fmtCpf(f.cpf))}${it('Telefone', f.telefone && fmtTel(f.telefone))}${it('E-mail', f.email)}${it('Código', f.codigo)}${it('Avatar', f.avatar)}${it('Agente no sistema', AGS.find((a) => a.id === f.agente_id)?.nome)}
+    <div class="fug">${it('Nascimento', f.nascimento && `${fdy(f.nascimento)} (${anosEntre(f.nascimento, today())} anos)`)}${it('CPF', f.cpf && fmtCpf(f.cpf))}${it('Telefone', f.telefone && fmtTel(f.telefone))}${it('E-mail', f.email)}${it('Cargo', f.cargo)}${it('Código', f.codigo)}${it('Avatar', f.avatar)}${it('Agente no sistema', AGS.find((a) => a.id === f.agente_id)?.nome)}
       ${it('Contato de emergência', [f.emergencia_nome, f.emergencia_parentesco && `(${f.emergencia_parentesco})`, f.emergencia_telefone && fmtTel(f.emergencia_telefone)].filter(Boolean).join(' '))}</div>
     <div class="fug1">${it('Endereço', end)}${f.obs ? it('Observações', f.obs) : ''}</div>
     ${ferias}
@@ -221,7 +221,8 @@ function formFuncionario(render, f, ativar) {
   const ativos = SET.filter((s) => s.ativo || s.id === f?.setor_id);
   modal(`<h2>${!f ? 'Cadastrar funcionário' : ativar ? 'Conferir e ativar' : 'Editar cadastro'}</h2><form class="form" id="ffu">
     <fieldset class="fus"><legend>Vínculo</legend><div class="fr"><label class="f">Setor<select name="setor_id" required><option value="">Escolha</option>${ativos.map((s) => `<option value="${s.id}" ${f?.setor_id === s.id ? 'selected' : ''}>${esc(s.nome)}</option>`).join('')}</select></label>
-      <label class="f" id="fueqw">Equipe<select name="equipe_id"><option value="">Escolha</option>${EQS.map((e) => `<option value="${e.id}" ${f?.equipe_id === e.id ? 'selected' : ''}>${esc(e.nome)}</option>`).join('')}</select></label></div>
+      <label class="f" id="fueqw">Equipe<select name="equipe_id"><option value="">Escolha</option>${EQS.map((e) => `<option value="${e.id}" ${f?.equipe_id === e.id ? 'selected' : ''}>${esc(e.nome)}</option>`).join('')}</select></label>
+      <label class="f">Cargo<select name="cargo" required><option value="">Escolha</option>${CARGOS.map((c) => `<option ${(f?.cargo || cargoPadrao(f)) === c ? 'selected' : ''}>${c}</option>`).join('')}</select><span class="sm mut">Define a sigla do código (AG, CLO, HD, SUP…)</span></label></div>
       <div class="fr"><label class="f">Data de admissão<input name="admissao" required value="${curta(f?.admissao)}" ${DTA}></label>
       <label class="f">Salário inicial (R$)<input type="number" name="salario" min="0" step="0.01" inputmode="decimal" value="${f?.salario ?? ''}" placeholder="0,00"></label></div>
       <label class="f">Agente no sistema<select name="agente_id"><option value="">Não é agente / não ligado</option>${AGS.filter((a) => a.id === f?.agente_id || !F.some((x) => x.agente_id === a.id)).map((a) => `<option value="${a.id}" ${f?.agente_id === a.id ? 'selected' : ''}>${esc(a.nome)}${a.papel === 'closer' ? ' (closer)' : ''}</option>`).join('')}</select><span class="sm mut">O sistema liga sozinho pelo nome ou avatar; escolha aqui só se não ligou ou ligou errado.</span></label>
@@ -233,7 +234,7 @@ function formFuncionario(render, f, ativar) {
   $('#ffu').addEventListener('submit', async (ev) => {
     ev.preventDefault(); const fm = ev.target, o = lerCampos(fm), err = checarCampos(o); if (err) return ($('#fferr').textContent = err);
     o.equipe_id = porEq() ? fm.equipe_id.value || null : null; o.agente_id = fm.agente_id.value || null; o.salario = fm.salario.value === '' ? null : +fm.salario.value;
-    o.setor_id = fm.setor_id.value || null; o.admissao = lerData(fm.admissao.value) ?? null;
+    o.setor_id = fm.setor_id.value || null; o.cargo = fm.cargo.value || null; o.admissao = lerData(fm.admissao.value) ?? null;
     if (lerData(fm.admissao.value) === undefined) return ($('#fferr').textContent = 'Confira a data de admissão (dd/mm/aa).'); o.obs = fm.obs.value.trim() || null;
     if (!f || ativar) o.status = 'ativo';
     const r = f ? await sb.from('funcionarios').update(o).eq('id', f.id) : await sb.from('funcionarios').insert({ ...o, origem: 'suporte' });
