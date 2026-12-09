@@ -55,6 +55,7 @@ export async function conferirAvisos(ctx, contarPagamentos) {
     const { data: ad } = await sb.from('funcionarios').select('avatar').eq('origem', 'formulario').gt('criado_em', E.desde).then((r) => r, () => ({ data: [] }));
     for (const f of (ad || []).slice(0, 3)) aviso('Formulário de admissão recebido', `${f.avatar ? f.avatar + ' enviou' : 'Chegou um formulário com'} os dados. Confira em Funcionários.`, 'funcionarios');
   }
+  if (['suporte', 'lider', 'diretoria'].includes(p.perfil)) await voltaDeFerias(p);
   E.desde = agora;
   for (const t of tar.slice(0, 3)) aviso('Tarefa nova para você', t.titulo + (t.prazo ? ` · prazo ${t.prazo.slice(8, 10)}/${t.prazo.slice(5, 7)}` : ''), 'tarefas');
   if (tar.length > 3) aviso(`Mais ${tar.length - 3} tarefas novas`, '', 'tarefas');
@@ -72,6 +73,23 @@ export async function conferirAvisos(ctx, contarPagamentos) {
     }
     E.vendas = ven.total;
   }
+}
+
+/* volta de férias: um dia antes (no último dia de férias), uma vez por dia, para suporte, heads (só a equipe) e diretoria.
+   Sem nome real fora de Colaboradores: usa o agente, a conta ou o avatar. */
+async function voltaDeFerias(p) {
+  const hoje = new Date().toLocaleDateString('sv'), k = `sto.voltaferias.${p.id}`;
+  try { if (localStorage.getItem(k) === hoje) return; } catch { /* segue */ }
+  const { data, error } = await sb.from('ferias').select('fim, funcionarios!inner(avatar, status, agentes(nome), perfis(nome, avatar))')
+    .eq('tipo', 'gozo').eq('status', 'confirmada').eq('fim', hoje).then((r) => r, () => ({ data: null, error: true }));
+  if (error) return;
+  try { localStorage.setItem(k, hoje); } catch { /* ok */ }
+  const nomes = (data || []).filter((x) => x.funcionarios?.status === 'ativo')
+    .map((x) => x.funcionarios.agentes?.nome || x.funcionarios.perfis?.avatar || x.funcionarios.perfis?.nome || x.funcionarios.avatar).filter(Boolean);
+  const sem = (data || []).length - nomes.length;
+  if (!data?.length) return;
+  const quem = nomes.length ? nomes.slice(0, 4).join(', ') + (nomes.length > 4 ? ` e mais ${nomes.length - 4}` : '') + (sem > 0 ? ` e mais ${sem}` : '') : `${data.length} ${data.length === 1 ? 'pessoa' : 'pessoas'}`;
+  aviso(data.length === 1 ? 'Volta de férias amanhã' : `${data.length} voltam de férias amanhã`, `${quem} ${data.length === 1 ? 'volta' : 'voltam'} amanhã.`, 'funcionarios');
 }
 
 /* som de dinheiro (sintetizado no navegador, sem arquivo): moedas caindo + "plim" */

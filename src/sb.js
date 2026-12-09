@@ -29,7 +29,7 @@ export const REGRAS = [
 
 export const PERFIS = {
   admin: { nome: 'Administradora', rotas: ['resultados', 'head', 'painel', 'produtividade', 'importacoes', 'feedbacks', 'habilidades', 'qualidade', 'alertas', 'relatorios', 'configuracoes', 'agente', 'equipes', 'ligacoes', 'tarefas', 'promocoes', 'recrutamento', 'inventario', 'funcionarios', 'pontogestao'] },
-  lider: { nome: 'Head', rotas: ['resultados', 'pote', 'head', 'painel', 'produtividade', 'feedbacks', 'habilidades', 'qualidade', 'relatorios', 'agente', 'equipes', 'ligacoes', 'tarefas', 'recrutamento', 'funcionarios', 'inventario'] },
+  lider: { nome: 'Head', rotas: ['resultados', 'pote', 'head', 'painel', 'produtividade', 'feedbacks', 'habilidades', 'qualidade', 'relatorios', 'agente', 'equipes', 'ligacoes', 'tarefas', 'recrutamento', 'funcionarios', 'inventario', 'pontogestao'] },
   diretoria: { nome: 'Diretoria', rotas: ['resultados', 'financeiro', 'promocoes', 'painel', 'produtividade', 'feedbacks', 'habilidades', 'qualidade', 'relatorios', 'agente', 'equipes', 'tarefas', 'recrutamento', 'funcionarios', 'inventario', 'pontogestao'] },
   agente: { nome: 'Agente', rotas: ['eu', 'ponto', 'minhaequipe', 'minhaprod', 'tarefas', 'meusfeedbacks', 'minhasocorrencias', 'ligacoes'] },
   financeiro: { nome: 'Financeiro', rotas: ['financeiro', 'resultados', 'folha', 'promocoes', 'inventario', 'agente', 'tarefas'] },

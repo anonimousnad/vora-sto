@@ -22,6 +22,8 @@ async function base() {
     lideranca_id: p === 'lider' ? 'L1' : null, agente_id: p === 'agente' ? 'a0' : p === 'closer' ? 'c1' : null }];
   if (p === 'lider') DB.funcionarios = (DB.funcionarios || []).filter((f) => f.equipe_id === 'tit');
   gerarPonto(p);
+  // férias que terminam hoje: para a demonstração do aviso de volta
+  { const h = new Date(), i = new Date(h); i.setDate(h.getDate() - 9); (DB.ferias ??= []).push({ id: 'vhoje', funcionario_id: 'f2', tipo: 'gozo', status: 'confirmada', inicio: i.toLocaleDateString('sv'), fim: h.toLocaleDateString('sv'), dias: 10 }); }
   return DB;
 }
 const tab = (n) => (DB[n] ??= []);
@@ -30,6 +32,7 @@ const tab = (n) => (DB[n] ??= []);
 function pessoasPonto() {
   const p = demoAtivo(), eu = DB.perfis[0];
   const L = (DB.agentes || []).filter((a) => a.ativo).map((a, i) => ({ id: a.id === eu.agente_id ? UID : a.id, nome: a.nome, perfil: a.papel, equipe: (DB.equipes || []).find((e) => e.id === (a.equipe_id || a.escopo_equipe_id))?.nome || 'Geral', agente_id: a.id, conta: i < 6 || a.id === eu.agente_id }));
+  if (p === 'lider') return L.filter((x) => (DB.agentes || []).find((a) => a.id === x.agente_id)?.equipe_id === 'tit');
   if (p === 'suporte') L.push({ id: UID, nome: 'Demonstração Suporte', perfil: 'suporte', equipe: 'Suporte', agente_id: null, conta: true }, { id: 'sup2', nome: 'Rita (suporte)', perfil: 'suporte', equipe: 'Suporte', agente_id: null, conta: true });
   return L;
 }

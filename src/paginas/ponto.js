@@ -260,11 +260,12 @@ export async function paginaPonto(ctx) {
   } catch (e) { return `<div class="card">Não foi possível carregar o ponto: ${esc(e.message)}</div>`; }
   const P = ps.data || [], nome = (id) => P.find((p) => p.id === id)?.nome || '—';
   const AN = Object.fromEntries(P.map((p) => [p.id, analisarPeriodo(p.id, ini, fim, D.BAT, D.J, D.EXP, cfg, { agenteId: p.agente_id, semConta: p.conta === false })]));
-  G = { gere, cfg, mes, ini, fim, P, D, AN, ctx, MED: med.data || [], SOL: sol.data || [] };
+  // head: só a própria equipe; lança/corrige batidas e decide correções, sem justificativas nem medidas
+  G = { gere, ajusta: gere || ctx.perfil.perfil === 'lider', cfg, mes, ini, fim, P, D, AN, ctx, MED: med.data || [], SOL: sol.data || [] };
   const pendentes = G.SOL.filter((s) => s.status === 'pendente');
   const alertas = calcularAlertas();
   const abas = [['hoje', 'Hoje'], ['alertas', `Alertas${alertas.length ? ` (${alertas.length})` : ''}`], ['correcoes', `Correções${pendentes.length ? ` (${pendentes.length})` : ''}`], ['justificativas', 'Justificativas'], ['espelho', 'Espelho'], ['banco', 'Banco de horas']];
-  const top = `<div class="top"><div><h1>Ponto</h1><div class="sub">${gere ? 'Presença, atrasos, faltas, correções e justificativas.' : 'Acompanhamento da presença.'} · ${nomeMes(mes)}</div></div>
+  const top = `<div class="top"><div><h1>Ponto</h1><div class="sub">${gere ? 'Presença, atrasos, faltas, correções e justificativas.' : ctx.perfil.perfil === 'lider' ? 'Ponto da sua equipe: ajuste batidas e decida as correções pedidas.' : 'Acompanhamento da presença.'} · ${nomeMes(mes)}</div></div>
     <div class="ctrls"><select id="pgmes">${meses().map((m) => `<option value="${m}" ${m === mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select></div></div>
     <div class="segm mb" style="flex-wrap:wrap">${abas.map(([k, n]) => `<button data-pga="${k}" class="${UI.aba === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
   if (!P.length) return top + '<div class="card"><div class="empty">Nenhum agente, closer, suporte ou TI ativo.</div></div>';
@@ -296,11 +297,11 @@ function abaHoje() {
     const B = {}; D.BAT.filter((b) => b.perfil_id === p.id && b.dia === hoje).forEach((b) => (B[b.tipo] = b));
     const r = analisarDia(hoje, B, justDe(D.J, p.id, hoje, p.agente_id), exp, cfg, hoje) || { st: '—', cls: '' };
     return `<tr><td>${pessoaCel(p)}</td>${TIPOS.map(([k]) => `<td class="n">${B[k] ? hSP(B[k].hora) : '<span class="mut">—</span>'}</td>`).join('')}<td><span class="tag ${r.cls}">${esc(r.st)}</span>${r.atraso ? ` <span class="sm mut">${r.atraso} min</span>` : ''}</td>
-      ${G.gere ? `<td><button class="btn s" data-pglanc="${p.id}|${hoje}">Lançar</button></td>` : ''}</tr>`;
+      ${G.ajusta ? `<td><button class="btn s" data-pglanc="${p.id}|${hoje}">Lançar</button></td>` : ''}</tr>`;
   }).join('');
   const nB = new Set(D.BAT.filter((b) => b.dia === hoje).map((b) => b.perfil_id)).size;
   return `<div class="card"><div class="row mb"><h2 style="margin:0">Hoje · ${curta(hoje)}</h2><span class="sp"></span><span class="sm mut">${nB} de ${P.length} com batida</span></div>
-    <div class="scroll"><table class="t fut"><thead><tr><th>Pessoa</th>${TIPOS.map(([k]) => `<th class="n">${CURTO[k]}</th>`).join('')}<th>Situação</th>${G.gere ? '<th></th>' : ''}</tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="scroll"><table class="t fut"><thead><tr><th>Pessoa</th>${TIPOS.map(([k]) => `<th class="n">${CURTO[k]}</th>`).join('')}<th>Situação</th>${G.ajusta ? '<th></th>' : ''}</tr></thead><tbody>${rows}</tbody></table></div>
     <p class="sm mut">Previsto: ${TIPOS.map(([k]) => cfg[k]).join(' · ')}. Se ninguém bater ponto num dia, ele não conta como expediente.</p></div>`;
 }
 
@@ -308,9 +309,9 @@ function abaAlertas(alertas) {
   if (!alertas.length) return '<div class="card"><div class="empty">Nenhum alerta no mês.</div></div>';
   return `<div class="list">${alertas.map((a, i) => `<div class="card"><div class="row" style="gap:12px;flex-wrap:wrap;align-items:flex-start">
     <span class="tag ${a.cor}">${a.corr ? 'Correções' : a.info ? 'Incompleto' : esc(a.motivo)}</span><div style="flex:1;min-width:16em">${a.p ? `<b>${esc(a.p.nome)}</b> · ` : ''}${esc(a.tx)}</div>
-    <div class="row" style="gap:6px;flex-wrap:wrap">${!G.gere ? '' : a.corr ? '<button class="btn s" data-pga="correcoes">Ver pedidos</button>'
+    <div class="row" style="gap:6px;flex-wrap:wrap">${!G.ajusta ? '' : a.corr ? '<button class="btn s" data-pga="correcoes">Ver pedidos</button>'
       : a.info ? a.inc.map((d) => `<button class="btn s" data-pglanc="${a.p.id}|${d}">Lançar ${curta(d).slice(0, 5)}</button>`).join('')
-      : `${a.just ? `<button class="btn s" data-pgjust="${a.p.id}">Justificar</button>` : ''}<button class="btn s" data-pgmed="${i}|Advertência">Advertir</button><button class="btn s" data-pgmed="${i}|Multa">Multar</button><button class="btn s" data-pgmed="${i}|Sem medida">Sem medida</button>`}</div></div></div>`).join('')}</div>
+      : !G.gere ? '' : `${a.just ? `<button class="btn s" data-pgjust="${a.p.id}">Justificar</button>` : ''}<button class="btn s" data-pgmed="${i}|Advertência">Advertir</button><button class="btn s" data-pgmed="${i}|Multa">Multar</button><button class="btn s" data-pgmed="${i}|Sem medida">Sem medida</button>`}</div></div></div>`).join('')}</div>
     ${G.MED.length ? `<div class="card" style="margin-top:12px"><h2>Medidas do mês</h2><div class="list">${G.MED.map((m) => `<div class="li"><div class="tx"><b class="sm">${esc(G.P.find((p) => p.id === m.perfil_id)?.nome || '')} · ${esc(m.medida)}${m.valor ? ' de R$ ' + (+m.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : ''}</b><div class="sm mut">${esc(m.motivo)} (${m.qtd})${m.obs ? ' · ' + esc(m.obs) : ''} · ${esc(m.por || '')}</div></div></div>`).join('')}</div></div>` : ''}`;
 }
 
@@ -319,7 +320,7 @@ function abaCorrecoes() {
   const pend = SOL.filter((s) => s.status === 'pendente'), hist = SOL.filter((s) => s.status !== 'pendente').slice(0, 40);
   const item = (s) => `<div class="li"><div class="tx"><b class="sm">${esc(nome(s.perfil_id))} · ${curta(s.dia)} · ${esc(nomeTipo(s.tipo))} para ${String(s.hora).slice(0, 5)}</b>
     ${s.status !== 'pendente' ? ` <span class="tag ${s.status === 'aprovada' ? 'ok' : 'co'}">${s.status}</span>` : ''}<div class="sm mut">${esc(s.motivo)}${s.resposta ? ` · resposta: ${esc(s.resposta)}` : ''}${s.decidido_nome ? ` · ${esc(s.decidido_nome)}` : ''}</div></div>
-    ${s.status === 'pendente' && (G.gere || podeDir) ? (s.perfil_id === eu ? '<span class="sm mut">outra pessoa decide</span>' : `<div class="ac row" style="gap:6px"><button class="btn s" data-pgdec="${s.id}|1">Aprovar</button><button class="btn s" data-pgdec="${s.id}|0">Recusar</button></div>`) : ''}</div>`;
+    ${s.status === 'pendente' && (G.ajusta || podeDir) ? (s.perfil_id === eu ? '<span class="sm mut">outra pessoa decide</span>' : `<div class="ac row" style="gap:6px"><button class="btn s" data-pgdec="${s.id}|1">Aprovar</button><button class="btn s" data-pgdec="${s.id}|0">Recusar</button></div>`) : ''}</div>`;
   return `<div class="card mb"><h2>Aguardando decisão</h2>${pend.length ? `<div class="list">${pend.map(item).join('')}</div>` : '<div class="empty">Nenhum pedido pendente.</div>'}</div>
     <div class="card"><h2>Decididos</h2>${hist.length ? `<div class="list">${hist.map(item).join('')}</div>` : '<p class="sm mut">Nenhum ainda.</p>'}</div>`;
 }
@@ -407,7 +408,7 @@ export function acoesPonto(e, ctx, render) {
   const a = e.target.closest('[data-pga]'); if (a) { UI.aba = a.dataset.pga; closeM(); return render(); }
   const v = e.target.closest('[data-pgver]'); if (v) { UI.pessoa = v.dataset.pgver; UI.aba = 'espelho'; return render(); }
   if (e.target.closest('#pgimp')) { const p = G.P.find((x) => x.id === UI.pessoa); return imprimirEspelho(p.nome, G.mes, G.AN[p.id], G.cfg); }
-  if (!G?.gere && !e.target.closest('[data-pgdec]')) return;
+  if (!G?.gere && !e.target.closest('[data-pgdec]') && !(G?.ajusta && e.target.closest('[data-pglanc]'))) return;
   const j = e.target.closest('[data-pgjust]'); if (j) return formJust(j.dataset.pgjust, render);
   const m = e.target.closest('[data-pgmed]'); if (m) { const [i, med] = m.dataset.pgmed.split('|'); return formMedida(calcularAlertas()[+i], med, render); }
   const l = e.target.closest('[data-pglanc]'); if (l) { const [pid, dia] = l.dataset.pglanc.split('|'); return formLancar(pid, dia, render); }
