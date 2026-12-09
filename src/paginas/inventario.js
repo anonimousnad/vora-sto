@@ -20,6 +20,13 @@ const proximo = (p, resp, id) => {
   const ns = outros.map((i) => i.codigo?.match(new RegExp(`^${p}-(\\d+)$`))?.[1]).filter(Boolean).map(Number);
   return `${p}-${String(Math.max(0, ...ns) + 1).padStart(4, '0')}`;
 };
+/* ordem numérica dos códigos: AG, CLO, HD, SUP, STO, DIR, FIN, TI; dentro de cada sigla, pelo número (AG-2 antes de AG-10) */
+const SIGLAS = ['AG', 'CLO', 'HD', 'SUP', 'STO', 'DIR', 'FIN', 'TI'];
+const chaveCol = (c) => { const m = String(c || '').match(/^([A-Z]+)-(\d+)/); return m ? [SIGLAS.indexOf(m[1]) < 0 ? 99 : SIGLAS.indexOf(m[1]), m[1], +m[2]] : [999, '', 0]; };
+const cmpChave = (a, b) => { for (let k = 0; k < a.length; k++) { if (a[k] < b[k]) return -1; if (a[k] > b[k]) return 1; } return 0; };
+/* itens: primeiro os que estão com alguém, na ordem do código da pessoa; depois os do local/estoque, por categoria e número */
+const chaveItem = (i) => { const n = +(String(i.codigo).match(/^[A-Z]+-(\d+)$/)?.[1] || 0), suf = +(String(i.codigo).match(/-(\d+)$/)?.[1] || 0);
+  return i.responsavel ? [0, ...chaveCol(i.responsavel), i.prefixo, String(i.codigo).split('-').length > 3 ? suf : 0] : [1, 0, '', 0, i.prefixo, n]; };
 const sem = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 export async function paginaInventario(ctx) {
@@ -32,7 +39,7 @@ export async function paginaInventario(ctx) {
   ]);
   const erro = [it, ca, lo, co].find((r) => r.error)?.error;
   if (erro) return `<div class="card">Não foi possível carregar o inventário: ${esc(erro.message)}</div>`;
-  IT = it.data || []; CAT = ca.data || []; LOC = lo.data || []; COL = co.data || [];
+  IT = (it.data || []).sort((a, b) => cmpChave(chaveItem(a), chaveItem(b))); CAT = ca.data || []; LOC = lo.data || []; COL = (co.data || []).sort((a, b) => cmpChave(chaveCol(a.codigo), chaveCol(b.codigo)));
 
   const top = `<div class="top"><div><h1>Inventário</h1><div class="sub">${IT.filter((i) => i.situacao !== 'Baixado').length} itens · com alguém, o item leva o código da pessoa (ex.: HS-AG-005)</div></div>
     <div class="ctrls"><div class="segm"><button data-iva="itens" class="${UI.aba !== 'codigos' ? 'on' : ''}">Itens</button><button data-iva="codigos" class="${UI.aba === 'codigos' ? 'on' : ''}">Códigos</button></div>${gere && UI.aba !== 'codigos' ? '<button class="btn p" data-ivnovo>Novo item</button>' : ''}</div></div>`;
@@ -87,7 +94,7 @@ function filtrarBusca() {
 async function abaCodigos() {
   const { data, error } = await sb.rpc('colaboradores_codigos');
   if (error) return `<div class="card">Não foi possível carregar os códigos: ${esc(error.message)}</div>`;
-  const L = data || [], sem = L.filter((x) => !x.codigo).length;
+  const L = (data || []).sort((a, b) => cmpChave(chaveCol(a.codigo), chaveCol(b.codigo)) || a.nome.localeCompare(b.nome)), sem = L.filter((x) => !x.codigo).length;
   return `<div class="card"><div class="row mb" style="gap:8px;flex-wrap:wrap"><h2 style="margin:0">Códigos dos colaboradores</h2><span class="sp"></span><span class="sm mut">${L.length - sem} com código · ${sem} sem</span></div>
     <p class="sm mut" style="margin-top:0">Formato SIGLA-000 pela função: AG (agente), CLO (closer), HD (head), SUP (suporte), STO, TI, DIR (diretoria), FIN (financeiro). ${defineCod ? 'Os códigos são gerados sozinhos; para corrigir, digite e saia do campo. Os itens com a pessoa acompanham o código novo.' : ''}</p>
     <div class="scroll"><table class="t fut"><thead><tr><th>Código</th><th>Nome</th><th>Função</th><th>Equipe / setor</th><th class="n">Itens</th></tr></thead><tbody>
