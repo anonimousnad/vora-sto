@@ -1,5 +1,5 @@
 /* Financeiro (hoje também TI): inventário simples. Código <PREFIXO>-<0000> por categoria, responsável pelo código
-   do colaborador (COL-0001) ou um local, situação e observações. Histórico gravado sozinho pelo banco.
+   do colaborador pela sigla do cargo (AG-001, SUP-001…) ou um local, situação e observações. Histórico gravado sozinho pelo banco.
    Financeiro cadastra e edita; diretoria e suporte só consultam (RLS). */
 import { sb, tudo } from '../sb.js';
 import { $, esc, toast, modal, closeM, fdt, lembrar } from '../ui.js';
@@ -60,7 +60,7 @@ function abaColab() {
 }
 
 function abaCodigos() {
-  return `<div class="card mb"><h2>Padrão dos códigos</h2><p class="sm">Itens: <b>PREFIXO-0000</b>, numeração própria de cada categoria, sem reaproveitar número de item baixado. O sistema gera o código ao salvar.<br>Colaboradores: <b>COL-0000</b>, atribuído sozinho a cada agente, closer e funcionário ativo.</p></div>
+  return `<div class="card mb"><h2>Padrão dos códigos</h2><p class="sm">Itens: <b>PREFIXO-0000</b>, numeração própria de cada categoria, sem reaproveitar número de item baixado. O sistema gera o código ao salvar.<br>Colaboradores: <b>SIGLA-000</b> pelo cargo, com numeração própria de cada sigla: AG (agente), CLO (closer), HD (head), SUP (suporte), STO, TI, DIR (diretoria), FIN (financeiro). Atribuído sozinho a cada agente, closer e funcionário ativo.</p></div>
     <div class="card mb"><h2>Categorias</h2><div class="scroll"><table class="t"><thead><tr><th>Categoria</th><th>Prefixo</th><th>Próximo código</th><th class="n">Itens</th></tr></thead><tbody>
     ${CAT.map((c) => `<tr><td>${esc(c.nome)}</td><td><b>${esc(c.prefixo)}</b></td><td>${proximo(c.prefixo)}</td><td class="n">${IT.filter((i) => i.prefixo === c.prefixo).length || '—'}</td></tr>`).join('')}</tbody></table></div></div>
     <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Locais</h2>${gere ? '<button class="btn s" data-ivlocal>Novo local</button>' : ''}</div>

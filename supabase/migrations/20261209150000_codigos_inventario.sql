@@ -1,7 +1,7 @@
--- VORA STO · Códigos de colaborador (COL-0001…) e inventário simples (perfil financeiro, que hoje cuida da TI).
+-- VORA STO · Códigos de colaborador pela sigla do cargo (AG-001, SUP-001…) e inventário simples (perfil financeiro, que hoje cuida da TI).
 --
--- Códigos: agentes e closers ativos recebem um código único e permanente — agentes por equipe e ordem, depois os
--- closers. Novos agentes recebem o próximo. A ficha em Funcionários usa o código do agente ligado a ela; quem não é
+-- Códigos: agentes (AG) e closers (CLO) ativos recebem um código único e permanente, por equipe e ordem.
+-- Novos agentes recebem o próximo da sigla. A ficha em Funcionários usa o código do agente ligado a ela; quem não é
 -- agente (suporte, diretoria…) recebe um código próprio quando a ficha fica ativa.
 --
 -- Inventário: código <PREFIXO>-<0000> por categoria, responsável (código do colaborador) ou local, situação e
@@ -9,28 +9,50 @@
 -- O financeiro cadastra e edita; diretoria e suporte consultam.
 
 -- ---------- códigos de colaborador ----------
-create sequence if not exists public.seq_colaborador;
+-- sigla do cargo + número próprio de cada sigla: AG-001 (agente), CLO-001 (closer), SUP-001 (suporte), STO-001,
+-- TI-001, DIR-001 (diretoria), FIN-001 (financeiro), HD-001 (head / operacional sem ser agente)
 alter table public.agentes add column if not exists codigo text;
 alter table public.funcionarios add column if not exists codigo text;
 create unique index if not exists agentes_codigo on public.agentes (codigo) where codigo is not null;
 
-create or replace function public.novo_codigo_colaborador() returns text language sql volatile as $$
-  select 'COL-' || lpad(nextval('public.seq_colaborador')::text, 4, '0')
+create or replace function public.sigla_setor(p_setor uuid) returns text language sql stable security definer set search_path = public as $$
+  select case public.nome_chave(coalesce(s.nome, ''))
+           when 'SUPORTE' then 'SUP' when 'STO' then 'STO' when 'TI' then 'TI' when 'DIRETORIA' then 'DIR'
+           when 'FINANCEIRO' then 'FIN' when 'OPERACIONAL' then 'HD' when '' then 'ADM'
+           else left(regexp_replace(public.nome_chave(s.nome), '[^A-Z]', '', 'g'), 3) end
+  from (select 1) x left join setores s on s.id = p_setor
 $$;
+
+create or replace function public.novo_codigo_colaborador(p_sigla text) returns text language plpgsql volatile security definer set search_path = public as $$
+declare n int;
+begin
+  perform pg_advisory_xact_lock(hashtext('codigo_colab_' || p_sigla));
+  select coalesce(max(substring(c from '(\d+)$')::int), 0) + 1 into n
+    from (select codigo c from agentes union all select codigo from funcionarios) x where c like p_sigla || '-%';
+  return p_sigla || '-' || lpad(n::text, 3, '0');
+end $$;
+
+-- refaz quem recebeu o padrão antigo (COL-0000), se a versão anterior desta atualização já tiver rodado
+drop trigger if exists func_codigo on public.funcionarios;
+drop trigger if exists agente_codigo on public.agentes;
+update public.funcionarios set codigo = null where codigo like 'COL-%';
+update public.agentes set codigo = null where codigo like 'COL-%';
+drop function if exists public.novo_codigo_colaborador();
+drop sequence if exists public.seq_colaborador;
 
 do $$
 declare r record;
 begin
-  for r in select a.id from public.agentes a left join public.equipes e on e.id = a.equipe_id
+  for r in select a.id, a.papel from public.agentes a left join public.equipes e on e.id = a.equipe_id
             where a.codigo is null and a.ativo
             order by (a.papel = 'closer'), e.ordem nulls last, a.ordem, a.nome loop
-    update public.agentes set codigo = public.novo_codigo_colaborador() where id = r.id;
+    update public.agentes set codigo = public.novo_codigo_colaborador(case when r.papel = 'closer' then 'CLO' else 'AG' end) where id = r.id;
   end loop;
 end $$;
 
 create or replace function public.codigo_agente_novo() returns trigger language plpgsql as $$
 begin
-  if new.codigo is null and new.ativo then new.codigo := public.novo_codigo_colaborador(); end if;
+  if new.codigo is null and new.ativo then new.codigo := public.novo_codigo_colaborador(case when new.papel = 'closer' then 'CLO' else 'AG' end); end if;
   return new;
 end $$;
 drop trigger if exists agente_codigo on public.agentes;
@@ -43,13 +65,19 @@ begin
     select codigo into c from agentes where id = new.agente_id;
     if c is not null then new.codigo := c; end if;
   end if;
-  if new.codigo is null and new.status = 'ativo' then new.codigo := public.novo_codigo_colaborador(); end if;
+  if new.codigo is null and new.status = 'ativo' and new.agente_id is null then new.codigo := public.novo_codigo_colaborador(public.sigla_setor(new.setor_id)); end if;
   return new;
 end $$;
 drop trigger if exists func_codigo on public.funcionarios;
 create trigger func_codigo before insert or update of agente_id, status, codigo on public.funcionarios for each row execute function public.codigo_funcionario();
 update public.funcionarios f set codigo = a.codigo from public.agentes a where f.agente_id = a.id and a.codigo is not null and f.codigo is distinct from a.codigo;
-update public.funcionarios set codigo = public.novo_codigo_colaborador() where codigo is null and status = 'ativo';
+do $$
+declare r record;
+begin
+  for r in select id, setor_id from public.funcionarios where codigo is null and status = 'ativo' and agente_id is null order by admissao nulls last, nome loop
+    update public.funcionarios set codigo = public.novo_codigo_colaborador(public.sigla_setor(r.setor_id)) where id = r.id;
+  end loop;
+end $$;
 
 -- ---------- inventário ----------
 create or replace function public.inv_gere() returns boolean language sql stable security definer set search_path = public as $$
@@ -89,7 +117,7 @@ create table if not exists public.inv_itens (
   marca_modelo text,
   serie text,
   situacao text not null default 'Em estoque' check (situacao in ('Em uso', 'Em estoque', 'Em manutenção', 'Baixado')),
-  responsavel text,            -- código do colaborador (COL-0001)
+  responsavel text,            -- código do colaborador (AG-001, SUP-001…)
   local text,
   obs text,
   criado_em timestamptz not null default now(),
