@@ -911,3 +911,21 @@ table.fut tr.clk:hover td{background:var(--sf2)}
 .sinoi:hover{background:var(--sf2)}
 .sinoi span:last-child{display:grid;gap:2px}
 .sinoi.nova{background:var(--co2)}
+/* evolução dos últimos meses */
+.evb{border:1px solid var(--ln);background:var(--sf);border-radius:20px;padding:3px 11px;font:inherit;font-size:12.5px;color:var(--mut);cursor:pointer}
+.evb.on{background:var(--co2);color:var(--cot);border-color:var(--co)}
+.evk{grid-template-columns:repeat(auto-fit,minmax(9em,1fr));margin:12px 0}
+.evk .v{font-size:19px}
+.evl{display:flex;gap:14px;flex-wrap:wrap;color:var(--mut);margin-bottom:4px}
+.evl span{display:flex;align-items:center;gap:5px}
+.evl i{width:11px;height:11px;border-radius:3px;display:inline-block}
+.evl i.bm{background:var(--co)}.evl i.bpj{background:rgba(255,90,54,.28)}.evl i.mt{height:0;border-top:2px dashed var(--mut);border-radius:0;width:16px}
+.evg{width:100%;height:auto;display:block}
+.evg .gl{stroke:var(--ln);stroke-width:1}
+.evg .gt{fill:var(--mut);font-size:11px}
+.evg .gv{fill:var(--ink);font-size:11px;font-weight:600}
+.evg .bm{fill:var(--co)}.evg .bat{fill:var(--co);opacity:.75}.evg .bpj{fill:rgba(255,90,54,.25)}
+.evg .mt{stroke:var(--mut);stroke-width:2;stroke-dasharray:5 4}
+.evg g[data-tip]:hover .bm,.evg g[data-tip]:hover .bat{opacity:.85}
+.evt{margin-top:10px}
+.evu{color:var(--ok);font-weight:600}.evd{color:var(--cot);font-weight:600}

@@ -1,5 +1,6 @@
 /* Perfil do agente: resultado do mês, salário (regra única dos agentes, a definir pela administração),
    calculadora e os últimos feedbacks já aplicados. O agente vê só o próprio; a administração escolhe o agente para conferir. */
+import { cardEvolucao } from '../evolucao.js';
 import { sb } from '../sb.js';
 import { vigentes, comissoesExtras } from '../calculo.js';
 import { blocoPagamento } from './pagamento.js';
@@ -24,7 +25,7 @@ export async function paginaEu(ctx) {
   const hoje = today(); UI.mes ||= hoje.slice(0, 7);
   const meses = [...Array(6)].map((_, i) => { const d = new Date(+hoje.slice(0, 4), +hoje.slice(5, 7) - 1 - i, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; });
   const [ag, eq, ld, cf, rg] = await Promise.all([
-    admin ? sb.from('agentes').select('id, nome, equipe_id, ativo').eq('papel', 'agente').eq('ativo', true).order('nome') : sb.from('agentes').select('id, nome, equipe_id, ativo').eq('id', ctx.perfil.agente_id),
+    admin ? sb.from('agentes').select('id, nome, equipe_id, ativo').eq('papel', 'agente').eq('ativo', true).order('nome') : sb.from('agentes').select('id, nome, equipe_id, ativo, agente_nomes(nome)').eq('id', ctx.perfil.agente_id),
     sb.from('equipes').select('id, nome'),
     sb.from('liderancas').select('id, nome, equipe_id').eq('ativo', true),
     sb.from('configuracoes').select('*').in('chave', ['head_desconto_liquido_pct', 'meta_individual']),
@@ -82,7 +83,8 @@ export async function paginaEu(ctx) {
   const fbs = `<div class="card"><h2>Últimos feedbacks</h2>${FBS.length ? `<div class="list">${FBS.map((f) => `<button class="li efb" data-efb="${f.id}"><span class="dot ${f.conteudo?.tipo === 'Positivo' || f.titulo === 'Positivo' ? 'k' : ''}"></span><span class="tx"><b class="sm">${esc(f.conteudo?.tipo || f.titulo)}</b><span class="sm mut"> · ${f.aplicado_em ? fdy(f.aplicado_em) : ''}</span><div class="sm">${esc(f.conteudo?.ideia || '')}</div></span><span class="sm mut">Ver</span></button>`).join('')}</div>` : '<div class="empty">Nenhum feedback aplicado ainda.</div>'}</div>`;
   const pag = admin ? '' : await blocoPagamento(ctx);
   const equipe = admin ? '' : await minhaEquipe(hoje);
-  return `${top}${pag}${cab}${equipe}${resultado}${salario}${promos}${calc ? `<div class="grid g2">${calc}<div></div></div>` : ''}`;
+  const evo = await cardEvolucao({ modo: 'eu', agente: a });
+  return `${top}${pag}${cab}${equipe}${resultado}${evo}${salario}${promos}${calc ? `<div class="grid g2">${calc}<div></div></div>` : ''}`;
 }
 
 function linhas() {

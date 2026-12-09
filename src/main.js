@@ -24,6 +24,7 @@ import { paginaPromocoes, acoesPromocoes } from './paginas/promocoes.js';
 import { paginaPote, acoesPote } from './paginas/pote.js';
 import { paginaRecrutamento, acoesRecrutamento, ativarArrastoRs } from './paginas/recrutamento.js';
 import { conferirAniversario } from './festa.js';
+import { acoesEvolucao } from './evolucao.js';
 import { setDonoNotif, lerNotif, limparNotif, marcarLidas } from './avisos.js';
 import { paginaMeusFeedbacks, paginaMinhasOcorrencias, acoesMeus } from './paginas/meus.js';
 import { demoAtivo, entrarDemo, sairDemo, PERFIS_DEMO } from './demo.js';
@@ -266,6 +267,7 @@ document.addEventListener('click', async (e) => {
   acoesRecrutamento(e, ctx, render);
   acoesFuncionarios(e, ctx, render);
   acoesMeus(e, ctx);
+  acoesEvolucao(e, render);
   acoesFolha(e, ctx, render);
   acoesPagamento(e, ctx, render);
 });

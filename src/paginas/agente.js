@@ -1,4 +1,5 @@
 /* Ficha do agente em blocos pequenos: cabeçalho, resumo do mês, calendário, pontos de atenção e habilidades */
+import { cardEvolucao } from '../evolucao.js';
 import { sb } from '../sb.js';
 import { esc, hm, fdy, nf, n1, ini, today, MES, dow } from '../ui.js';
 import { interp, ESTAGIOS, REGRA, abrirAvaliacao } from './habilidades.js';
@@ -143,7 +144,8 @@ export async function paginaAgente(ctx) {
   // ---- conteúdo da aba ----
   const stTag = (f) => { const st = stF(f); return `<span class="tag ${st === 'Aplicado' ? 'ok' : st === 'Vencido' ? 'co' : st === 'Cancelado' ? '' : 'yl'}">${st}</span>`; };
   let corpo = '';
-  if (FA.aba === 'resumo') corpo = perfil === 'financeiro' ? kpis : `${kpis}<div class="grid g2 mb">${cal}${aten}</div>`;
+  const evo = FA.aba === 'resumo' ? await cardEvolucao({ modo: 'ficha', agente: a, equipeId: a.equipe_id || a.escopo_equipe_id }) : '';
+  if (FA.aba === 'resumo') corpo = perfil === 'financeiro' ? kpis + evo : `${kpis}${evo}<div class="grid g2 mb">${cal}${aten}</div>`;
   else if (FA.aba === 'habilidades') corpo = habC;
   else if (FA.aba === 'feedbacks') corpo = `<div class="card">${FB.length ? FB.map((f) => `<button class="prow fbr" data-fafb="${f.id}"><span class="prt"><b>${esc(f.conteudo?.tipo || f.titulo)}</b><span class="sm mut">${esc(f.titulo || '')} · ${fdy((f.aplicado_em || f.criado_em).slice(0, 10))}</span></span><span class="prv">${stTag(f)}</span></button>`).join('') : '<div class="empty">Nenhum feedback ainda.</div>'}</div>`;
   else if (FA.aba === 'tarefas') {

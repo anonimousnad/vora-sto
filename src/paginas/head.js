@@ -4,6 +4,7 @@
    - Closer: % sobre o líquido da equipe que atende (ou de todas, se geral), conforme as metas do mês que ele mesmo define:
      meta 1 → % da meta 1; meta 2 → soma o % da meta 2. As metas podem ser em contas ou em faturamento.
    Líquido = bruto − desconto. Percentuais em configurações; salários sigilosos (só a administração e o dono). Diretoria não tem este módulo. */
+import { cardEvolucao } from '../evolucao.js';
 import { sb } from '../sb.js';
 import { vigentes, comissoesExtras } from '../calculo.js';
 import { blocoPagamento } from './pagamento.js';
@@ -153,7 +154,8 @@ export async function paginaHead(ctx) {
     </tbody></table></div></div>`;
 
   const pag = P.tipo === 'sto' || perfil !== 'admin' ? await blocoPagamento(ctx) : '';
-  return `${top}${pag}${cab}${prodCl}${blocos}${metasCard}${eqPromos}<div class="grid g2">${calc}${hist}</div>`;
+  const evo = P.tipo === 'head' ? await cardEvolucao({ modo: 'head', equipeId: P.equipe_id, equipeNome: P.escopo }) : '';
+  return `${top}${pag}${cab}${prodCl}${blocos}${metasCard}${evo}${eqPromos}<div class="grid g2">${calc}${hist}</div>`;
 }
 
 function linhasCalc() {
