@@ -983,3 +983,4 @@ table.fut tr.clk:hover td{background:var(--sf2)}
 .fcli{width:100%;background:none;border:0;text-align:left;cursor:pointer}
 .fdot{width:10px;height:10px;border-radius:3px;flex:none;margin-top:4px}
 @media (max-width:900px){.fcw{grid-template-columns:1fr}.fcd{min-height:60px}}
+.fmatual{border:2px solid var(--co);box-shadow:0 4px 14px rgba(255,90,60,.15)}

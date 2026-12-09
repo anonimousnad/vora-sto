@@ -338,7 +338,7 @@ export async function acoesFuncionarios(e, ctx, render) {
   const b = e.target.closest('button, tr[data-fu]'); if (!b) return;
   if (b.dataset.fua) { UI.aba = b.dataset.fua; return render(); }
   if (b.dataset.fcm != null) { const [y, m] = (UI.fmes || today().slice(0, 7)).split('-').map(Number), k = +b.dataset.fcm, d = new Date(y, m - 1 + k, 1); UI.fmes = k === 0 ? null : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; return render(); }
-  if (b.dataset.fvis) { UI.fvis = b.dataset.fvis; if (b.dataset.fvis === 'ano') UI.fano = +(UI.fmes || today()).slice(0, 4); return render(); }
+  if (b.dataset.fvis) { UI.fvis = b.dataset.fvis; if (b.dataset.fvis === 'ano') UI.fano = +(UI.fmes || today()).slice(0, 4); await render(); if (UI.fvis === 'ano') document.getElementById('fmatual')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
   if (b.dataset.fca) { UI.fano = (UI.fano || +today().slice(0, 4)) + +b.dataset.fca; return render(); }
   if (b.dataset.fmes) { UI.fmes = b.dataset.fmes; UI.fvis = 'cal'; return render(); }
   if (b.id === 'fuprog' && GER) return formProgramar(render);
@@ -435,8 +435,14 @@ function feriasAno(y, grupos) {
       <div class="segm"><button data-fvis="cal">Calendário</button><button data-fvis="ano" class="on">Ano</button></div><span class="sp"></span>
       <select id="fugrp" aria-label="Equipe ou setor"><option value="">Todas as equipes e setores</option>${grupos.map((g) => `<option value="${g}" ${UI.grupo === g ? 'selected' : ''}>${esc(nomeGrupo(g))}</option>`).join('')}</select>
       ${GER ? '<button class="btn p" id="fuprog">Programar férias</button>' : ''}</div>
-    <div class="grid g3">${meses.map((o) => `<div class="card"><div class="row" style="margin-bottom:6px"><button class="lnk" data-fmes="${o.mm}" style="font-weight:600;font-size:16px;text-decoration:none;color:inherit">${o.nome[0].toUpperCase() + o.nome.slice(1)}</button><span class="sp"></span><span class="bd2">${new Set(o.L.map((r) => r.f.id)).size}</span></div>
-      ${o.L.length ? `<div class="list">${o.L.map((r) => `<button class="li fcli" data-fper="${r.x.id}"><div class="tx"><b class="sm">${esc(nomeF(r.f))}</b><div class="sm mut">${fdy(r.x.inicio).slice(0, 5)} a ${fdy(r.x.fim).slice(0, 5)} · ${r.nm} ${r.nm === 1 ? 'dia' : 'dias'} no mês${r.x.status === 'programada' ? ' · programada' : ''}</div></div></button>`).join('')}</div>` : '<div class="empty sm">Ninguém de férias.</div>'}</div>`).join('')}</div>`;
+    ${(() => {
+      const card = (o) => `<div class="card${o.mm === today().slice(0, 7) ? ' fmatual' : ''}" ${o.mm === today().slice(0, 7) ? 'id="fmatual"' : ''}><div class="row" style="margin-bottom:6px"><button class="lnk" data-fmes="${o.mm}" style="font-weight:600;font-size:16px;text-decoration:none;color:inherit">${o.nome[0].toUpperCase() + o.nome.slice(1)}</button>${o.mm === today().slice(0, 7) ? ' <span class="tag co">mês atual</span>' : ''}<span class="sp"></span><span class="bd2">${new Set(o.L.map((r) => r.f.id)).size}</span></div>
+      ${o.L.length ? `<div class="list">${o.L.map((r) => `<button class="li fcli" data-fper="${r.x.id}"><div class="tx"><b class="sm">${esc(nomeF(r.f))}</b><div class="sm mut">${fdy(r.x.inicio).slice(0, 5)} a ${fdy(r.x.fim).slice(0, 5)} · ${r.nm} ${r.nm === 1 ? 'dia' : 'dias'} no mês${r.x.status === 'programada' ? ' · programada' : ''}</div></div></button>`).join('')}</div>` : '<div class="sm mut">Ninguém de férias.</div>'}</div>`;
+      const atual = today().slice(0, 7), k = meses.findIndex((o) => o.mm === atual);
+      if (k < 0) return `<div class="grid g3" style="align-items:start">${meses.map(card).join('')}</div>`;
+      // ano corrente: começa pelo mês atual; os que já passaram ficam no fim
+      return `<div class="grid g3" style="align-items:start">${meses.slice(k).map(card).join('')}</div>${k ? `<h3 class="sm mut" style="margin:18px 0 8px">Meses que já passaram</h3><div class="grid g3" style="align-items:start">${meses.slice(0, k).map(card).join('')}</div>` : ''}`;
+    })()}`;
 }
 
 function abaFerias() {
