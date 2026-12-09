@@ -19,6 +19,17 @@ export function comissoesExtras(regras, n, fat) {
     return { id: r.id, nome: r.nome, como, valor: v };
   }).filter((x) => x.valor > 0);
 }
+/* plano de comissão dos agentes: % da maior faixa de contas alcançada sobre todo o líquido + GOALs cumulativos */
+export function planoAgente(regra, n, liq) {
+  const fx = Array.isArray(regra?.faixas) && regra.faixas.length ? [...regra.faixas].sort((a, b) => a.min - b.min) : null;
+  if (!fx) { const p = regra?.comissao_pct != null ? +regra.comissao_pct : null; return { pct: p ?? 0, comissao: p != null ? liq * p / 100 : 0, goals: [], goalTot: 0, faixas: null, goalsTodos: [], atual: null, proxF: null, proxG: null }; }
+  const gs = [...(regra.goals || [])].sort((a, b) => a.contas - b.contas);
+  const atual = fx.filter((f) => n >= f.min).pop() || fx[0], ganhos = gs.filter((g) => n >= g.contas);
+  return { pct: +atual.pct, comissao: liq * atual.pct / 100, goals: ganhos, goalTot: ganhos.reduce((s, g) => s + +g.valor, 0), faixas: fx, goalsTodos: gs, atual,
+    proxF: fx.find((f) => f.min > n) || null, proxG: gs.find((g) => g.contas > n) || null };
+}
+export const rotuloFaixa = (fx, f) => { const i = fx.indexOf(f), prox = fx[i + 1]; return prox ? `${f.min} a ${prox.min - 1} contas` : `${f.min} contas ou mais`; };
+
 const pct = (v) => (+v).toLocaleString('pt-BR', { maximumFractionDigits: 3 }) + '%';
 const r0 = (v) => 'R$ ' + Math.round(+v).toLocaleString('pt-BR');
 
@@ -50,7 +61,7 @@ export async function calcularMes(mes, opcoes = {}) {
   const desc = cfg.head_desconto_liquido_pct ?? 10, comH = cfg.head_comissao_pct ?? 12, comHM = cfg.head_comissao_meta_pct ?? 15, p1 = cfg.closer_pct_meta1 ?? 2, p2 = cfg.closer_pct_meta2 ?? 2;
   const liq = (v) => v * (1 - desc / 100);
   const regra = rg.data || {}; const salA = regra.salario != null ? +regra.salario : null, comA = regra.comissao_pct != null ? +regra.comissao_pct : null;
-  const regraOk = salA != null || comA != null;
+  const regraOk = salA != null || comA != null || (Array.isArray(regra.faixas) && regra.faixas.length > 0);
   const fatDe = (f) => contas.filter(f).reduce((s, r) => s + (+r.faturamento || 0), 0);
   const nDe = (f) => contas.filter(f).length;
   const eqN = (id) => (eq.data || []).find((e) => e.id === id)?.nome || '';
@@ -60,7 +71,7 @@ export async function calcularMes(mes, opcoes = {}) {
   const alvoDe = { 'lid:': 'heads', 'clo:': 'closers', 'ag:': 'agentes' };
   const comPromos = (x, benef) => {
     const alvo = alvoDe[benef.slice(0, benef.indexOf(':') + 1)];
-    x.extras = alvo ? comissoesExtras(vigentes(cr.data, mes, alvo, x.equipe_id), x.contas, x.fat) : [];
+    x.extras = [...(x.goalsPre || []), ...(alvo ? comissoesExtras(vigentes(cr.data, mes, alvo, x.equipe_id), x.contas, x.fat) : [])];
     x.comissao = (x.comissao || 0) + x.extras.reduce((s, e) => s + e.valor, 0);
     const ps = promosDe(benef); x.promos = ps;
     x.promoValidada = ps.filter((p) => p.status === 'validada').reduce((s, p) => s + p.valor, 0);
@@ -107,10 +118,11 @@ export async function calcularMes(mes, opcoes = {}) {
   }
   for (const a of (ag.data || []).filter((x) => x.papel === 'agente' && (x.ativo || contas.some((r) => r.agente_id === x.id)))) {
     const fat = fatDe((r) => r.agente_id === a.id), n = nDe((r) => r.agente_id === a.id);
-    const c = comA != null ? liq(fat) * comA / 100 : 0;
-    pessoas.push(comPromos({ pessoa: 'ag:' + a.id, perfil_id: contaDe((p) => p.perfil === 'agente' && p.agente_id === a.id), nome: a.nome, papel: 'Agente', equipe_id: a.equipe_id, equipe: eqN(a.equipe_id), desligado: !a.ativo,
+    const PL = planoAgente(regra, n, liq(fat)), c = PL.comissao;
+    const goalsPre = PL.goals.map((g) => ({ id: 'goal' + g.contas, nome: `GOAL ${g.contas} contas`, como: 'meta de contas do mês', valor: +g.valor }));
+    pessoas.push(comPromos({ goalsPre, pessoa: 'ag:' + a.id, perfil_id: contaDe((p) => p.perfil === 'agente' && p.agente_id === a.id), nome: a.nome, papel: 'Agente', equipe_id: a.equipe_id, equipe: eqN(a.equipe_id), desligado: !a.ativo,
       fixo: regraOk ? salA : null, comissao: c, fat, contas: n, regraOk,
-      explica: regraOk ? `fixo ${salA != null ? r0(salA) : '—'}${comA != null ? ` + ${pct(comA)} de ${r0(liq(fat))} líquido` : ''}` : 'regra salarial a definir' }, 'ag:' + a.id));
+      explica: regraOk ? `fixo ${salA != null ? r0(salA) : '—'}${PL.faixas || comA != null ? ` + ${pct(PL.pct)}${PL.atual ? ` (${n} conta${n === 1 ? '' : 's'})` : ''} de ${r0(liq(fat))} líquido` : ''}` : 'regra salarial a definir' }, 'ag:' + a.id));
   }
   return { pessoas, equipes: eq.data || [], desc, comH, regraOk, fatTotal: fatDe(() => true) };
 }

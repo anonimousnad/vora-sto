@@ -71,7 +71,12 @@ async function formRegras(render) {
   const stos = (pf.data || []).map((p) => ({ p, r: (st.data || []).find((x) => x.perfil_id === p.id) }));
   modal(`<h2>Regras de remuneração</h2><form class="form" id="freg2">
     <div class="lbl">Geral</div><div class="fr">${campo('g_des', 'Desconto do líquido (%)', c.head_desconto_liquido_pct)}${campo('g_ref', 'Referência de contas do agente', c.meta_individual)}</div>
-    <div class="lbl" style="margin-top:8px">Agentes</div><div class="fr">${campo('a_sal', 'Salário fixo (R$)', rg.data?.salario, 'a definir')}${campo('a_com', 'Comissão (% do líquido das próprias contas)', rg.data?.comissao_pct, 'sem comissão')}</div>
+    <div class="lbl" style="margin-top:8px">Agentes</div><div class="fr">${campo('a_sal', 'Salário fixo (R$)', rg.data?.salario, 'a definir')}<span></span></div>
+    <div class="plf"><div><div class="sm"><b>Faixas de comissão</b> <span class="mut">· % sobre todo o líquido, pela maior faixa alcançada</span></div>
+      ${[...(rg.data?.faixas || []), {}, {}].map((f) => `<div class="plr"><span class="sm mut">a partir de</span><input data-fxmin inputmode="numeric" value="${f.min ?? ''}" aria-label="Contas da faixa"><span class="sm mut">contas →</span><input data-fxpct inputmode="decimal" value="${f.pct != null ? v(f.pct) : ''}" aria-label="Percentual da faixa"><span class="sm mut">%</span></div>`).join('')}</div>
+    <div><div class="sm"><b>GOALs</b> <span class="mut">· cumulativos: cada meta alcançada soma o prêmio</span></div>
+      ${[...(rg.data?.goals || []), {}, {}].map((g) => `<div class="plr"><span class="sm mut">ao atingir</span><input data-gc inputmode="numeric" value="${g.contas ?? ''}" aria-label="Contas do GOAL"><span class="sm mut">contas → R$</span><input data-gv inputmode="decimal" value="${g.valor != null ? v(g.valor) : ''}" aria-label="Prêmio do GOAL"></div>`).join('')}</div></div>
+    <p class="sm mut" style="margin:0">Para tirar uma faixa ou um GOAL, apague os dois campos da linha.</p>
     <div class="lbl" style="margin-top:8px">Heads</div><div class="fr">${campo('h_com', 'Comissão (% do líquido da equipe)', c.head_comissao_pct)}${campo('h_comm', 'Comissão com a meta de contas batida (%)', c.head_comissao_meta_pct)}</div>
     <div class="fr" style="flex-wrap:wrap">${(ld.data || []).map((l) => campo('h_' + l.id, `Salário de ${esc(l.nome)} (R$)`, (rl.data || []).find((r) => r.lideranca_id === l.id)?.salario)).join('')}</div>
     <div class="lbl" style="margin-top:8px">Closers</div><div class="fr">${campo('c_p1', '% ao bater a meta 1', c.closer_pct_meta1)}${campo('c_p2', '% a mais na meta 2', c.closer_pct_meta2)}</div>
@@ -89,8 +94,16 @@ async function formRegras(render) {
     const mud = (k, x) => String(c[k] ?? '') !== String(x);
     const cfgMud = cfgs.filter(([k, x]) => mud(k, x)).map(([chave, valor]) => ({ chave, valor }));
     if (cfgMud.length) ops.push(sb.from('configuracoes').upsert(cfgMud));
-    const aS = g('a_sal'), aC = g('a_com'); if (!valOk(aS) || !pctOk(aC)) return (err.textContent = 'Confira a regra dos agentes.');
-    if (aS !== (rg.data?.salario != null ? +rg.data.salario : null) || aC !== (rg.data?.comissao_pct != null ? +rg.data.comissao_pct : null)) ops.push(sb.from('remuneracao_agente_regra').upsert({ id: 1, salario: aS, comissao_pct: aC, atualizado_em: new Date().toISOString() }));
+    const aS = g('a_sal'); if (!valOk(aS)) return (err.textContent = 'Confira o salário fixo dos agentes.');
+    const pares = (a, b) => [...document.querySelectorAll(`#freg2 [${a}]`)].map((i, k) => [numBR(i.value), numBR(document.querySelectorAll(`#freg2 [${b}]`)[k].value)]).filter(([x, y]) => x != null || y != null);
+    const fx = pares('data-fxmin', 'data-fxpct'), gl = pares('data-gc', 'data-gv');
+    if (fx.some(([m, q]) => m == null || q == null || m < 0 || !pctOk(q) || m % 1)) return (err.textContent = 'Confira as faixas: contas (número inteiro) e percentual em cada linha.');
+    if (fx.length && !fx.some(([m]) => m === 0)) return (err.textContent = 'A primeira faixa precisa começar em 0 contas.');
+    if (new Set(fx.map(([m]) => m)).size !== fx.length) return (err.textContent = 'Há duas faixas começando no mesmo número de contas.');
+    if (gl.some(([c2, x]) => c2 == null || x == null || c2 <= 0 || x <= 0 || c2 % 1)) return (err.textContent = 'Confira os GOALs: contas (número inteiro) e valor em cada linha.');
+    const faixas = fx.sort((a, b) => a[0] - b[0]).map(([min, pc]) => ({ min, pct: pc })), goals = gl.sort((a, b) => a[0] - b[0]).map(([contas, valor]) => ({ contas, valor }));
+    if (aS !== (rg.data?.salario != null ? +rg.data.salario : null) || JSON.stringify(faixas) !== JSON.stringify((rg.data?.faixas || []).map((f) => ({ min: +f.min, pct: +f.pct }))) || JSON.stringify(goals) !== JSON.stringify((rg.data?.goals || []).map((x) => ({ contas: +x.contas, valor: +x.valor }))))
+      ops.push(sb.from('remuneracao_agente_regra').upsert({ id: 1, salario: aS, faixas: faixas.length ? faixas : null, goals: goals.length ? goals : null, comissao_pct: null, atualizado_em: new Date().toISOString() }));
     for (const l of ld.data || []) { const x = g('h_' + l.id), a = (rl.data || []).find((r) => r.lideranca_id === l.id)?.salario; if (!valOk(x)) return (err.textContent = `Confira o salário de ${l.nome}.`); if (x !== (a != null ? +a : null)) ops.push(sb.from('remuneracao_lideranca').upsert({ lideranca_id: l.id, salario: x, atualizado_em: new Date().toISOString() })); }
     for (const x of cl.data || []) {
       const s = g('c_' + x.id), a = (rc.data || []).find((r) => r.closer_id === x.id)?.salario; if (!valOk(s)) return (err.textContent = `Confira o salário de ${x.nome}.`);

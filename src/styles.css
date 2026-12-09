@@ -929,3 +929,16 @@ table.fut tr.clk:hover td{background:var(--sf2)}
 .evg g[data-tip]:hover .bm,.evg g[data-tip]:hover .bat{opacity:.85}
 .evt{margin-top:10px}
 .evu{color:var(--ok);font-weight:600}.evd{color:var(--cot);font-weight:600}
+/* plano de comissão do agente */
+.pld{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px}
+.pli{border:1px solid var(--ln);border-radius:12px;padding:10px 12px;display:grid;gap:3px;font-size:13px;color:var(--mut)}
+.pli b{font-size:20px;color:var(--ink)}
+.pli.ok{background:var(--sf2)}
+.pli.on{border-color:var(--co);background:var(--co2);box-shadow:inset 0 0 0 1px var(--co)}
+.pli.on b{color:var(--cot)}
+.plg{font-size:12px;font-weight:600;color:var(--mut)}
+.plg.ok{color:var(--ok)}
+.plf{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.plr{display:flex;align-items:center;gap:6px;margin-top:6px}
+.plr input{width:64px;min-width:0}
+@media(max-width:700px){.plf{grid-template-columns:1fr}}
