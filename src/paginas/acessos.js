@@ -4,7 +4,7 @@ import { $, esc, toast, modal, closeM } from '../ui.js';
 
 let D = { equipes: [], liderancas: [], closers: [], agentes: [], perfis: [], convites: [], integ: null };
 
-const fdt = (iso) => iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+const fdt = (iso) => iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
 const slug = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 12);
 const EQ = (id) => D.equipes.find((e) => e.id === id);
 const LD = (id) => D.liderancas.find((l) => l.id === id);

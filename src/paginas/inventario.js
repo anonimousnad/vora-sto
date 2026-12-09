@@ -1,6 +1,6 @@
 /* Financeiro (hoje também TI): inventário simples. Código <PREFIXO>-<0000> por categoria, responsável pelo código
    do colaborador pela sigla do cargo (AG-001, SUP-001…) ou um local, situação e observações. Uma tabela só, como a planilha.
-   Financeiro cadastra e edita; diretoria e suporte só consultam (RLS). */
+   Financeiro (e TI, quando tiver perfil) cadastra e edita; suporte, diretoria e heads só consultam (RLS). */
 import { sb, tudo } from '../sb.js';
 import { $, esc, toast, modal, closeM, lembrar } from '../ui.js';
 
@@ -22,7 +22,7 @@ const proximo = (p, resp, id) => {
 const sem = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 export async function paginaInventario(ctx) {
-  gere = ctx.perfil.perfil === 'financeiro';
+  gere = ['financeiro', 'ti'].includes(ctx.perfil.perfil);
   const [it, ca, lo, co] = await Promise.all([
     tudo(() => sb.from('inv_itens').select('*').order('codigo')),
     sb.from('inv_categorias').select('*').order('ordem'),

@@ -6,7 +6,7 @@
 --
 -- Inventário: código <PREFIXO>-<0000> por categoria, responsável (código do colaborador) ou local, situação e
 -- observações. Toda mudança de responsável, local ou situação vira uma linha de histórico, sem trabalho extra.
--- O financeiro cadastra e edita; diretoria e suporte consultam.
+-- O financeiro (e a TI, quando tiver perfil) cadastra e edita; suporte, diretoria e heads consultam.
 
 -- ---------- códigos de colaborador ----------
 -- sigla do cargo + número próprio de cada sigla: AG-001 (agente), CLO-001 (closer), SUP-001 (suporte), STO-001,
@@ -34,6 +34,7 @@ end $$;
 
 -- refaz quem recebeu o padrão antigo (COL-0000), se a versão anterior desta atualização já tiver rodado
 drop trigger if exists func_codigo on public.funcionarios;
+drop trigger if exists zz_func_codigo on public.funcionarios;
 drop trigger if exists agente_codigo on public.agentes;
 update public.funcionarios set codigo = null where codigo like 'COL-%';
 update public.agentes set codigo = null where codigo like 'COL-%';
@@ -50,9 +51,18 @@ begin
   end loop;
 end $$;
 
-create or replace function public.codigo_agente_novo() returns trigger language plpgsql as $$
+-- agente novo: se a ficha dele em Funcionários (pelo avatar ou nome) já ganhou código, usa o mesmo
+create or replace function public.codigo_agente_novo() returns trigger language plpgsql security definer set search_path = public as $$
+declare c text;
 begin
-  if new.codigo is null and new.ativo then new.codigo := public.novo_codigo_colaborador(case when new.papel = 'closer' then 'CLO' else 'AG' end); end if;
+  if new.codigo is null and new.ativo then
+    select min(f.codigo) into c from funcionarios f
+     where f.agente_id is null and f.codigo is not null and f.status <> 'desligado'
+       and public.nome_chave(new.nome) in (public.nome_chave(f.avatar), public.nome_chave(f.nome))
+       and not exists (select 1 from agentes a where a.codigo = f.codigo)
+    having count(*) = 1;
+    new.codigo := coalesce(c, public.novo_codigo_colaborador(case when new.papel = 'closer' then 'CLO' else 'AG' end));
+  end if;
   return new;
 end $$;
 drop trigger if exists agente_codigo on public.agentes;
@@ -65,25 +75,34 @@ begin
     select codigo into c from agentes where id = new.agente_id;
     if c is not null then new.codigo := c; end if;
   end if;
-  if new.codigo is null and new.status = 'ativo' and new.agente_id is null then new.codigo := public.novo_codigo_colaborador(public.sigla_setor(new.setor_id)); end if;
+  -- cadastrado com avatar (agente) ou ativo: já ganha código e entra na lista do inventário
+  if new.codigo is null and new.agente_id is null and new.status <> 'desligado'
+     and (new.status = 'ativo' or nullif(trim(new.avatar), '') is not null) then
+    new.codigo := public.novo_codigo_colaborador(
+      case when nullif(trim(new.avatar), '') is not null and coalesce(public.sigla_setor(new.setor_id), 'HD') in ('HD', 'ADM') then 'AG'
+           else public.sigla_setor(new.setor_id) end);
+  end if;
   return new;
 end $$;
+-- "zz_" para rodar depois da ligação automática ficha ↔ agente (ligar_agente), que também é before
 drop trigger if exists func_codigo on public.funcionarios;
-create trigger func_codigo before insert or update of agente_id, status, codigo on public.funcionarios for each row execute function public.codigo_funcionario();
+drop trigger if exists zz_func_codigo on public.funcionarios;
+create trigger zz_func_codigo before insert or update of agente_id, status, codigo, avatar, setor_id on public.funcionarios for each row execute function public.codigo_funcionario();
 update public.funcionarios f set codigo = a.codigo from public.agentes a where f.agente_id = a.id and a.codigo is not null and f.codigo is distinct from a.codigo;
 do $$
 declare r record;
 begin
-  for r in select id, setor_id from public.funcionarios where codigo is null and status = 'ativo' and agente_id is null order by admissao nulls last, nome loop
-    update public.funcionarios set codigo = public.novo_codigo_colaborador(public.sigla_setor(r.setor_id)) where id = r.id;
+  for r in select id from public.funcionarios where codigo is null and agente_id is null and status <> 'desligado'
+            and (status = 'ativo' or nullif(trim(avatar), '') is not null) order by admissao nulls last, nome loop
+    update public.funcionarios set codigo = null where id = r.id;   -- o gatilho atribui
   end loop;
 end $$;
 
 -- ---------- inventário ----------
 create or replace function public.inv_gere() returns boolean language sql stable security definer set search_path = public as $$
-  select coalesce(public.meu_perfil() = 'financeiro', false) $$;
+  select coalesce(public.meu_perfil() in ('financeiro', 'ti'), false) $$;
 create or replace function public.inv_ve() returns boolean language sql stable security definer set search_path = public as $$
-  select coalesce(public.meu_perfil() in ('financeiro', 'diretoria', 'suporte'), false) $$;
+  select coalesce(public.meu_perfil() in ('financeiro', 'ti', 'diretoria', 'suporte', 'lider'), false) $$;
 grant execute on function public.inv_gere() to authenticated;
 grant execute on function public.inv_ve() to authenticated;
 
@@ -179,9 +198,10 @@ language sql stable security definer set search_path = public as $$
       from agentes a left join equipes e on e.id = a.equipe_id left join equipes ee on ee.id = a.escopo_equipe_id
      where a.ativo and a.codigo is not null
     union all
-    select f.codigo, f.nome, coalesce(s.nome, '—'), coalesce(s.nome, 'Equipe interna'), 1, 0
-      from funcionarios f left join setores s on s.id = f.setor_id
-     where f.status = 'ativo' and f.codigo is not null and f.agente_id is null
+    select f.codigo, coalesce(nullif(trim(f.avatar), ''), f.nome), coalesce(e.nome, s.nome, '—'),
+           case when f.codigo like 'AG-%' then 'Agente' when f.codigo like 'CLO-%' then 'Closer' else coalesce(s.nome, 'Equipe interna') end, 1, 0
+      from funcionarios f left join setores s on s.id = f.setor_id left join equipes e on e.id = f.equipe_id
+     where f.status <> 'desligado' and f.codigo is not null and f.agente_id is null
   ) x where public.inv_ve() order by x.codigo
 $$;
 grant execute on function public.inv_colaboradores() to authenticated;

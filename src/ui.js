@@ -3,7 +3,7 @@ export const $=s=>document.querySelector(s);
 export const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const hm=s=>{if(s==null)return '—';const h=Math.floor(s/3600),m=Math.round(s%3600/60);return h?`${h}h${String(m).padStart(2,'0')}`:`${m}min`};
 export const fd=iso=>{const [y,m,d]=iso.slice(0,10).split('-');return `${d}/${m}`};
-export const fdy=iso=>{const [y,m,d]=iso.slice(0,10).split('-');return `${d}/${m}/${y}`};
+export const fdy=iso=>{const [y,m,d]=iso.slice(0,10).split('-');return `${d}/${m}/${y.slice(2)}`};
 export const fdt=iso=>`${fdy(iso)} ${iso.slice(11,16)}`;
 export const WD=['dom','seg','ter','qua','qui','sex','sáb'];
 export const WDL=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];

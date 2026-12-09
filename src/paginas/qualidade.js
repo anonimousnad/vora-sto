@@ -8,7 +8,7 @@ const MATRIZ = { LEVE: { v: 30, passos: ['Advertência verbal', 'Advertência es
 const PROV = ['Advertência verbal', 'Advertência escrita', 'Multa', 'Perda da conta', 'Multa e/ou perda da conta', 'Suspensão', 'Demissão', 'Sem providência'];
 const MOTIVOS = ['Atraso', 'Falta não justificada', 'Saída antecipada', 'Pausa ou intervalo excedido', 'Conduta ou postura', 'Uso indevido do celular', 'Descumprimento de regra interna', 'Desrespeito a colega ou gestor', 'Outro'];
 const adm = (o) => o?.tipo === 'administrativa';
-const fdt = (iso) => iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+const fdt = (iso) => iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
 const gtag = (g) => `<span class="tag ${g === 'LEVE' ? '' : g === 'GRAVE' ? 'co' : 'dk'}">${g === 'MUITO GRAVE' ? 'Muito grave' : g[0] + g.slice(1).toLowerCase()}</span>`;
 const cap = (s) => s ? s[0] + s.slice(1).toLowerCase() : '';
 const ehDemissao = (er) => /nome real|localiza/i.test(er?.texto || '') || /nome ou localiza/i.test(er?.curto || '');

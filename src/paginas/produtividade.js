@@ -303,7 +303,7 @@ export async function paginaImportacoes() {
   if (im.error) return `<div class="card">Não foi possível carregar: ${esc(im.error.message)}</div>`;
   const conf = Object.fromEntries((ap.data || []).map((x) => [x.data, x.conf]));
   const pendN = {}; for (const x of pe.data || []) pendN[x.data] = (pendN[x.data] || 0) + 1;
-  const fdt = (iso) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const fdt = (iso) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
   return `<div class="top"><div><h1>Importações</h1><div class="sub">Alimentam a produtividade. Aqui você confere se cada leitura foi consolidada e distribuída.</div></div><div class="ctrls"><button class="btn s" id="recalc">Recalcular todas as datas</button></div></div><!--abas-->
   <label class="drop mb" id="drop"><input type="file" id="fcsv" accept=".csv,text/csv" multiple>${ic('imp', 28)}<div class="sora" style="font-size:17px;font-weight:600;margin-top:6px">Enviar CSV da telefonia</div><div class="sm mut">Arraste os arquivos aqui ou clique para escolher.</div></label>
   ${caixaLeads()}${rl}

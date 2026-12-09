@@ -7,7 +7,7 @@ const UI = lembrar('feedbacks', { team: null, open: {}, solOpen: false }, ['team
 let D = null;
 const TIPOS = ['Desenvolvimento', 'Corretivo', 'Reconhecimento', 'Acompanhamento'];
 const ORIG = { sto: 'STO aplicou', sto_sol: 'STO preparou para outra pessoa aplicar', lider: 'Head aplicou' };
-const fdt = (iso) => iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+const fdt = (iso) => iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
 
 async function carregar() {
   const [eq, ag, ld, hb, fb, so, cf] = await Promise.all([

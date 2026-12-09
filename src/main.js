@@ -26,6 +26,7 @@ import { paginaRecrutamento, acoesRecrutamento, ativarArrastoRs } from './pagina
 import { conferirAniversario } from './festa.js';
 import { acoesEvolucao } from './evolucao.js';
 import { paginaMinhaProd, acoesMinhaProd } from './paginas/minhaprod.js';
+import { datasBR } from './datas.js';
 import { paginaInventario, acoesInventario, posInventario } from './paginas/inventario.js';
 import { setDonoNotif, lerNotif, limparNotif, marcarLidas } from './avisos.js';
 import { paginaMeusFeedbacks, paginaMinhasOcorrencias, acoesMeus } from './paginas/meus.js';
@@ -358,6 +359,7 @@ document.addEventListener('click', (e) => {
 ativarArrasto(() => render());
 ativarArrastoRs(() => render());
 ativarMascaras();
+datasBR();
 
 /* dica ao passar o mouse em qualquer elemento com data-tip (calendário da ficha, meta por equipe…) */
 {
