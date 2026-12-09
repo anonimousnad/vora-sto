@@ -6,7 +6,7 @@ import { conferirAvisos, avisoPote } from './avisos.js';
 import { iniciarTour, tourPendente } from './tour.js';
 import { pendenciasMes, faixaPendencias, avisarPendencias, formDiasUteis } from './mesconfig.js';
 import { paginaAcessos, acoesAcessos } from './paginas/acessos.js';
-import { paginaCadastro, acoesCadastro, paginaAvatares, acoesAvatares } from './paginas/cadastro.js';
+import { paginaCadastro, acoesCadastro } from './paginas/cadastro.js';
 import { paginaResultados, acoesResultados, desenharPotencial } from './paginas/resultados.js';
 import { paginaResumo, acoesResumo, desenharHoras } from './paginas/resumo.js';
 import { paginaFeedbacks, acoesFeedbacks } from './paginas/feedbacks.js';
@@ -108,8 +108,8 @@ const emConstrucao = (nome) => `<div class="top"><div><h1>${esc(nome)}</h1></div
 async function pagina(r) {
   if (r === 'configuracoes') {
     const tab = ctx.tabCfg || 'cad';
-    const tabs = `<div class="tabs" id="tcfg">${[['cad', 'Agentes, ramais e nomes'], ['av', 'Avatares dos outros setores'], ['ac', 'Acessos e planilha']].map(([k, n]) => `<button data-v="${k}" class="${tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
-    return `<div class="top"><div><h1>Configurações</h1></div></div>${tabs}${tab === 'cad' ? await paginaCadastro() : tab === 'av' ? await paginaAvatares() : await paginaAcessos(ctx)}`;
+    const tabs = `<div class="tabs" id="tcfg">${[['cad', 'Agentes, ramais e nomes'], ['ac', 'Acessos e planilha']].map(([k, n]) => `<button data-v="${k}" class="${tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+    return `<div class="top"><div><h1>Configurações</h1></div></div>${tabs}${tab === 'cad' ? await paginaCadastro() : await paginaAcessos(ctx)}`;
   }
   if (r === 'resultados') return paginaResultados(ctx);
   if (r === 'painel') return ctx.perfil.perfil === 'suporte' ? paginaResumoSuporte(ctx) : paginaResumo(ctx);
@@ -261,7 +261,6 @@ document.addEventListener('click', async (e) => {
   if (ctx.rota === 'configuracoes' && ctx.perfil?.perfil === 'admin') {
     if (t.closest('#tcfg') && t.dataset.v) { ctx.tabCfg = t.dataset.v; render(); return; }
     if ((ctx.tabCfg || 'cad') === 'cad') { acoesCadastro(e, render); return; }
-    if (ctx.tabCfg === 'av') { acoesAvatares(e, render); return; }
   }
   acoesAcessos(e, ctx, render);
   acoesProdutividade(e, ctx, render);
@@ -290,8 +289,7 @@ document.addEventListener('click', async (e) => {
   acoesFolha(e, ctx, render);
   acoesPagamento(e, ctx, render);
 });
-document.addEventListener('change', (e) => { acoesLigacoes(e, ctx, render); acoesHead(e, ctx, render); acoesEu(e, ctx, render); acoesTarefas(e, ctx, render); acoesFinanceiro(e, ctx, render); acoesPromocoes(e, ctx, render); acoesPote(e, ctx, render); acoesRecrutamento(e, ctx, render); acoesFuncionarios(e, ctx, render); acoesFolha(e, ctx, render); acoesProdutividade(e, ctx, render); acoesResultados(e, ctx, render); acoesResumo(e, ctx, render); acoesHabilidades(e, ctx, render); acoesAgente(e, ctx, render); acoesRelatorios(e, ctx, render); acoesInventario(e, ctx, render); acoesMeuPonto(e, ctx, render); acoesPonto(e, ctx, render);
-  if (ctx.rota === 'configuracoes' && ctx.tabCfg === 'av' && ctx.perfil?.perfil === 'admin') acoesAvatares(e, render); });
+document.addEventListener('change', (e) => { acoesLigacoes(e, ctx, render); acoesHead(e, ctx, render); acoesEu(e, ctx, render); acoesTarefas(e, ctx, render); acoesFinanceiro(e, ctx, render); acoesPromocoes(e, ctx, render); acoesPote(e, ctx, render); acoesRecrutamento(e, ctx, render); acoesFuncionarios(e, ctx, render); acoesFolha(e, ctx, render); acoesProdutividade(e, ctx, render); acoesResultados(e, ctx, render); acoesResumo(e, ctx, render); acoesHabilidades(e, ctx, render); acoesAgente(e, ctx, render); acoesRelatorios(e, ctx, render); acoesInventario(e, ctx, render); acoesMeuPonto(e, ctx, render); acoesPonto(e, ctx, render); });
 $('#ov').addEventListener('click', (e) => { if (e.target.id === 'ov') closeM(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeM(); else if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.fq[data-ficha]')) { e.preventDefault(); acoesEquipes(e); } });
 window.addEventListener('hashchange', render);

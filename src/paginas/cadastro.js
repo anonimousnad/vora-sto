@@ -3,18 +3,30 @@ import { sb } from '../sb.js';
 import { $, esc, fdy, ini, today, toast, modal, closeM } from '../ui.js';
 import { recalcularTudo } from './produtividade.js';
 
-let D = { equipes: [], agentes: [] };
+let D = { equipes: [], agentes: [], contas: [] };
+const OUTROS = ['lider', 'suporte', 'admin', 'ti', 'financeiro', 'diretoria'];
+const FUNCAO = { lider: 'Head', suporte: 'Suporte', admin: 'STO', ti: 'TI', financeiro: 'Financeiro', diretoria: 'Diretoria' };
 let alterado = false;
 
 async function carregar() {
-  const [eq, ag] = await Promise.all([
+  const [eq, ag, ct] = await Promise.all([
     sb.from('equipes').select('*').order('ordem'),
     sb.from('agentes').select('*, agente_ramais(id, ramal, desde, ate), agente_nomes(id, nome)').order('ordem'),
+    sb.from('perfis').select('id, nome, perfil, avatar, codigo, ativo, perfil_ramais(id, ramal, desde, ate), perfil_nomes(id, nome)').in('perfil', OUTROS).order('nome'),
   ]);
   if (eq.error) throw eq.error; if (ag.error) throw ag.error;
-  D = { equipes: eq.data, agentes: ag.data };
+  D = { equipes: eq.data, agentes: ag.data, contas: ct.error ? [] : ct.data || [] };
 }
 const AG = (id) => D.agentes.find((a) => a.id === id);
+const CT = (id) => D.contas.find((c) => c.id === id);
+const chipsRamais = (L, rm) => (L || []).sort((x, y) => x.desde.localeCompare(y.desde)).map((r) => `<span class="chip" title="desde ${fdy(r.desde)}${r.ate ? ' até ' + fdy(r.ate) : ''}">${esc(r.ramal)}${r.ate ? ' até ' + fdy(r.ate).slice(0, 5) : ''}<button data-${rm}="${r.id}" aria-label="Remover ramal">×</button></span>`).join('');
+/* outros setores: mesmo formato dos agentes; o nome mostrado no sistema é o avatar (ou o nome da conta) */
+const linhasContas = (lista) => lista.map((c, i) => `<tr class="${c.ativo ? '' : 'inat'}"><td>${i + 1}</td>
+  <td><div class="who"><span class="av">${esc(ini(c.avatar || c.nome))}</span><div><b>${esc(c.avatar || c.nome)}</b><small>${esc(FUNCAO[c.perfil] || '')}${c.codigo ? ' · ' + esc(c.codigo) : ''}${c.avatar ? ' · conta ' + esc(c.nome) : ''}</small></div></div></td>
+  <td><div class="chips">${chipsRamais(c.perfil_ramais, 'prmr')}<button class="btn s" data-paddr="${c.id}">+ ramal</button></div></td>
+  <td><div class="chips">${(c.perfil_nomes || []).map((n) => `<span class="chip">${esc(n.nome)}<button data-prmn="${n.id}" aria-label="Remover nome">×</button></span>`).join('')}<button class="btn s" data-paddn="${c.id}">+ nome</button></div></td>
+  <td><span class="sm mut">${c.ativo ? 'Ativo' : 'Inativo'}</span></td>
+  <td><button class="btn s" data-pedit="${c.id}">Editar</button></td></tr>`).join('');
 
 const linhas = (lista) => lista.map((a, i) => `<tr class="${a.ativo ? '' : 'inat'}"><td>${i + 1}</td>
   <td><div class="who"><span class="av">${esc(ini(a.nome))}</span><div><b>${esc(a.nome)}</b><small>${a.papel === 'closer' ? esc(a.rotulo || D.equipes.find((e) => e.id === a.escopo_equipe_id)?.nome || 'Geral') : ''}</small></div></div></td>
@@ -31,6 +43,7 @@ export async function paginaCadastro() {
   ${D.equipes.map((e) => `<div class="card mb"><div class="row mb"><h2 style="margin:0">${esc(e.nome)}</h2><span class="sp"></span><button class="btn s" data-novoag="${e.id}">Adicionar agente</button></div><div class="scroll"><table class="t stack">${thead}<tbody>${linhas(ags.filter((a) => a.equipe_id === e.id)) || '<tr><td colspan="6" class="sr">Nenhum agente.</td></tr>'}</tbody></table></div></div>`).join('')}
   ${ags.some((a) => !a.equipe_id) ? `<div class="card mb"><h2>Sem equipe</h2><div class="scroll"><table class="t stack">${thead}<tbody>${linhas(ags.filter((a) => !a.equipe_id))}</tbody></table></div></div>` : ''}
   <div class="card mb"><div class="row mb"><h2 style="margin:0">Closers</h2><span class="sm mut">registros separados das equipes</span></div><div class="scroll"><table class="t stack">${thead}<tbody>${linhas(D.agentes.filter((a) => a.papel === 'closer')) || '<tr><td colspan="6" class="sr">Nenhum closer.</td></tr>'}</tbody></table></div></div>
+  <div class="card mb"><div class="row mb"><h2 style="margin:0">Outros setores</h2><span class="sm mut">heads, suporte, STO, TI, financeiro e diretoria · contas criadas em Acessos</span></div><div class="scroll"><table class="t stack">${thead}<tbody>${linhasContas(D.contas) || '<tr><td colspan="6" class="mut">Nenhuma conta de outro setor.</td></tr>'}</tbody></table></div></div>
   <p class="sm mut">Ramal vale a partir da data informada. Inativos ficam no histórico, mas não recebem novos registros. Nomes no CSV são os nomes de usuário/avatar que aparecem na telefonia para o mesmo agente.</p>`;
 }
 
@@ -42,6 +55,56 @@ export async function acoesCadastro(e, render) {
     t.disabled = true; t.textContent = 'Recalculando…';
     try { await recalcularTudo(); alterado = false; toast('Apuração refeita com os cadastros atuais.'); } catch (er) { toast(er.message); }
     return render();
+  }
+  if (t.dataset.paddr) {
+    const c = CT(t.dataset.paddr), nm = c.avatar || c.nome;
+    modal(`<h2>Novo ramal · ${esc(nm)}</h2><form class="form" id="fpr"><div class="fr"><label class="f">Ramal<input type="text" id="prn" inputmode="numeric" required></label><label class="f">Vale desde<input type="date" id="prd" value="${today()}" required></label></div><div class="err" id="prerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Adicionar</button></div></form>`);
+    $('#fpr').addEventListener('submit', async (ev) => {
+      ev.preventDefault(); const ramal = $('#prn').value.replace(/\D/g, ''); if (!ramal) return;
+      const dono = D.agentes.find((x) => (x.agente_ramais || []).some((r) => r.ramal === ramal && !r.ate))?.nome || D.contas.find((x) => x.id !== c.id && (x.perfil_ramais || []).some((r) => r.ramal === ramal && !r.ate))?.nome;
+      if (dono) return ($('#prerr').textContent = `O ramal ${ramal} está ativo com ${dono}. Remova de lá primeiro.`);
+      const { error } = await sb.from('perfil_ramais').insert({ perfil_id: c.id, ramal, desde: $('#prd').value });
+      if (error) return ($('#prerr').textContent = error.message);
+      closeM(); marcar(render, `Ramal ${ramal} adicionado a ${nm}.`);
+    });
+    return;
+  }
+  if (t.dataset.prmr) {
+    const r = D.contas.flatMap((c) => (c.perfil_ramais || []).map((x) => ({ ...x, c }))).find((x) => x.id === t.dataset.prmr);
+    modal(`<h2>Ramal ${esc(r.ramal)} · ${esc(r.c.avatar || r.c.nome)}</h2><form class="form" id="fpe"><label class="f">Encerrar em<input type="date" id="pea" value="${today()}"></label><div class="foot"><button type="button" class="btn dng" id="prdel">Apagar ramal</button><button class="btn p">Encerrar nesta data</button></div></form>`);
+    $('#prdel').onclick = async () => { const { error } = await sb.from('perfil_ramais').delete().eq('id', r.id); closeM(); if (error) return toast(error.message); marcar(render, `Ramal ${r.ramal} apagado.`); };
+    $('#fpe').addEventListener('submit', async (ev) => { ev.preventDefault(); const { error } = await sb.from('perfil_ramais').update({ ate: $('#pea').value }).eq('id', r.id); closeM(); if (error) return toast(error.message); marcar(render, `Ramal ${r.ramal} encerrado.`); });
+    return;
+  }
+  if (t.dataset.paddn) {
+    const c = CT(t.dataset.paddn), nm = c.avatar || c.nome;
+    modal(`<h2>Novo nome no CSV · ${esc(nm)}</h2><p class="sm mut">Use exatamente como aparece na coluna Usuário da telefonia (antes do " - ").</p><form class="form" id="fpn"><label class="f">Nome<input type="text" id="pnn" required></label><div class="err" id="pnerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Adicionar</button></div></form>`);
+    $('#fpn').addEventListener('submit', async (ev) => {
+      ev.preventDefault(); const nome = $('#pnn').value.trim().replace(/\s+/g, ' '); if (!nome) return;
+      const { data: uso } = await sb.rpc('nome_em_uso', { p_nome: nome, p_perfil: c.id });
+      if (uso) return ($('#pnerr').textContent = 'Esse nome já pertence a outra pessoa.');
+      const { error } = await sb.from('perfil_nomes').insert({ perfil_id: c.id, nome });
+      if (error) return ($('#pnerr').textContent = /duplicate|unique/i.test(error.message) ? 'Esse nome já está cadastrado.' : error.message);
+      closeM(); marcar(render, `"${nome}" cadastrado para ${nm}.`);
+    });
+    return;
+  }
+  if (t.dataset.prmn) {
+    const n = D.contas.flatMap((c) => (c.perfil_nomes || []).map((x) => ({ ...x, c }))).find((x) => x.id === t.dataset.prmn);
+    modal(`<h2>Remover "${esc(n.nome)}" de ${esc(n.c.avatar || n.c.nome)}?</h2><div class="foot"><button class="btn" data-close>Voltar</button><button class="btn p" id="okpn">Remover</button></div>`);
+    $('#okpn').onclick = async () => { const { error } = await sb.from('perfil_nomes').delete().eq('id', n.id); closeM(); if (error) return toast(error.message); marcar(render, `"${n.nome}" removido.`); };
+    return;
+  }
+  if (t.dataset.pedit) {
+    const c = CT(t.dataset.pedit);
+    modal(`<h2>Editar ${esc(c.avatar || c.nome)}</h2><form class="form" id="fpa"><label class="f">Nome no sistema (avatar)<input type="text" id="pav" value="${esc(c.avatar || '')}" maxlength="60" placeholder="${esc(c.nome)}"><span class="sm mut">É o nome que aparece no Inventário, no ponto e nas listas. Vazio: usa o nome da conta (${esc(c.nome)}).</span></label>
+      <div class="err" id="paerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
+    $('#fpa').addEventListener('submit', async (ev) => {
+      ev.preventDefault(); const { error } = await sb.rpc('definir_avatar_conta', { p_id: c.id, p_avatar: $('#pav').value });
+      if (error) return ($('#paerr').textContent = error.message);
+      closeM(); marcar(render, 'Cadastro atualizado.');
+    });
+    return;
   }
   if (t.dataset.addr) {
     const a = AG(t.dataset.addr);
@@ -122,51 +185,4 @@ export async function acoesCadastro(e, render) {
       closeM(); marcar(render, 'Agente adicionado ao fim da lista.');
     });
   }
-}
-
-/* ---------- Avatares dos outros setores (STO, diretoria, financeiro, suporte, heads, TI) ----------
-   A pessoa é identificada pela conta. O avatar é o nome que aparece no sistema no lugar do nome da conta;
-   "nomes no CSV" são os usuários dela na telefonia. */
-let AV = [];
-export async function paginaAvatares() {
-  const { data, error } = await sb.rpc('avatares_contas');
-  if (error) return `<div class="card">Não foi possível carregar: ${esc(error.message)}</div>`;
-  AV = data || [];
-  return `<div class="card"><h2>Avatares dos outros setores</h2>
-    <p class="sm mut" style="margin-top:0">Para quem tem conta no sistema e não é agente. O avatar é o nome que aparece no Inventário, no ponto e nas listas. Os nomes no CSV são os usuários da telefonia dessa pessoa. Um nome não pode ser de duas pessoas.</p>
-    ${AV.length ? `<div class="scroll"><table class="t fut"><thead><tr><th>Conta</th><th>Função</th><th>Código</th><th>Avatar</th><th>Nomes no CSV</th></tr></thead><tbody>
-    ${AV.map((x) => `<tr><td><b>${esc(x.conta)}</b></td><td>${esc(x.funcao || '')}</td><td>${esc(x.codigo || '—')}</td>
-      <td><input type="text" class="avin" data-avc="${x.id}" value="${esc(x.avatar || '')}" placeholder="Nome no sistema" maxlength="60" style="width:14em"></td>
-      <td><div class="chips">${(x.nomes || []).map((n) => `<span class="chip">${esc(n.nome)}<button data-avrm="${n.id}" aria-label="Remover nome">×</button></span>`).join('')}<button class="btn s" data-avadd="${x.id}">+ nome</button></div></td></tr>`).join('')}
-    </tbody></table></div>` : '<div class="empty">Nenhuma conta de outro setor ainda. Crie as contas em Acessos e planilha.</div>'}</div>`;
-}
-
-export function acoesAvatares(e, render) {
-  if (e.type === 'change' && e.target.dataset?.avc) {
-    const inp = e.target;
-    sb.rpc('definir_avatar_conta', { p_id: inp.dataset.avc, p_avatar: inp.value }).then(({ data, error }) => {
-      if (error) { toast(error.message); inp.focus(); return; }
-      inp.value = data || ''; toast(data ? `Avatar ${data} salvo.` : 'Avatar removido.');
-    });
-    return;
-  }
-  if (e.type !== 'click') return;
-  const add = e.target.closest('[data-avadd]');
-  if (add) {
-    const x = AV.find((a) => a.id === add.dataset.avadd);
-    modal(`<h2>Nome no CSV · ${esc(x.avatar || x.conta)}</h2><form class="form" id="favn"><label class="f">Usuário como aparece na telefonia<input type="text" id="avn" required maxlength="80"></label>
-      <div class="err" id="avnerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Adicionar</button></div></form>`);
-    $('#favn').onsubmit = async (ev) => {
-      ev.preventDefault();
-      const nome = $('#avn').value.trim().replace(/\s+/g, ' ');
-      const { data: uso } = await sb.rpc('nome_em_uso', { p_nome: nome, p_perfil: x.id });
-      if (uso) return ($('#avnerr').textContent = 'Esse nome já é de outra pessoa.');
-      const { error } = await sb.from('perfil_nomes').insert({ perfil_id: x.id, nome });
-      if (error) return ($('#avnerr').textContent = /duplicate|unique/i.test(error.message) ? 'Esse nome já está cadastrado.' : error.message);
-      closeM(); toast('Nome adicionado.'); render();
-    };
-    return;
-  }
-  const rm = e.target.closest('[data-avrm]');
-  if (rm) sb.from('perfil_nomes').delete().eq('id', rm.dataset.avrm).then(({ error }) => { if (error) return toast(error.message); toast('Nome removido.'); render(); });
 }
