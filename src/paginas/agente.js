@@ -21,7 +21,9 @@ const NOME_ABA = { resumo: 'Resumo', feedbacks: 'Feedbacks', habilidades: 'Habil
 const brl2 = (v) => 'R$ ' + (+v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 let FBL = [], OCL = [];
 
-export const FA = { id: null, mes: null, aba: 'resumo' };
+// a ficha aberta (agente, aba e mês) fica guardada na aba do navegador: recarregar a página volta para a mesma ficha
+export const FA = (() => { try { return { id: null, mes: null, aba: 'resumo', ...JSON.parse(sessionStorage.getItem('sto.ficha') || '{}') }; } catch { return { id: null, mes: null, aba: 'resumo' }; } })();
+const guardarFicha = () => { try { sessionStorage.setItem('sto.ficha', JSON.stringify({ id: FA.id, mes: FA.mes, aba: FA.aba })); } catch { /* sem armazenamento: ignora */ } };
 const N = (v) => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 const brl = (v) => 'R$ ' + Math.round(v || 0).toLocaleString('pt-BR');
 const dias = (a, b) => Math.floor((new Date(b) - new Date(a)) / 864e5);
@@ -62,6 +64,7 @@ export async function paginaAgente(ctx) {
   const P = pd.data || [], MK = mk.data || [], FB = fb.data || [], OC = oc.data || [], AV = av.data || [];
   FBL = FB; OCL = OC;
   const abas = ABAS[perfil] || ['resumo']; if (!abas.includes(FA.aba)) FA.aba = abas[0];
+  guardarFicha();
   const RES = Object.fromEntries((rr.data || []).map((x) => [x.chave, x.valor]));
   const nomesN = [N(a.nome), ...(a.agente_nomes || []).map((x) => N(x.nome))];
 
