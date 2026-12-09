@@ -80,8 +80,7 @@ export async function paginaEu(ctx) {
   const plano = regra && PL.faixas ? `<div class="card mb plc"><div class="row mb" style="gap:8px;flex-wrap:wrap"><h2 style="margin:0">Meu plano de comissão</h2><span class="sp"></span>
       ${PL.proxF || PL.proxG ? `<span class="tag yl">${[PL.proxF ? `faltam ${falt(PL.proxF.min - M.n)} para ${pct(PL.proxF.pct)}` : '', PL.proxG ? `${PL.proxF && PL.proxG.contas === PL.proxF.min ? 'e' : `faltam ${falt(PL.proxG.contas - M.n)} para`} +${brl0(PL.proxG.valor)} de GOAL` : ''].filter(Boolean).join(' ')}</span>` : '<span class="tag ok">faixa máxima e todos os GOALs</span>'}</div>
     <div class="pld">${PL.faixas.map((f, i) => { const ate = PL.faixas[i + 1]?.min ?? Infinity, gs = PL.goalsTodos.filter((x) => x.contas >= f.min && x.contas < ate), on = f === PL.atual, ok = M.n >= f.min;
-      return `<div class="pli ${on ? 'on' : ok ? 'ok' : ''}"><b>${pct(f.pct)}</b><span>${rotuloFaixa(PL.faixas, f)}</span>${gs.map((g) => `<span class="plg ${M.n >= g.contas ? 'ok' : ''}">GOAL ${g.contas === f.min ? '' : `${g.contas} contas `}${brl0(g.valor)}${M.n >= g.contas ? ' ✓' : ''}</span>`).join('')}</div>`; }).join('')}</div>
-    <p class="sm mut" style="margin:10px 0 0">O percentual da faixa alcançada vale para todo o faturamento líquido do mês. Os GOALs somam: cada meta alcançada acrescenta o seu prêmio. Com ${falt(M.n)} agora: ${pct(PL.pct)} de comissão${PL.goalTot ? ` + ${brl0(PL.goalTot)} em GOALs` : ''}.</p></div>` : '';
+      return `<div class="pli ${on ? 'on' : ok ? 'ok' : ''}"><b>${pct(f.pct)}</b><span>${rotuloFaixa(PL.faixas, f)}</span>${gs.map((g) => `<span class="plg ${M.n >= g.contas ? 'ok' : ''}">GOAL ${g.contas === f.min ? '' : `${g.contas} contas `}${brl0(g.valor)}${M.n >= g.contas ? ' ✓' : ''}</span>`).join('')}</div>`; }).join('')}</div></div>` : '';
   const ST = { andamento: ['em andamento', 'ln'], carencia: ['validação em andamento', 'yl'], validacao: ['validação em andamento', 'yl'], revisao: ['em revisão', 'co'], validada: ['validada', 'ok'] };
   const promos = PR.length ? `<div class="card mb"><div class="row mb"><h2 style="margin:0">Promoções de ${nomeMes(UI.mes)}</h2><span class="sp"></span><span class="sm"><b>${brl(promoOk)}</b> validadas${promoParc ? ` · <span class="mut">${brl(promoParc)} em validação (parcial)</span>` : ''}</span></div>
     ${PR.map((x) => `<div class="prow"><div class="prt"><b>${esc(x.promocoes?.nome || '')}</b><span class="sm mut">${esc(x.detalhe || '')}${x.status === 'carencia' && x.libera_em ? ` · entra no salário em ${fdy(x.libera_em)}` : ''}</span></div><div class="prv"><b>${brl0(x.valor)}</b><span class="tag ${ST[x.status][1]}">${ST[x.status][0]}</span></div></div>`).join('')}</div>` : '';
@@ -90,9 +89,8 @@ export async function paginaEu(ctx) {
     <div class="hcal" id="eres">${linhas()}</div></div>` : '';
   const fbs = `<div class="card"><h2>Últimos feedbacks</h2>${FBS.length ? `<div class="list">${FBS.map((f) => `<button class="li efb" data-efb="${f.id}"><span class="dot ${f.conteudo?.tipo === 'Positivo' || f.titulo === 'Positivo' ? 'k' : ''}"></span><span class="tx"><b class="sm">${esc(f.conteudo?.tipo || f.titulo)}</b><span class="sm mut"> · ${f.aplicado_em ? fdy(f.aplicado_em) : ''}</span><div class="sm">${esc(f.conteudo?.ideia || '')}</div></span><span class="sm mut">Ver</span></button>`).join('')}</div>` : '<div class="empty">Nenhum feedback aplicado ainda.</div>'}</div>`;
   const pag = admin ? '' : await blocoPagamento(ctx);
-  const equipe = admin ? '' : await minhaEquipe(hoje);
   const evo = await cardEvolucao({ modo: 'eu', agente: a });
-  return `${top}${pag}${cab}${equipe}${resultado}${evo}${salario}${plano}${promos}${calc ? `<div class="grid g2">${calc}<div></div></div>` : ''}`;
+  return `${top}${cab}${resultado}${salario}${pag}${plano}${promos}${evo}${calc ? `<div class="grid g2">${calc}<div></div></div>` : ''}`;
 }
 
 function linhas() {
@@ -147,6 +145,12 @@ export function acoesEu(e, ctx, render) {
 }
 
 /* resumo simples da equipe e do pote de ouro para o agente */
+export async function paginaMinhaEquipe() {
+  const hoje = today(); UI.mes ||= hoje.slice(0, 7);
+  const corpo = await minhaEquipe(hoje);
+  return `<div class="top"><div><h1>Equipe</h1><div class="sub">Resultado da sua equipe no mês e o pote de ouro da semana.</div></div></div>${corpo || '<div class="card"><div class="empty">Sem resultado da equipe ainda neste mês.</div></div>'}`;
+}
+
 async function minhaEquipe(hoje) {
   const d = new Date(hoje + 'T12:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); const seg = d.toLocaleDateString('sv');
   const [re, po] = await Promise.all([sb.rpc('resumo_equipe', { p_mes: `${UI.mes}-01` }), sb.rpc('pote_semana', { p_seg: seg })]);
