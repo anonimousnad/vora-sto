@@ -200,13 +200,13 @@ function verFicha(f, render) {
       ${it('Contato de emergência', [f.emergencia_nome, f.emergencia_parentesco && `(${f.emergencia_parentesco})`, f.emergencia_telefone && fmtTel(f.emergencia_telefone)].filter(Boolean).join(' '))}</div>
     <div class="fug1">${it('Endereço', end)}${f.obs ? it('Observações', f.obs) : ''}</div>
     ${ferias}
-    ${!GER ? '' : `<div class="foot">${f.status === 'ativo' ? '<button class="btn" id="fudesl">Registrar desligamento</button>' : f.status === 'desligado' ? '<button class="btn" id="fureat">Reativar</button>' : '<button class="btn dng" id="fuexc">Excluir</button>'}<span class="sp"></span><button class="btn p" id="fuedt">Editar</button></div>`}`, true);
+    ${!GER ? '' : `<div class="foot">${f.status === 'ativo' ? '<button class="btn" id="fudesl">Registrar desligamento</button>' : f.status === 'desligado' ? '<button class="btn" id="fureat">Reativar</button>' : ''}<button class="btn dng" id="fuexc" title="Para cadastro feito por engano (duplicado). Quem saiu da empresa: use o desligamento.">Excluir cadastro</button><span class="sp"></span><button class="btn p" id="fuedt">Editar</button></div>`}`, true);
   $('#fuedt')?.addEventListener('click', () => formFuncionario(render, f));
   $('#fusalb').onclick = () => formSalario(f, render);
   $('#fuativar')?.addEventListener('click', () => formFuncionario(render, f, true));
   $('#fufer')?.addEventListener('click', () => formFerias(f, render, fr));
   $('#fuaj')?.addEventListener('click', () => formAjuste(f, render));
-  $('#fuexc')?.addEventListener('click', async () => { if (!confirm(`Excluir o cadastro de ${f.nome}?`)) return; const { error } = await sb.from('funcionarios').delete().eq('id', f.id); if (error) return toast(error.message); closeM(); toast('Cadastro excluído.'); render(); });
+  $('#fuexc')?.addEventListener('click', async () => { if (!confirm(`Excluir o cadastro de ${f.nome}?\nUse só para cadastro feito por engano (ex.: duplicado). As férias lançadas nesta ficha também saem. Não dá para desfazer.`)) return; await sb.from('admissao_links').update({ funcionario_id: null }).eq('funcionario_id', f.id); const { error } = await sb.from('funcionarios').delete().eq('id', f.id); if (error) return toast(error.message); closeM(); toast('Cadastro excluído.'); render(); });
   $('#fureat')?.addEventListener('click', async () => { const { error } = await sb.from('funcionarios').update({ status: 'ativo', desligamento: null }).eq('id', f.id); if (error) return toast(error.message); closeM(); toast(`${f.nome} reativado${f.agente_id ? ' (o agente também voltou a ficar ativo)' : ''}.`); render(); });
   $('#fudesl')?.addEventListener('click', () => {
     modal(`<h2>Desligamento de ${esc(f.nome)}</h2><form class="form" id="fdesl"><label class="f">Data do desligamento<input id="fdd" required value="${curta(today())}" ${DTA}></label>
@@ -241,6 +241,13 @@ function formFuncionario(render, f, ativar) {
     o.setor_id = fm.setor_id.value || null; o.cargo = fm.cargo.value || null; o.admissao = lerData(fm.admissao.value) ?? null;
     if (lerData(fm.admissao.value) === undefined) return ($('#fferr').textContent = 'Confira a data de admissão (dd/mm/aa).'); o.obs = fm.obs.value.trim() || null;
     if (!f || ativar) o.status = 'ativo';
+    // cadastro novo parecido com um que já existe (mesmo nome, mesmo nome no sistema ou mesma data de nascimento com o mesmo primeiro nome)
+    if (!f) {
+      const N = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+      const igual = F.find((x) => (N(o.nome) && N(x.nome) === N(o.nome)) || (N(o.avatar) && N(x.avatar) === N(o.avatar))
+        || (o.nascimento && x.nascimento === o.nascimento && N(x.nome).split(' ')[0] === N(o.nome).split(' ')[0]));
+      if (igual && !confirm(`Funcionário já tem cadastro: ${igual.nome}${igual.avatar ? ' (' + igual.avatar + ')' : ''}${igual.status === 'desligado' ? ', desligado' : ''}.\nCadastrar novamente?`)) return;
+    }
     const r = f ? await sb.from('funcionarios').update(o).eq('id', f.id) : await sb.from('funcionarios').insert({ ...o, origem: 'suporte' });
     if (r.error) return ($('#fferr').textContent = /duplicate|unique/i.test(r.error.message) ? 'Já existe um funcionário com este CPF.' : r.error.message);
     closeM(); toast(!f ? 'Funcionário cadastrado.' : ativar ? `${o.nome} ativado.` : 'Cadastro atualizado.'); if (ativar) UI.aba = 'ativos'; render();
