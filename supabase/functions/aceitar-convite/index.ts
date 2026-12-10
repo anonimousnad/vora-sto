@@ -16,7 +16,8 @@ export const loginDe = (nome: string) =>
     .replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '');
 const emailDe = (login: string) => `${login}@usuarios.vora-sto.app`;
 
-const senhaOk = (p: string) => p.length >= 6 && p.length <= 8 && /\d/.test(p) && /[^A-Za-z0-9À-ú\s]/.test(p);
+// sem limite de tamanho: basta 1 número e 1 caractere especial (o login do Supabase ainda pode exigir um mínimo próprio)
+const senhaOk = (p: string) => /\d/.test(p) && /[^A-Za-z0-9À-ú\s]/.test(p);
 
 async function sha256(t: string) {
   const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
@@ -33,7 +34,7 @@ Deno.serve(async (req) => {
   const nome = String(body.nome || '').trim().replace(/\s+/g, ' ');
   const senha = String(body.senha || '');
   if (!/^[0-9a-f]{48}$/.test(token)) return json({ erro: 'Link inválido.' }, 400);
-  if (!senhaOk(senha)) return json({ erro: 'A senha precisa ter de 6 a 8 caracteres, com pelo menos 1 número e 1 caractere especial.' }, 400);
+  if (!senhaOk(senha)) return json({ erro: 'A senha precisa ter pelo menos 1 número e 1 caractere especial.' }, 400);
 
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
     auth: { persistSession: false },
@@ -56,7 +57,7 @@ Deno.serve(async (req) => {
   // Redefinição de senha: conta já existe
   if (cv.tipo === 'redefinicao') {
     const { error } = await db.auth.admin.updateUserById(cv.usuario_id, { password: senha });
-    if (error) { await desfazer(); return json({ erro: 'Não foi possível redefinir a senha.' }, 500); }
+    if (error) { await desfazer(); return json({ erro: /password/i.test(error.message) ? 'Senha muito curta para o sistema de login. Use pelo menos 6 caracteres.' : 'Não foi possível redefinir a senha.' }, /password/i.test(error.message) ? 400 : 500); }
     await db.from('convites').update({ usado_por: cv.usuario_id }).eq('id', cv.id);
     const { data: pf } = await db.from('perfis').select('nome').eq('id', cv.usuario_id).single();
     return json({ ok: true, nome: pf?.nome });
@@ -73,7 +74,7 @@ Deno.serve(async (req) => {
   });
   if (e3 || !criado?.user) {
     await desfazer();
-    return json({ erro: /already/i.test(e3?.message || '') ? 'Já existe uma conta com esse nome. Use nome e sobrenome.' : 'Não foi possível criar a conta.' }, 409);
+    return json({ erro: /already/i.test(e3?.message || '') ? 'Já existe uma conta com esse nome. Use nome e sobrenome.' : /password/i.test(e3?.message || '') ? 'Senha muito curta para o sistema de login. Use pelo menos 6 caracteres.' : 'Não foi possível criar a conta.' }, 409);
   }
 
   const { error: e4 } = await db.from('perfis').insert({

@@ -1001,3 +1001,10 @@ table.fut tr.clk:hover td{background:var(--sf2)}
 .dourt i{display:block;height:6px;border-radius:3px;background:#F7C948}
 .dourl.top .dourt i{background:#D99A0E}
 .dourv{display:flex;flex-direction:column;align-items:flex-end;line-height:1.25}
+
+/* campo de senha com olhinho */
+.pwdw{position:relative;display:block}
+.pwdw input{width:100%;padding-right:42px}
+.pwdw .olho{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--mut);padding:6px;cursor:pointer;display:flex;border-radius:8px}
+.pwdw .olho:hover{color:var(--ink)}
+.auth .pwdw .olho{color:#B9B4C4;z-index:1}.auth .pwdw .olho:hover{color:#fff}

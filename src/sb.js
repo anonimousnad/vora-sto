@@ -22,7 +22,6 @@ export const emailDe = (login) => `${login}@usuarios.vora-sto.app`;
 
 /* Regras de senha (iguais às do servidor) */
 export const REGRAS = [
-  ['len', 'De 6 a 8 caracteres', (p) => p.length >= 6 && p.length <= 8],
   ['num', 'Pelo menos 1 número', (p) => /\d/.test(p)],
   ['esp', 'Pelo menos 1 caractere especial (ex.: ! @ # $ %)', (p) => /[^A-Za-z0-9À-ú\s]/.test(p)],
 ];

@@ -66,9 +66,20 @@ const senhaValida = (p) => REGRAS.every(([, , f]) => f(p));
 
 const telaNaoConfigurado = () => authWrap(`<div><h2>Sistema em configuração</h2><p class="lead">A conexão com o banco de dados ainda não foi ativada nesta publicação.</p></div>`);
 
+/* campo de senha com o "olhinho" para mostrar ou esconder o que foi digitado */
+const OLHO = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const OLHO_X = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a10.4 10.4 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+const campoSenha = (id, auto) => `<span class="pwdw"><input type="password" id="${id}" autocomplete="${auto}" required><button type="button" class="olho" data-olho="${id}" aria-label="Mostrar senha" title="Mostrar senha">${OLHO}</button></span>`;
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-olho]'); if (!b) return;
+  const i = document.getElementById(b.dataset.olho); if (!i) return;
+  const ver = i.type === 'password'; i.type = ver ? 'text' : 'password';
+  b.innerHTML = ver ? OLHO_X : OLHO; b.setAttribute('aria-label', ver ? 'Esconder senha' : 'Mostrar senha'); b.title = b.getAttribute('aria-label'); i.focus();
+});
+
 const telaLogin = () => authWrap(`<form id="flogin" autocomplete="on"><div><h2>Entrar</h2><p class="lead">Use o nome e a senha da sua conta.</p></div>
 <label class="f">Nome<input type="text" id="lnome" autocomplete="username" required></label>
-<label class="f">Senha<input type="password" id="lsenha" autocomplete="current-password" required></label>
+<label class="f">Senha${campoSenha('lsenha', 'current-password')}</label>
 <div class="err" id="lerr"></div><button class="btn p" type="submit">Entrar</button>
 <p class="hint">Esqueceu a senha? Peça um link de redefinição à administradora do STO.</p></form>`);
 
@@ -82,8 +93,8 @@ async function telaPrimeiroAcesso(token) {
   return authWrap(`<form id="fpa" data-token="${esc(token)}" data-redef="${redef ? 1 : ''}"><div><h2>${redef ? 'Nova senha' : 'Criar sua conta'}</h2><p class="lead">Link de uso único, válido por 24 horas.</p></div>
 ${redef ? '' : `<div class="pacc"><span>Este link cria uma conta de</span><b>${rot}</b></div>
 <label class="f">Nome<input type="text" id="pnome" autocomplete="username" required></label>`}
-<label class="f">Senha<input type="password" id="ps1" autocomplete="new-password" required></label>
-<label class="f">Confirmar senha<input type="password" id="ps2" autocomplete="new-password" required></label>
+<label class="f">Senha${campoSenha('ps1', 'new-password')}</label>
+<label class="f">Confirmar senha${campoSenha('ps2', 'new-password')}</label>
 ${regrasHTML('pwr1')}
 <div class="err" id="perr"></div><button class="btn p" type="submit">${redef ? 'Salvar nova senha' : 'Criar minha conta'}</button>
 ${redef ? '' : '<p class="hint">O nome informado é o que você usará para entrar.</p>'}</form>`);
