@@ -157,7 +157,7 @@ function calcular(mes) {
       if (pares.length >= 5) { const n = pares.length, mp = pares.reduce((s, x) => s + x.p, 0) / n, mf = pares.reduce((s, x) => s + x.f, 0) / n;
         const cov = pares.reduce((s, x) => s + (x.p - mp) * (x.f - mf), 0), vp = pares.reduce((s, x) => s + (x.p - mp) ** 2, 0), vf = pares.reduce((s, x) => s + (x.f - mf) ** 2, 0);
         r = vp && vf ? cov / Math.sqrt(vp * vf) : null; }
-      let parada = 0, seq = 1; for (let k = 1; k < dias.length; k++) { seq = dias[k].p === dias[k - 1].p ? seq + 1 : 1; parada = Math.max(parada, seq); }
+      let parada = 1; for (let k = dias.length - 1; k > 0 && dias[k].p === dias[k - 1].p; k--) parada++;   // dias seguidos com o mesmo número, até o último registro
       pros = { dias, media, tend, r, aprov: media ? fech / media : null, hoje: dias[dias.length - 1].p, parada };
     }
     return { a, fech, ae, pros, base: base.length, rot: a.rotulo || EQ(a.escopo_equipe_id)?.nome || 'Geral', ger: !a.escopo_equipe_id };
@@ -172,15 +172,22 @@ function calcular(mes) {
 /* ---------------- tela ---------------- */
 /* prospectos do closer: volume por dia (barras) com os fechamentos do dia (pontos) e a correlação entre os dois */
 function blocoProspectos(c) {
-  const P = c.pros, W = 260, H = 64, n = P.dias.length, mx = Math.max(1, ...P.dias.map((x) => x.p)), mf = Math.max(1, ...P.dias.map((x) => x.f)), bw = W / n;
-  const barras = P.dias.map((x, i) => `<rect x="${(i * bw + 1).toFixed(1)}" y="${(H - x.p / mx * (H - 6)).toFixed(1)}" width="${Math.max(1, bw - 2).toFixed(1)}" height="${(x.p / mx * (H - 6)).toFixed(1)}" rx="2" fill="#F5C4B3"><title>${fdy(x.d)}: ${x.p} prospectos · ${x.f} fechadas</title></rect>`).join('');
-  const pontos = P.dias.map((x, i) => (x.f ? `<circle cx="${(i * bw + bw / 2).toFixed(1)}" cy="${(H - x.f / mf * (H - 10) - 3).toFixed(1)}" r="3" fill="#993C1D"/>` : '')).join('');
-  const forca = P.r == null ? 'poucos dias para medir' : P.r >= 0.5 ? 'forte' : P.r >= 0.25 ? 'moderada' : P.r > -0.25 ? 'fraca' : 'inversa';
-  const seta = P.tend == null ? '' : P.tend > 5 ? ` <span style="color:#1E6B43">↑ ${Math.round(P.tend)}%</span>` : P.tend < -5 ? ` <span style="color:#A32D2D">↓ ${Math.round(-P.tend)}%</span>` : ' <span class="mut">estável</span>';
-  return `<div class="clm"><span>Prospectos (carteira)</span><b>${P.hoje}</b><span class="sm mut" style="grid-column:1/-1">média ${n1(P.media)} por dia${seta} · ${P.dias.length} dias registrados${P.parada >= 5 ? ` · <span style="color:#A32D2D">mesmo número ${P.parada} dias seguidos</span>` : ''}</span></div>
-    <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:64px;margin:4px 0" role="img" aria-label="Prospectos por dia e fechamentos">${barras}${pontos}</svg>
-    <div class="sm mut">Barras: prospectos do dia · pontos: contas fechadas com o closer</div>
-    <div class="clm" style="margin-top:6px"><span>Carteira × resultado</span><b>${P.aprov == null ? '—' : n1(P.aprov)}</b><span class="sm mut" style="grid-column:1/-1">contas fechadas por prospecto da carteira média · relação entre carteira e fechamentos dos 3 dias seguintes: ${forca}${P.r != null ? ` (${n1(P.r)})` : ''}</span></div>`;
+  const P = c.pros, mx = Math.max(1, ...P.dias.map((x) => x.p));
+  const tend = P.tend == null ? '' : P.tend > 5 ? ` Na última semana <span style="color:#1E6B43">subiu ${Math.round(P.tend)}%</span> em relação à semana anterior.`
+    : P.tend < -5 ? ` Na última semana <span style="color:#A32D2D">caiu ${Math.round(-P.tend)}%</span> em relação à semana anterior.` : ' Na última semana ficou estável.';
+  const barras = `<div style="display:flex;align-items:flex-end;gap:3px;height:92px;margin:8px 0 2px" role="img" aria-label="Prospectos acompanhados em cada dia">${P.dias.map((x) =>
+    `<div style="flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%" title="${fdy(x.d)}: ${x.p} prospectos">
+      <span style="font-size:11px;line-height:1.2">${x.p}</span><i style="display:block;width:100%;height:${Math.max(2, Math.round(x.p / mx * 60))}px;background:#F5C4B3;border-radius:3px 3px 0 0"></i>
+      <span class="mut" style="font-size:10.5px;line-height:1.4">${x.d.slice(8, 10)}</span></div>`).join('')}</div>`;
+  const rel = P.r == null ? 'Ainda são poucos dias para comparar prospectos e contas fechadas.'
+    : P.r >= 0.25 ? 'Nos dias com mais prospectos, ele fechou mais contas nos dias seguintes.'
+    : 'Ter mais prospectos não tem levado a mais contas fechadas.';
+  return `<div class="clm"><span>Prospectos</span><b>${P.hoje}</b><span class="sm mut" style="grid-column:1/-1">${P.hoje} prospecto${P.hoje === 1 ? '' : 's'} em acompanhamento ${P.dias[P.dias.length - 1].d === today() ? 'hoje' : 'em ' + fdy(P.dias[P.dias.length - 1].d).slice(0, 5)}</span></div>
+    <div class="sm" style="margin-top:4px">Média de <b>${n1(P.media)}</b> prospectos por dia neste mês.${tend}</div>
+    ${P.parada >= 5 ? `<div class="sm" style="color:#A32D2D;margin-top:4px">Prospectos com o mesmo número há ${P.parada} dias. Confira se a planilha está sendo atualizada.</div>` : ''}
+    ${barras}<div class="sm mut">Prospectos acompanhados em cada dia</div>
+    <div class="sm" style="margin-top:8px"><b>${c.fech} conta${c.fech === 1 ? '' : 's'} fechada${c.fech === 1 ? '' : 's'} no mês</b>, com ${n1(P.media)} prospectos acompanhados por dia em média.</div>
+    <div class="sm mut" style="margin-top:2px">${rel}</div>`;
 }
 
 export async function paginaResultados(ctx) {
