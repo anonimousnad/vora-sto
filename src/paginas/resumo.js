@@ -161,9 +161,9 @@ export async function paginaResumo(ctx) {
 
   // ---- perto de ganhar: rei da semana, campanhas do mês e pote de ouro ----
   const segW = (() => { const x = new Date(hoje0 + 'T12:00:00'); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x.toLocaleDateString('sv'); })();
-  const PR = prR.data || [], camp = PR.filter((x) => x.tipo === 'faixas' && x.inicio && x.fim && x.inicio <= hoje0 && x.fim >= hoje0 && x.alvo !== 'heads'), rei = PR.find((x) => x.tipo === 'rei');
+  const PR = prR.data || [], camp = PR.filter((x) => x.tipo === 'faixas' && x.inicio && x.fim && x.inicio <= hoje0 && x.fim >= hoje0 && ['agentes', 'closers'].includes(x.alvo || 'agentes')), rei = PR.find((x) => x.tipo === 'rei');
   const desdeC = [segW, ...camp.map((x) => x.inicio)].sort()[0];
-  const { data: CW } = await tudo(() => sb.from('resultados_contas').select('agente_id, equipe_id, data, faturamento').gte('data', desdeC).lte('data', hoje0).not('agente_id', 'is', null).order('id'));
+  const { data: CW } = await tudo(() => sb.from('resultados_contas').select('agente_id, auxiliar_id, equipe_id, data, faturamento').gte('data', desdeC).lte('data', hoje0).not('agente_id', 'is', null).order('id'));
   const visId = new Set(ags.map((a) => a.id)), nomeAg = (id) => AG(id)?.nome || '';
   const perto = [];
   if (rei) {
@@ -178,12 +178,15 @@ export async function paginaResumo(ctx) {
   for (const k of camp) {
     const fx2 = (k.parametros.faixas || []).slice().sort((a, b) => a.min - b.min), c = {};
     const naCamp = (eq) => !k.equipes?.length || k.equipes.includes(eq);          // sem equipes marcadas = todas
-    for (const r of (CW || []).filter((r) => r.data >= k.inicio && r.data <= k.fim && naCamp(r.equipe_id))) c[r.agente_id] = (c[r.agente_id] || 0) + 1;
-    const lst = ags.filter((a) => naCamp(eqDe(a))).map((a) => { const n = c[a.id] || 0; return { a, n, prox: fx2.find((f) => f.min > n), bateu: fx2.filter((f) => f.min <= n).pop() }; });
+    // quem participa: agentes ou closers (contas em que entrou como auxílio), só os escolhidos na campanha; janela da apuração (período, semana ou dia)
+    const clo = k.alvo === 'closers', ini = k.apuracao === 'dia' ? hoje0 : k.apuracao === 'semana' ? (segW > k.inicio ? segW : k.inicio) : k.inicio;
+    const quem = (r) => (clo ? r.auxiliar_id : r.agente_id);
+    for (const r of (CW || []).filter((r) => r.data >= ini && r.data <= k.fim && naCamp(r.equipe_id) && quem(r))) c[quem(r)] = (c[quem(r)] || 0) + 1;
+    const lst = (clo ? cls : ags).filter((a) => (clo || naCamp(eqDe(a))) && (!k.pessoas?.length || k.pessoas.includes(a.id))).map((a) => { const n = c[a.id] || 0; return { a, n, prox: fx2.find((f) => f.min > n), bateu: fx2.filter((f) => f.min <= n).pop() }; });
     const quase = lst.filter((x) => x.prox && x.n > 0).sort((a, b) => (a.prox.min - a.n) - (b.prox.min - b.n) || b.n - a.n).slice(0, 6);
     const bateram = lst.filter((x) => x.bateu).sort((a, b) => b.n - a.n);
     const dr = Math.round((new Date(k.fim + 'T12:00:00') - new Date(hoje0 + 'T12:00:00')) / 864e5);
-    const prazo = dr <= 0 ? 'termina hoje' : dr === 1 ? 'termina amanhã' : `termina em ${dr} dias (${fdy(k.fim).slice(0, 5)})`;
+    const prazo = (k.apuracao === 'dia' ? 'conta por dia · ' : k.apuracao === 'semana' ? 'conta por semana · ' : '') + (clo ? 'closers (auxílios) · ' : '') + (dr <= 0 ? 'termina hoje' : dr === 1 ? 'termina amanhã' : `termina em ${dr} dias (${fdy(k.fim).slice(0, 5)})`);
     const faixasTxt = fx2.map((f) => `${f.min} contas = R$ ${(+f.valor).toLocaleString('pt-BR')}`).join(' · ');
     perto.push(`<div class="li"><span class="dot g"></span><div class="tx"><b class="sm">${esc(k.nome)}</b> <span class="sm mut">${prazo} · ${faixasTxt}</span>
       <div class="sm">${quase.length ? quase.map((x) => `${esc(x.a.nome)}: ${x.n} conta${x.n === 1 ? '' : 's'}, falta${x.prox.min - x.n > 1 ? 'm' : ''} <b>${x.prox.min - x.n}</b> para R$ ${(+x.prox.valor).toLocaleString('pt-BR')}`).join(' · ') : 'Ninguém com conta na campanha ainda.'}</div>
