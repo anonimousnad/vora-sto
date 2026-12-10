@@ -110,6 +110,7 @@ function rpc(nome, b) {
   const p = demoAtivo();
   switch (nome) {
     case 'agora': return new Date().toISOString();
+    case 'definir_regra_closer': { const a = tab('agentes').find((x) => x.id === b.p_closer); if (a) { a.meta_agentes = b.p_agentes?.length ? b.p_agentes : null; a.fat_auxilios = !!b.p_fat_auxilios; } return null; }
     case 'contas_para_ficha': return [{ id: 'c-sto', nome: 'Demonstração STO', perfil: 'admin', funcao: 'STO', ligada_a: null }, { id: 'c-dir', nome: 'Demonstração Diretoria', perfil: 'diretoria', funcao: 'Diretoria', ligada_a: null }, { id: 'c-hd', nome: 'Lara', perfil: 'lider', funcao: 'Head', ligada_a: null }];
     case 'colaboradores_codigos': return tab('agentes').filter((a) => a.ativo).map((a) => ({ origem: 'agente', id: a.id, nome: a.nome, funcao: a.papel === 'closer' ? 'Closer' : 'Agente', equipe: tab('equipes').find((e) => e.id === (a.equipe_id || a.escopo_equipe_id))?.nome || 'Geral', codigo: a.codigo || null }))
       .concat([{ origem: 'perfil', id: UID, nome: 'Demonstração', funcao: 'STO', equipe: '—', codigo: null }]);

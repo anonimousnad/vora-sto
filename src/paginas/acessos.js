@@ -61,9 +61,7 @@ export async function paginaAcessos(ctx) {
    <p class="sm">${D.integ ? `Conectada desde ${fdt(D.integ.criado_em)}. Último envio: <b>${D.integ.ultimo_envio ? fdt(D.integ.ultimo_envio) : 'ainda não recebido'}</b>.` : 'Ainda não conectada. Gere a chave e cole no Apps Script da planilha.'}</p></div>
 
   <div class="card mb"><h2>Closers</h2>
-   <table class="t"><thead><tr><th>Nome</th><th>Atende</th><th>Ramal</th><th>Meta e faturamento</th><th></th></tr></thead><tbody>${D.closers.map((c) => `<tr><td>${esc(c.nome)}</td><td>${esc(c.rotulo || EQ(c.escopo_equipe_id)?.nome || 'Geral')}</td><td>${esc((c.agente_ramais || []).filter((r) => !r.ate).map((r) => r.ramal).join(' · '))}</td>
-     <td class="sm">${c.meta_agentes?.length ? `meta de contas: ${c.meta_agentes.map((id) => esc(D.agentes.find((a) => a.id === id)?.nome || '')).filter(Boolean).join(', ')}` : '<span class="mut">meta de contas: todas</span>'}<br>${c.fat_auxilios ? 'faturamento: só os auxílios' : '<span class="mut">faturamento: todo o escopo</span>'}</td>
-     <td><button class="btn s" data-clregra="${c.id}">Regras</button></td></tr>`).join('') || '<tr><td colspan="5" class="sr">Nenhum closer.</td></tr>'}</tbody></table>
+   <table class="t"><thead><tr><th>Nome</th><th>Atende</th><th>Ramal</th></tr></thead><tbody>${D.closers.map((c) => `<tr><td>${esc(c.nome)}</td><td>${esc(c.rotulo || EQ(c.escopo_equipe_id)?.nome || 'Geral')}</td><td>${esc((c.agente_ramais || []).filter((r) => !r.ate).map((r) => r.ramal).join(' · '))}</td></tr>`).join('') || '<tr><td colspan="3" class="sr">Nenhum closer.</td></tr>'}</tbody></table>
    <form class="form" id="fcl" style="margin-top:12px"><div class="fr"><label class="f">Nome<input type="text" id="cln" required></label><label class="f">Atende<select id="cle"><option value="">Geral (todas as equipes)</option>${optEq}</select></label><label class="f">Rótulo (opcional)<input type="text" id="clr" placeholder="ex.: Geral · Novatos"></label><label class="f">Ramal<input type="text" id="clra" inputmode="numeric"></label></div><div class="foot"><button class="btn s">Adicionar</button></div></form></div>`;
 }
 
@@ -90,29 +88,10 @@ function formLink() {
   };
 }
 
-/* regra do closer: agentes que contam na meta de contas e faturamento pelos auxílios */
-function formRegraCloser(id, render) {
-  const c = D.closers.find((x) => x.id === id); if (!c) return;
-  const ags = D.agentes.filter((a) => a.ativo || c.meta_agentes?.includes(a.id));
-  modal(`<h2>Regras · ${esc(c.nome)}</h2><form class="form" id="fclr">
-    <div class="f"><span>Agentes da meta de contas</span><span class="sm mut">Contam na meta só as contas desses agentes em que ${esc(c.nome)} entrou como auxílio. Sem ninguém marcado, contam todas as contas do escopo.</span>
-      <div class="chips" style="margin-top:6px">${ags.map((a) => `<label class="chip nb" style="cursor:pointer"><input type="checkbox" name="clra" value="${a.id}" ${c.meta_agentes?.includes(a.id) ? 'checked' : ''} style="margin:0 6px 0 0">${esc(a.nome)} <span class="mut">· ${esc(EQ(a.equipe_id)?.nome || '')}</span></label>`).join('')}</div></div>
-    <label class="row" style="gap:8px;align-items:flex-start"><input type="checkbox" id="clfa" ${c.fat_auxilios ? 'checked' : ''} style="width:auto;margin-top:3px"><span><b>Faturamento pelos auxílios</b><br><span class="sm mut">A comissão (e a meta em R$) usa só o faturamento das contas em que ${esc(c.nome)} entrou como auxílio, de qualquer agente.</span></span></label>
-    <div class="err" id="clrerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
-  $('#fclr').addEventListener('submit', async (ev) => {
-    ev.preventDefault();
-    const lista = [...document.querySelectorAll('[name=clra]:checked')].map((x) => x.value);
-    const { error } = await sb.from('agentes').update({ meta_agentes: lista.length ? lista : null, fat_auxilios: $('#clfa').checked }).eq('id', id);
-    if (error) return ($('#clrerr').textContent = error.message);
-    closeM(); toast('Regras salvas.'); render();
-  });
-}
-
 export async function acoesAcessos(e, ctx, render) {
   if (ctx.rota !== 'configuracoes' || ctx.perfil?.perfil !== 'admin') return;
   const t = e.type === 'submit' ? e.target : e.target.closest('button');
   if (!t) return;
-  if (e.type === 'click' && t.dataset.clregra) return formRegraCloser(t.dataset.clregra, render);
 
   if (e.type === 'submit') {
     if (t.id === 'fnl') {
