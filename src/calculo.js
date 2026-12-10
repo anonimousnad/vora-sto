@@ -82,7 +82,13 @@ export async function calcularMes(mes, opcoes = {}) {
   ]);
   // salário próprio de cada agente (Financeiro); sem ele, vale o salário padrão da regra dos agentes
   const { data: RA } = await sb.from('remuneracao_agente').select('agente_id, salario');
-  const salDe = (id) => { const r = (RA || []).find((x) => x.agente_id === id); return r?.salario != null ? +r.salario : salA; };
+  // salário da ficha (Funcionários, cadastrado pelo suporte): vale quando não há salário definido no Financeiro
+  const { data: FS } = await sb.from('funcionarios').select('agente_id, perfil_id, salario, status').not('salario', 'is', null).neq('status', 'desligado');
+  const { data: PFL } = await sb.from('perfis').select('id, lideranca_id').not('lideranca_id', 'is', null);
+  const fichaAg = (id) => { const f = (FS || []).find((x) => x.agente_id === id); return f ? +f.salario : null; };
+  const fichaLid = (lid) => { const ps = (PFL || []).filter((x) => x.lideranca_id === lid).map((x) => x.id); const f = (FS || []).find((x) => x.perfil_id && ps.includes(x.perfil_id)); return f ? +f.salario : null; };
+  // agente: salário próprio (Financeiro) → salário da ficha → salário padrão da regra dos agentes
+  const salDe = (id) => { const r = (RA || []).find((x) => x.agente_id === id); return r?.salario != null ? +r.salario : fichaAg(id) ?? salA; };
   // banco ainda sem as colunas da regra do closer: busca o básico para a folha não perder agentes e closers
   if (ag.error) Object.assign(ag, await sb.from('agentes').select('id, nome, papel, equipe_id, escopo_equipe_id, rotulo, ativo').in('papel', ['agente', 'closer']).order('nome'));
   const fimMes = new Date(+mes.slice(0, 4), +mes.slice(5, 7), 0).toLocaleDateString('sv');
@@ -131,7 +137,7 @@ export async function calcularMes(mes, opcoes = {}) {
   const Nn = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim().split(' ')[0];
   const metaEq = (id) => { const k = (RRm || []).find((r) => Nn(r.chave.slice(12)) === Nn(eqN(id))); return k ? +k.valor : null; };
   for (const l of ld.data || []) {
-    const fat = fatDe((r) => r.equipe_id === l.equipe_id), sal = (rl.data || []).find((r) => r.lideranca_id === l.id)?.salario;
+    const fat = fatDe((r) => r.equipe_id === l.equipe_id), sal = (rl.data || []).find((r) => r.lideranca_id === l.id)?.salario ?? fichaLid(l.id);
     const nEq = nDe((r) => r.equipe_id === l.equipe_id), mEq = metaEq(l.equipe_id), bateu = mEq != null && nEq >= mEq, pH = bateu ? comHM : comH;
     const c = liq(fat) * pH / 100;
     pessoas.push(comPromos({ pessoa: 'lid:' + l.id, perfil_id: contaDe((p) => p.perfil === 'lider' && p.lideranca_id === l.id), nome: l.nome, papel: 'Head', equipe_id: l.equipe_id, equipe: eqN(l.equipe_id),
@@ -140,7 +146,7 @@ export async function calcularMes(mes, opcoes = {}) {
   }
   if (opcoes.closers) {
     for (const a of (ag.data || []).filter((x) => x.papel === 'closer' && x.ativo)) {
-      const sal = (rc.data || []).find((r) => r.closer_id === a.id)?.salario;
+      const sal = (rc.data || []).find((r) => r.closer_id === a.id)?.salario ?? fichaAg(a.id);
       const K = comissaoCloser(a, contas, metaEq, (eq.data || []).map((e) => e.id), cfg, (id) => (ag.data || []).find((x) => x.id === id)?.nome || '');
       const fat = K.fat, n = K.n, p = K.p, nivel = `${K.bateu ? 'meta batida' : 'meta não batida'}: ${K.metaTxt}`;
       pessoas.push(comPromos({ pessoa: 'clo:' + a.id, perfil_id: contaDe((x) => x.perfil === 'closer' && x.agente_id === a.id), nome: a.nome, papel: 'Closer', equipe_id: a.escopo_equipe_id, equipe: a.escopo_equipe_id ? eqN(a.escopo_equipe_id) : (a.rotulo || 'Todas as equipes'),
