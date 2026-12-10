@@ -6,6 +6,7 @@ import { vigentes, comissoesExtras, planoAgente, rotuloFaixa } from '../calculo.
 import { blocoPagamento } from './pagamento.js';
 import { pote } from './pote.js';
 import { $, esc, ini, hm, MES, today, fdy, toast, modal, closeM, lembrar } from '../ui.js';
+import { cardDatasOuro } from '../datasouro.js';
 
 const UI = lembrar('eu', { ag: null, mes: null, calc: '', calcN: '', fb: null }, ['ag', 'mes']);
 const brl = (v) => (v == null ? '—' : 'R$ ' + (+v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
@@ -150,7 +151,10 @@ export function acoesEu(e, ctx, render) {
 export async function paginaMinhaEquipe() {
   const hoje = today(); UI.mes ||= hoje.slice(0, 7);
   const corpo = await minhaEquipe(hoje);
-  return `<div class="top"><div><h1>Equipe</h1><div class="sub">Resultado da sua equipe no mês e o pote de ouro da semana.</div></div></div>${corpo || '<div class="card"><div class="empty">Sem resultado da equipe ainda neste mês.</div></div>'}`;
+  // datas de ouro do mês (todas as contas da empresa): em que dias entraram os leads que mais viraram contas
+  const { data: CR } = await sb.from('resultados_contas').select('criacao, faturamento').eq('mes', `${UI.mes}-01`).not('criacao', 'is', null).limit(5000);
+  const ouro = cardDatasOuro(CR || [], { sub: `${MES[+UI.mes.slice(5) - 1].toLowerCase()} de ${UI.mes.slice(0, 4)}`, classe: 'mb' });
+  return `<div class="top"><div><h1>Equipe</h1><div class="sub">Resultado da sua equipe no mês e o pote de ouro da semana.</div></div></div>${ouro}${corpo || '<div class="card"><div class="empty">Sem resultado da equipe ainda neste mês.</div></div>'}`;
 }
 
 async function minhaEquipe(hoje) {

@@ -989,3 +989,15 @@ table.fut tr.clk:hover td{background:var(--sf2)}
 .patrl td{background:#FDECEC}
 .patr{color:#B42318!important;font-weight:600}
 .tag.atr{background:#B42318;color:#fff}
+
+/* Datas de ouro */
+.dourc{border:1px solid #E9C46A;background:linear-gradient(180deg,#FFF8E6,var(--card,#fff) 70%)}
+.dourc h2{color:#8A5A00}
+.dour{display:grid;gap:8px}
+.dourl{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center}
+.dourp{font-weight:700;color:#8A5A00;text-align:center}
+.dourl.top .dourp{background:#F7C948;color:#3b2a00;border-radius:999px;padding:3px 0}
+.dourt{display:flex;flex-direction:column;gap:4px;min-width:0}
+.dourt i{display:block;height:6px;border-radius:3px;background:#F7C948}
+.dourl.top .dourt i{background:#D99A0E}
+.dourv{display:flex;flex-direction:column;align-items:flex-end;line-height:1.25}

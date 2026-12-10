@@ -2,6 +2,7 @@
 import { sb, tudo } from '../sb.js';
 import { leadsPorAgente } from './leads.js';
 import { $, esc, fd, fdy, MES, dow, addD, nf, n1, today, ic, lembrar } from '../ui.js';
+import { cardDatasOuro } from '../datasouro.js';
 
 const UI = lembrar('resultados', { tab: 'des', mes: null, eq: '', ag: '' }, ['tab', 'mes', 'eq', 'ag']);
 let D = null;   // dados carregados
@@ -254,6 +255,8 @@ export async function paginaResultados(ctx) {
     <div class="card"><h2>Potencial das contas</h2>${donut(F.pot, nf(F.contas), 'contas no mês')}</div></div>
     <div class="card"><div class="row"><h2 style="margin:0">Potencial das contas por dia</h2><span class="sp"></span><div class="legend" style="margin:0">${POT.map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')}</div></div><div class="fig" id="fpot" style="height:260px;margin-top:10px"></div></div>`;
   }
+  // datas de ouro: no topo do desempenho, para todos que veem o dashboard
+  if (UI.tab === 'des') body = cardDatasOuro(F.doMes, { sub: nomeMes(UI.mes) + (agSel ? ' · ' + agSel.nome : UI.eq ? ' · ' + (F.EQ(UI.eq)?.nome || '') : '') }) + body;
   if (ehCloser && UI.tab !== 'conv') {
     const { data: AX } = await sb.rpc('auxilios_closers', { p_mes: `${UI.mes}-01` });
     if (AX?.length) { const mx = Math.max(1, ...AX.map((x) => x.auxilios));
