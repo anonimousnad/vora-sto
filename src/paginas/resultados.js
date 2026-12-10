@@ -171,6 +171,9 @@ export async function paginaResultados(ctx) {
   if (!meses.length || !D.rows.some((r) => mesIso(r.mes) === UI.mes)) return cab + `<div class="card"><div class="empty">${ic('star', 28)}<br>Sem resultados para ${nomeMes(UI.mes)}. Os dados entram quando a planilha enviar os resultados.</div></div>`;
 
   const F = calcular(UI.mes);
+  // closer: o próprio card completo; dos outros closers, só a quantidade de auxílios (card abaixo)
+  const ehCloser = ctx.perfil?.perfil === 'closer';
+  if (ehCloser) F.closers = F.closers.filter((c) => c.a.id === ctx.perfil.agente_id);
   const agSel = UI.ag && agsFiltro.find((a) => a.id === UI.ag);
   let body = '';
   if (UI.tab === 'des') {
@@ -213,6 +216,11 @@ export async function paginaResultados(ctx) {
     <div class="grid g2 mb"><div class="card"><h2>Contas por origem do lead</h2>${donut(F.orig, nf(F.contas), 'contas')}</div>
     <div class="card"><h2>Potencial das contas</h2>${donut(F.pot, nf(F.contas), 'contas no mês')}</div></div>
     <div class="card"><div class="row"><h2 style="margin:0">Potencial das contas por dia</h2><span class="sp"></span><div class="legend" style="margin:0">${POT.map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')}</div></div><div class="fig" id="fpot" style="height:260px;margin-top:10px"></div></div>`;
+  }
+  if (ehCloser && UI.tab !== 'conv') {
+    const { data: AX } = await sb.rpc('auxilios_closers', { p_mes: `${UI.mes}-01` });
+    if (AX?.length) { const mx = Math.max(1, ...AX.map((x) => x.auxilios));
+      body += `<div class="card" style="margin-top:14px"><h2>Auxílios dos closers no mês</h2><div class="list">${AX.map((x, i) => `<div class="li"${x.closer_id === ctx.perfil.agente_id ? ' style="background:var(--bg2,#f6f3ee);border-radius:10px;padding-left:8px"' : ''}><span class="bd2">${i + 1}º</span><div class="tx"><b class="sm">${esc(x.nome)}${x.closer_id === ctx.perfil.agente_id ? ' (você)' : ''}</b><div class="sm mut">${esc(String(x.rotulo).toUpperCase())}</div></div><b style="font-size:18px">${x.auxilios}</b></div>`).join('')}</div><p class="sm mut">Só a quantidade de contas em que cada closer entrou como auxílio.</p></div>`; }
   }
   return cab + body;
 }
