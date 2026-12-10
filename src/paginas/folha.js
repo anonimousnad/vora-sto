@@ -7,13 +7,14 @@ import { calcularMes } from '../calculo.js';
 import { curta, lerData } from '../datas.js';
 const DTA = 'inputmode="numeric" data-mask="data" placeholder="dd/mm/aa" maxlength="10" autocomplete="off"';
 
-const UI = lembrar('folha', { mes: null, vis: 'mes', sem: null }, ['mes', 'vis', 'sem']);
+const UI = lembrar('folha', { mes: null, vis: 'empresa', sem: null }, ['mes', 'vis', 'sem']);
 const brl = (v) => 'R$ ' + (+v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const nomeMes = (m) => `${MES[+m.slice(5) - 1]} de ${m.slice(0, 4)}`;
 const MOTIVOS = { desconto: ['Multa', 'Falta', 'Adiantamento', 'Outro'], acrescimo: ['Valor faltante', 'Bônus', 'Outro'] };
 const ORDEM = { STO: 0, Head: 1, Closer: 2, Agente: 3, 'Equipe interna': 4 };
 let F = null, ITENS = [];
 
+const fdyC = (iso) => `${String(iso).slice(8, 10)}/${String(iso).slice(5, 7)}`;
 const descDe = (c) => (c.descontos || []).reduce((s, d) => s + (+d.valor || 0), 0);
 const somaAj = (aj) => (aj || []).reduce((s, a) => s + (a.tipo === 'desconto' ? -a.valor : a.valor), 0);
 const totalDe = (calc, aj) => Math.round(((calc.total || 0) + somaAj(aj)) * 100) / 100;
@@ -87,35 +88,107 @@ async function folhaSemanal(ctx, abas) {
     <p class="sm mut">Entram aqui as promoções marcadas como "folha semanal" (agente imparável, perfil alto/altíssimo, pote de ouro, rei da semana e campanhas diárias de closers). A semana é a do fato (a conta, o dia ou a semana da promoção).</p>`;
 }
 
-export async function paginaFolha(ctx) {
-  const abas = `<div class="seg"><button class="${UI.vis !== 'semana' ? 'on' : ''}" data-fovis="mes">Mensal</button><button class="${UI.vis === 'semana' ? 'on' : ''}" data-fovis="semana">Semanal</button></div>`;
-  if (UI.vis === 'semana') return folhaSemanal(ctx, abas);
+/* Folha: Empresa (resultado do mês) · Salários (cálculo, ajustes e pagamento) · Semanal. A Confirmação salarial é outra tela (modo 'confirmacao'). */
+let MODO = 'folha';
+export async function paginaFolha(ctx, modo = 'folha') {
+  MODO = modo; const conf = modo === 'confirmacao';
+  const abas = conf ? '' : `<div class="seg">${[['empresa', 'Empresa'], ['mes', 'Salários'], ['semana', 'Semanal']].map(([k, n]) => `<button class="${UI.vis === k ? 'on' : ''}" data-fovis="${k}">${n}</button>`).join('')}</div>`;
+  if (!conf && UI.vis === 'semana') return folhaSemanal(ctx, abas);
+  if (!conf && UI.vis === 'empresa') return folhaEmpresa(ctx, abas);
   const hoje = today();
   if (!UI.mes) { const d = new Date(+hoje.slice(0, 4), +hoje.slice(5, 7) - 2, 1); UI.mes = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; }
   const meses = [...Array(7)].map((_, i) => { const d = new Date(+hoje.slice(0, 4), +hoje.slice(5, 7) - 1 - i, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; });
   const [fm, fi] = await Promise.all([sb.from('folha_meses').select('*').eq('mes', `${UI.mes}-01`).maybeSingle(), sb.from('folha_itens').select('*').eq('mes', `${UI.mes}-01`)]);
   F = fm.data; ITENS = (fi.data || []).sort((a, b) => (ORDEM[a.papel] ?? 9) - (ORDEM[b.papel] ?? 9) || (a.equipe || '').localeCompare(b.equipe || '') || a.nome.localeCompare(b.nome));
-  const top = `<div class="top"><div><h1>Folha</h1><div class="sub">Prévia, ajustes e confirmação do salário de cada pessoa.</div></div>
+  const top = `<div class="top"><div><h1>${conf ? 'Confirmação salarial' : 'Folha'}</h1><div class="sub">${conf ? 'Envio do demonstrativo para cada pessoa confirmar e acompanhamento das respostas.' : 'Salários: cálculo de cada pessoa, ajustes e pagamento.'}</div></div>
     <div class="ctrls">${abas}<select id="fomes" aria-label="Mês">${meses.map((m) => `<option value="${m}" ${m === UI.mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select></div></div>`;
-  if (!F) return `${top}<div class="card"><div class="empty" style="padding:30px 0">A folha de ${nomeMes(UI.mes)} ainda não foi preparada.<br><br><button class="btn p" id="foprep">Preparar a folha</button></div><p class="sm mut">O sistema monta a prévia com o cálculo de cada pessoa (fixo, comissão e promoções validadas). Depois você ajusta e dispara a confirmação.</p></div>`;
+  if (!F) return `${top}<div class="card"><div class="empty" style="padding:30px 0">A folha de ${nomeMes(UI.mes)} ainda não foi preparada.<br><br>${conf ? 'Prepare em Folha → Salários.' : '<button class="btn p" id="foprep">Preparar a folha</button>'}</div><p class="sm mut">O sistema monta a prévia com o cálculo de cada pessoa (fixo, comissão e promoções validadas). Depois você ajusta e dispara a confirmação.</p></div>`;
 
   const previa = F.status === 'aberta', n = (f) => ITENS.filter(f).length;
   const tot = ITENS.reduce((s, i) => s + +i.total, 0);
   const kpi = (l, v, nn, cls = '') => `<div class="kpi ${cls}"><div class="l">${l}</div><div class="v">${v}</div>${nn ? `<div class="n">${nn}</div>` : ''}</div>`;
-  const resumo = previa
+  const pagoT = ITENS.filter((i) => i.pago_em).reduce((s2, i) => s2 + +i.total, 0);
+  const resumo = !conf ? `${kpi('Pessoas', ITENS.length)}${kpi('Total da folha', brl(tot), '', 'hl')}${kpi('Pago', brl(pagoT), `${n((i) => i.pago_em)} de ${ITENS.length} pessoas`)}${kpi('A pagar', brl(tot - pagoT))}`
+    : previa
     ? `${kpi('Pessoas', ITENS.length, `${n((i) => !i.perfil_id)} sem conta no sistema`)}${kpi('Ajustes', n((i) => (i.ajustes || []).length), 'pessoas com desconto ou acréscimo')}${kpi('Em validação', brl(ITENS.reduce((s, i) => s + (i.calculo.promoParcial || 0), 0)), 'promoções fora do total')}${kpi('Total da folha', brl(tot), nomeMes(UI.mes), 'hl')}`
     : `${kpi('Confirmaram', n((i) => i.status === 'confirmada'))}${kpi('Contestaram', n((i) => i.status === 'contestada'))}${kpi('Aguardando', n((i) => i.status === 'enviada'), `${n((i) => i.status === 'enviada' && new Date(i.prazo) < new Date())} sem resposta no prazo`)}${kpi('Total da folha', brl(tot), F.status === 'fechada' ? 'fechada' : 'disparada em ' + fdt(new Date(F.disparada_em).toLocaleString('sv').replace(' ', 'T')), 'hl')}`;
   const linhas = ITENS.map((i) => { const s = situacao(i), aj = somaAj(i.ajustes);
     return `<button class="folr" data-foit="${i.id}"><span class="fot"><b>${esc(i.nome)}</b><small>${i.papel}${i.equipe ? ' · ' + esc(i.equipe) : ''}</small></span>
       <span class="fon">${i.calculo.fixo != null ? brl(i.calculo.fixo) : '—'}</span><span class="fon">${brl(i.calculo.comissao || 0)}</span><span class="fon">${i.calculo.promoValidada ? brl(i.calculo.promoValidada) : '—'}</span>
-      <span class="fon ${descDe(i.calculo) ? 'neg' : ''}">${descDe(i.calculo) ? '− ' + brl(descDe(i.calculo)) : '—'}</span><span class="fon ${aj < 0 ? 'neg' : aj > 0 ? 'pos' : ''}">${aj ? (aj > 0 ? '+ ' : '− ') + brl(Math.abs(aj)) : '—'}</span><span class="fon"><b>${brl(i.total)}</b></span><span class="fos"><span class="tag ${s[1]}">${s[0]}</span></span></button>`; }).join('');
+      <span class="fon ${descDe(i.calculo) ? 'neg' : ''}">${descDe(i.calculo) ? '− ' + brl(descDe(i.calculo)) : '—'}</span><span class="fon ${aj < 0 ? 'neg' : aj > 0 ? 'pos' : ''}">${aj ? (aj > 0 ? '+ ' : '− ') + brl(Math.abs(aj)) : '—'}</span><span class="fon"><b>${brl(i.total)}</b></span><span class="fos">${conf ? `<span class="tag ${s[1]}">${s[0]}</span>` : i.pago_em ? `<span class="tag ok">pago ${fdyC(i.pago_em)}</span>` : '<span class="tag ln">a pagar</span>'}</span></button>`; }).join('');
   const temPrevia = ITENS.some((i) => i.status === 'previa' && i.perfil_id);
-  const acoes = previa ? `<button class="btn s" id="forecalc">Atualizar a prévia</button><button class="btn p" id="fodisp">Disparar confirmação</button>`
+  const apagar = ITENS.filter((i) => !i.pago_em).length, pagos = ITENS.filter((i) => i.pago_em).length;
+  const acoes = !conf ? `${previa ? '<button class="btn s" id="forecalc">Atualizar a prévia</button>' : F.status !== 'fechada' ? '<button class="btn s" id="fonovos" title="Inclui quem ainda não está na folha (ex.: salário definido depois)">Incluir quem falta</button>' : ''}${apagar ? '<button class="btn p" id="fopagar">Marcar como pagos</button>' : ''}${pagos ? '<button class="btn s" id="fodespagar">Desfazer pagamento</button>' : ''}`
+    : previa ? `<button class="btn p" id="fodisp">Disparar confirmação</button>`
     : F.status !== 'fechada' ? `<button class="btn s" id="fonovos" title="Inclui quem ainda não está na folha (ex.: salário definido depois)">Incluir quem falta</button>${temPrevia ? '<button class="btn p" id="fodisp">Disparar para quem ainda não recebeu</button>' : ''}` : '';
   return `${top}<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">${resumo}</div>
-    <div class="card"><div class="row mb" style="gap:8px;flex-wrap:wrap"><h2 style="margin:0">${previa ? 'Prévia' : `Folha de ${nomeMes(UI.mes)} · ${ITENS.length} pessoas`}</h2><span class="sp"></span>${acoes}</div>
-    <div class="folh"><span>Pessoa</span><span>Fixo</span><span>Comissão</span><span>Promoções</span><span>Ocorrências</span><span>Ajustes</span><span>Total</span><span>Situação</span></div>${linhas}</div>
+    <div class="card"><div class="row mb" style="gap:8px;flex-wrap:wrap"><h2 style="margin:0">${conf ? (previa ? 'Ainda não enviada' : 'Respostas') : `${previa ? 'Prévia · ' : ''}Folha de ${nomeMes(UI.mes)} · ${ITENS.length} pessoas`}</h2><span class="sp"></span>${acoes}</div>
+    <div class="folh"><span>Pessoa</span><span>Fixo</span><span>Comissão</span><span>Promoções</span><span>Ocorrências</span><span>Ajustes</span><span>Total</span><span>${conf ? 'Situação' : 'Pagamento'}</span></div>${linhas}</div>
     ${previa ? `<p class="sm mut">Clique numa pessoa para ver o cálculo e lançar descontos ou acréscimos. "Atualizar a prévia" refaz o cálculo com os resultados e promoções de agora e mantém os ajustes.</p>` : `<p class="sm mut">Prazo de resposta: ${F.prazo_dias} dias. Quem contestou aparece com o motivo; corrija e reenvie só para essa pessoa.</p>`}`;
+}
+
+/* salários pagos: escolhe quem (todos marcados) e a data; cada um vira uma saída no Caixa */
+function formPagarSalarios(render, pagar) {
+  const L = ITENS.filter((i) => (pagar ? !i.pago_em : i.pago_em));
+  modal(`<h2>${pagar ? 'Marcar salários como pagos' : 'Desfazer pagamento'}</h2><p class="sm mut" style="margin-top:0">${nomeMes(UI.mes)} · ${pagar ? 'cada salário pago entra como saída no Caixa, na data do pagamento.' : 'a saída correspondente sai do Caixa.'}</p>
+    <form class="form" id="fpgs"><div class="row" style="gap:8px"><button type="button" class="lgh" id="pgsall">Marcar todos</button><button type="button" class="lgh" id="pgsnone">Desmarcar todos</button><span class="sp"></span><b id="pgstot"></b></div>
+    <div class="list" style="max-height:340px;overflow:auto">${L.map((i) => `<label class="li" style="cursor:pointer"><input type="checkbox" name="pgs" value="${i.id}" data-v="${i.total}" checked style="width:auto"><div class="tx"><b class="sm">${esc(i.nome)}</b><div class="sm mut">${i.papel}${i.equipe ? ' · ' + esc(i.equipe) : ''}${i.pago_em ? ' · pago ' + fdyC(i.pago_em) : ''}</div></div><b>${brl(i.total)}</b></label>`).join('')}</div>
+    ${pagar ? `<label class="f">Data do pagamento<input type="date" id="pgsd" value="${today()}"></label>` : ''}<div class="err" id="pgserr"></div>
+    <div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">${pagar ? 'Confirmar pagamento' : 'Desfazer'}</button></div></form>`, true);
+  const tot = () => { $('#pgstot').textContent = brl([...document.querySelectorAll('[name=pgs]:checked')].reduce((s, c) => s + +c.dataset.v, 0)); };
+  document.querySelectorAll('[name=pgs]').forEach((c) => c.addEventListener('change', tot)); tot();
+  $('#pgsall').onclick = () => { document.querySelectorAll('[name=pgs]').forEach((c) => { c.checked = true; }); tot(); };
+  $('#pgsnone').onclick = () => { document.querySelectorAll('[name=pgs]').forEach((c) => { c.checked = false; }); tot(); };
+  $('#fpgs').addEventListener('submit', async (ev) => {
+    ev.preventDefault(); const ids = [...document.querySelectorAll('[name=pgs]:checked')].map((c) => c.value), err = $('#pgserr');
+    if (!ids.length) return (err.textContent = 'Escolha ao menos uma pessoa.');
+    const d = pagar ? $('#pgsd').value : null; if (pagar && (!d || d > today())) return (err.textContent = 'Confira a data (não pode ser no futuro).');
+    const { error } = await sb.rpc('marcar_salarios_pagos', { p_ids: ids, p_pago: pagar, p_data: d }); if (error) return (err.textContent = error.message);
+    closeM(); toast(pagar ? `${ids.length} salário${ids.length > 1 ? 's' : ''} marcado${ids.length > 1 ? 's' : ''} como pago${ids.length > 1 ? 's' : ''}.` : 'Pagamento desfeito.'); render();
+  });
+}
+
+/* ---------- Folha da empresa: resultado do mês pelo caixa (data do pagamento), por grupo e categoria, com o mês anterior ---------- */
+const GRUPO = { faturamento: 'Faturamento', salario: 'Salários', semanal: 'Folha semanal', fixo: 'Gastos fixos', manual: 'Avulsos' };
+async function folhaEmpresa(ctx, abas) {
+  const hoje = today(); UI.mesE ||= hoje.slice(0, 7);
+  const sm = (m, k) => { const d = new Date(+m.slice(0, 4), +m.slice(5, 7) - 1 + k, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+  const meses = [...Array(12)].map((_, i) => sm(hoje.slice(0, 7), -i)), ant = sm(UI.mesE, -1);
+  const fim = (m) => new Date(+m.slice(0, 4), +m.slice(5, 7), 0).toLocaleDateString('sv');
+  await sb.rpc('fin_gerar_mes', { p_mes: `${UI.mesE}-01` }).then(() => {}, () => {});
+  const [cat, L, A] = await Promise.all([sb.from('fin_categorias').select('id, nome, tipo'),
+    sb.from('fin_lancamentos').select('tipo, categoria_id, valor, origem').eq('status', 'pago').gte('data_pagamento', `${UI.mesE}-01`).lte('data_pagamento', fim(UI.mesE)),
+    sb.from('fin_lancamentos').select('tipo, categoria_id, valor, origem').eq('status', 'pago').gte('data_pagamento', `${ant}-01`).lte('data_pagamento', fim(ant))]);
+  const top = `<div class="top"><div><h1>Folha</h1><div class="sub">Empresa: o que entrou e o que saiu no mês (pela data do pagamento).</div></div>
+    <div class="ctrls">${abas}<select id="fomesE" aria-label="Mês">${meses.map((m) => `<option value="${m}" ${m === UI.mesE ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select></div></div>`;
+  if (L.error) return `${top}<div class="card">Não foi possível carregar: ${esc(L.error.message)}. Rode a atualização do banco do Caixa.</div>`;
+  const nomeC = (id) => (cat.data || []).find((c) => c.id === id)?.nome || '—';
+  const soma = (X, f) => (X || []).filter(f).reduce((s, l) => s + +l.valor, 0);
+  const ent = soma(L.data, (l) => l.tipo === 'entrada'), sai = soma(L.data, (l) => l.tipo === 'saida'), res = ent - sai;
+  const fat = soma(L.data, (l) => l.origem === 'faturamento'), entA = soma(A.data, (l) => l.tipo === 'entrada'), saiA = soma(A.data, (l) => l.tipo === 'saida');
+  const pctF = (v) => (fat ? `${(v / fat * 100).toFixed(1).replace('.', ',')}%` : '—');
+  const seta = (v, a) => { if (!a || a < 0) return '<span class="mut">—</span>'; const d = (v - a) / a * 100; return Math.abs(d) < 1 ? '<span class="mut">=</span>' : d > 0 ? `<span class="neg">↑ ${Math.round(d)}%</span>` : `<span class="pos">↓ ${Math.round(-d)}%</span>`; };
+  const setaE = (v, a) => { if (!a || a < 0) return '<span class="mut">—</span>'; const d = (v - a) / a * 100; return Math.abs(d) < 1 ? '<span class="mut">=</span>' : d > 0 ? `<span class="pos">↑ ${Math.round(d)}%</span>` : `<span class="neg">↓ ${Math.round(-d)}%</span>`; };
+  // saídas por grupo e, dentro, por categoria
+  const grupos = ['salario', 'semanal', 'fixo', 'manual'].map((g) => {
+    const cats = [...new Set((L.data || []).filter((l) => l.tipo === 'saida' && l.origem === g).map((l) => l.categoria_id).concat((A.data || []).filter((l) => l.tipo === 'saida' && l.origem === g).map((l) => l.categoria_id)))];
+    return { g, v: soma(L.data, (l) => l.tipo === 'saida' && l.origem === g), a: soma(A.data, (l) => l.tipo === 'saida' && l.origem === g),
+      cats: cats.map((c) => ({ c, v: soma(L.data, (l) => l.tipo === 'saida' && l.origem === g && l.categoria_id === c), a: soma(A.data, (l) => l.tipo === 'saida' && l.origem === g && l.categoria_id === c) })).sort((x, y) => y.v - x.v) };
+  });
+  const entradas = [...new Set((L.data || []).filter((l) => l.tipo === 'entrada').map((l) => l.categoria_id))].map((c) => ({ c, v: soma(L.data, (l) => l.tipo === 'entrada' && l.categoria_id === c), a: soma(A.data, (l) => l.tipo === 'entrada' && l.categoria_id === c) }));
+  const kpi = (l, v, n, cls = '') => `<div class="kpi ${cls}"><div class="l">${l}</div><div class="v">${v}</div>${n ? `<div class="n">${n}</div>` : ''}</div>`;
+  const linhaT = (nome, v, a, sub, cls = '') => `<tr class="${cls}"><td style="${sub ? 'padding-left:22px' : ''}">${sub ? esc(nome) : `<b>${esc(nome)}</b>`}</td><td class="n">${sub ? brl(v) : `<b>${brl(v)}</b>`}</td><td class="n mut">${pctF(v)}</td><td class="n mut">${brl(a)}</td><td class="n">${cls === 'e' ? setaE(v, a) : seta(v, a)}</td></tr>`;
+  return `${top}<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">
+      ${kpi('Entradas', brl(ent), `${setaE(ent, entA)} vs ${nomeMes(ant).split(' ')[0]}`, 'hl')}${kpi('Saídas', brl(sai), `${seta(sai, saiA)} vs ${nomeMes(ant).split(' ')[0]}`)}${kpi('Resultado do mês', `<span class="${res < 0 ? 'neg' : ''}">${brl(res)}</span>`, fat ? `${pctF(res)} do faturamento` : '')}
+      ${kpi('Folha de pessoas', brl(grupos[0].v + grupos[1].v), `${pctF(grupos[0].v + grupos[1].v)} do faturamento`)}</div>
+    <div class="card"><div class="scroll"><table class="t"><thead><tr><th>Grupo / categoria</th><th class="n">${nomeMes(UI.mesE).split(' ')[0]}</th><th class="n">% do faturamento</th><th class="n">${nomeMes(ant).split(' ')[0]}</th><th class="n">Variação</th></tr></thead><tbody>
+      <tr><td colspan="5" class="lbl" style="padding-top:12px">Entradas</td></tr>${entradas.map((x) => linhaT(nomeC(x.c), x.v, x.a, true, 'e')).join('') || '<tr><td colspan="5" class="mut">Nenhuma entrada no mês.</td></tr>'}
+      ${linhaT('Total de entradas', ent, entA, false, 'e')}
+      <tr><td colspan="5" class="lbl" style="padding-top:14px">Saídas</td></tr>
+      ${grupos.map((g) => linhaT(GRUPO[g.g], g.v, g.a) + g.cats.map((c) => linhaT(nomeC(c.c), c.v, c.a, true)).join('')).join('')}
+      ${linhaT('Total de saídas', sai, saiA)}
+      <tr style="border-top:2px solid var(--ln)"><td><b>Resultado</b></td><td class="n"><b class="${res < 0 ? 'neg' : ''}">${brl(res)}</b></td><td class="n mut">${pctF(res)}</td><td class="n mut">${brl(entA - saiA)}</td><td class="n">${setaE(res, entA - saiA)}</td></tr>
+    </tbody></table></div><p class="sm mut" style="margin:8px 0 0">Tudo pela data do pagamento. Salários e folha semanal entram quando são marcados como pagos; gastos fixos e avulsos vêm do Caixa. Seta vermelha: o custo subiu ou a entrada caiu.</p></div>`;
 }
 
 async function preparar(render, atualizar, soNovos = false) {
@@ -187,9 +260,10 @@ async function disparar(render) {
 }
 
 export async function acoesFolha(e, ctx, render) {
-  if (ctx.rota !== 'folha') return;
+  if (ctx.rota !== 'folha' && ctx.rota !== 'confirmacao') return;
   if (e.type === 'change' && e.target.id === 'fomes') { UI.mes = e.target.value; return render(); }
   if (e.type === 'change' && e.target.id === 'fosem') { UI.sem = e.target.value; return render(); }
+  if (e.type === 'change' && e.target.id === 'fomesE') { UI.mesE = e.target.value; return render(); }
   if (e.type === 'click' && e.target.closest('[data-fsver]')) { UI.sem = e.target.closest('[data-fsver]').dataset.fsver; return render(); }
   if (e.type === 'click' && e.target.closest('[data-fovis]')) { UI.vis = e.target.closest('[data-fovis]').dataset.fovis; return render(); }
   if (e.type === 'click' && e.target.closest('[data-fspaga],[data-fsdesf]')) {
@@ -217,6 +291,8 @@ export async function acoesFolha(e, ctx, render) {
   if (b.id === 'foprep') return preparar(render, false);
   if (b.id === 'forecalc') return preparar(render, true);
   if (b.id === 'fonovos') return preparar(render, true, true);
+  if (b.id === 'fopagar') return formPagarSalarios(render, true);
+  if (b.id === 'fodespagar') return formPagarSalarios(render, false);
   if (b.id === 'fodisp') return disparar(render);
   if (b.dataset.foit) return abrirItem(b.dataset.foit, render);
 }

@@ -58,6 +58,7 @@ export async function conferirAvisos(ctx, contarPagamentos) {
   if (['suporte', 'lider', 'diretoria', 'admin'].includes(p.perfil)) { await feriasDoDia(p); await aniversariosDoDia(p); }
   if (['admin', 'diretoria'].includes(p.perfil)) await promocoesNovas(p);
   if (['agente', 'closer', 'lider'].includes(p.perfil)) await pagamentosSemanais(p);
+  if (['financeiro', 'diretoria'].includes(p.perfil)) await contasAVencer(p);
   E.desde = agora;
   for (const t of tar.slice(0, 3)) aviso('Tarefa nova para você', t.titulo + (t.prazo ? ` · prazo ${t.prazo.slice(8, 10)}/${t.prazo.slice(5, 7)}` : ''), 'tarefas');
   if (tar.length > 3) aviso(`Mais ${tar.length - 3} tarefas novas`, '', 'tarefas');
@@ -75,6 +76,17 @@ export async function conferirAvisos(ctx, contarPagamentos) {
     }
     E.vendas = ven.total;
   }
+}
+
+/* caixa: uma vez por dia, contas vencidas e as que vencem até amanhã (Financeiro e Diretoria) */
+async function contasAVencer(p) {
+  if (!umaVezHoje(`sto.vencer.${p.id}`)) return;
+  const amanha = new Date(Date.now() + 864e5).toLocaleDateString('sv'), hoje = new Date().toLocaleDateString('sv');
+  const { data, error } = await sb.from('fin_lancamentos').select('descricao, valor, vencimento').eq('status', 'previsto').eq('tipo', 'saida').lte('vencimento', amanha).then((r) => r, () => ({ error: true }));
+  if (error || !data?.length) return;
+  const venc = data.filter((x) => x.vencimento < hoje), prox = data.filter((x) => x.vencimento >= hoje);
+  if (venc.length) aviso(`${venc.length} conta${venc.length > 1 ? 's' : ''} vencida${venc.length > 1 ? 's' : ''}`, `${venc.slice(0, 3).map((x) => x.descricao).join(', ')}${venc.length > 3 ? ' e outras' : ''} · ${brl(venc.reduce((s, x) => s + +x.valor, 0))}. Confira em Caixa → A pagar.`, 'caixa');
+  if (prox.length) aviso(`${prox.length} conta${prox.length > 1 ? 's' : ''} vence${prox.length > 1 ? 'm' : ''} até amanhã`, `${prox.slice(0, 3).map((x) => x.descricao).join(', ')}${prox.length > 3 ? ' e outras' : ''} · ${brl(prox.reduce((s, x) => s + +x.valor, 0))}.`, 'caixa');
 }
 
 /* folha semanal: quando o financeiro marca a promoção como paga, avisa quem recebeu (agente, closer ou head), com som de dinheiro */

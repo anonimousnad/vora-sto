@@ -110,6 +110,27 @@ function rpc(nome, b) {
   const p = demoAtivo();
   switch (nome) {
     case 'agora': return new Date().toISOString();
+    case 'fin_gerar_mes': {   // previstos dos fixos e a entrada do faturamento (como no banco)
+      const m0 = b.p_mes.slice(0, 7), fim = new Date(+m0.slice(0, 4), +m0.slice(5, 7), 0).toLocaleDateString('sv'), hoje = new Date().toLocaleDateString('sv');
+      const fat = tab('resultados_contas').filter((r) => String(r.mes).startsWith(m0)).reduce((s, r) => s + (+r.faturamento || 0), 0);
+      const L = tab('fin_lancamentos'), up = (o) => { const x = L.find((l) => l.origem === o.origem && l.ref === o.ref); if (x) { if (x.status === 'previsto' || o.origem === 'faturamento') Object.assign(x, { valor: o.valor, ...(o.origem === 'faturamento' ? { data_pagamento: o.data_pagamento } : {}) }); } else L.push({ id: crypto.randomUUID(), comprovante: null, ...o }); };
+      if (`${m0}-01` <= hoje) up({ tipo: 'entrada', categoria_id: tab('fin_categorias').find((c) => c.sistema === 'faturamento').id, descricao: 'Faturamento do mês (planilha de resultados)', valor: fat, status: 'pago', data_pagamento: fim < hoje ? fim : hoje, vencimento: null, origem: 'faturamento', ref: 'fat:' + m0 });
+      for (const f of tab('fin_fixos').filter((x) => x.ativo)) {
+        const ds = []; if (f.frequencia === 'mensal') ds.push(`${m0}-${String(Math.min(f.dia, +fim.slice(8))).padStart(2, '0')}`);
+        else for (let d = 1; d <= +fim.slice(8); d++) { const iso = `${m0}-${String(d).padStart(2, '0')}`, w = new Date(iso + 'T12:00:00').getDay() || 7; if (w === f.dia) ds.push(iso); }
+        for (const d of ds) if (d >= f.inicio) up({ tipo: 'saida', categoria_id: f.categoria_id, descricao: f.nome, valor: f.valor ?? Math.round(fat * f.pct_faturamento) / 100, status: 'previsto', vencimento: d, data_pagamento: null, origem: 'fixo', ref: `fixo:${f.id}:${d}`, fixo_id: f.id });
+      }
+      return 0;
+    }
+    case 'marcar_salarios_pagos': {
+      const cs = tab('fin_categorias').find((c) => c.sistema === 'salario').id, L = tab('fin_lancamentos');
+      for (const i of tab('folha_itens').filter((x) => b.p_ids.includes(x.id))) {
+        const d = b.p_data || new Date().toLocaleDateString('sv'), k = L.findIndex((l) => l.origem === 'salario' && l.ref === 'sal:' + i.id);
+        if (b.p_pago) { i.pago_em = d; const o = { tipo: 'saida', categoria_id: cs, descricao: `Salário · ${i.nome} (${i.papel})`, valor: +i.total, status: 'pago', data_pagamento: d, origem: 'salario', ref: 'sal:' + i.id }; if (k >= 0) Object.assign(L[k], o); else L.push({ id: crypto.randomUUID(), ...o }); }
+        else { i.pago_em = null; if (k >= 0) L.splice(k, 1); }
+      }
+      return b.p_ids.length;
+    }
     case 'marcar_promos_pagas': { let n = 0; tab('promo_registros').forEach((r) => { if (b.p_ids.includes(r.id) && (!b.p_pago || r.status === 'validada')) { r.pago_em = b.p_pago ? (b.p_data ? b.p_data + 'T15:00:00Z' : new Date().toISOString()) : null; n++; } }); return n; }
     case 'definir_regra_closer': { const a = tab('agentes').find((x) => x.id === b.p_closer); if (a) { a.meta_agentes = b.p_agentes?.length ? b.p_agentes : null; a.fat_auxilios = !!b.p_fat_auxilios; a.meta_por_agente = b.p_meta_por_agente ?? null; a.pct_base = b.p_pct_base ?? null; a.pct_meta = b.p_pct_meta ?? null; } return null; }
     case 'contas_para_ficha': return [{ id: 'c-sto', nome: 'Demonstração STO', perfil: 'admin', funcao: 'STO', ligada_a: null }, { id: 'c-dir', nome: 'Demonstração Diretoria', perfil: 'diretoria', funcao: 'Diretoria', ligada_a: null }, { id: 'c-hd', nome: 'Lara', perfil: 'lider', funcao: 'Head', ligada_a: null }];
