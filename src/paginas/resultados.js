@@ -19,6 +19,10 @@ const CORES = ['#2A2A35', '#5F5C67', '#FF5A3C', '#8B88A0', '#E3D9CC', '#B8B2A6',
 
 async function todas(q) { const out = []; let de = 0; for (;;) { const { data, error } = await q().range(de, de + 999); if (error) throw error; out.push(...data); if (data.length < 1000) return out; de += 1000; } }
 
+/* média bimestral: contas dos 2 meses anteriores ÷ 2; com só 1 mês na planilha, usa esse mês e avisa */
+function bimDe(ant, tem) { const ok = [0, 1].filter((i) => tem[i]); return { bim: ok.length ? ok.reduce((s, i) => s + ant[i], 0) / ok.length : null, bimN: ok.length }; }
+const bimTxt = (x) => (x.bim == null ? '<span class="mut">sem meses anteriores</span>' : n1(x.bim) + (x.bimN === 1 ? ' <span class="sm mut">(só 1 mês)</span>' : ''));
+
 async function carregar(mes) {
   const ini = somaMes(mes, -2) + '-01', fim = somaMes(mes, 1) + '-01';
   const [eq, ag, cf, rc, rr, cp, ld] = await Promise.all([
@@ -108,8 +112,11 @@ function calcular(mes) {
     const ant = [1, 2].map((k) => rows.filter((r) => mesIso(r.mes) === somaMes(mes, -k) && r.equipe_id === e.id).length);
     const temAnt = [1, 2].map((k) => rows.some((r) => mesIso(r.mes) === somaMes(mes, -k)));
     return { ...e, contas: rs.length, valor: rs.reduce((s, r) => s + (+r.faturamento || 0), 0), meta, metaP: meta ? rs.length / meta * 100 : 0,
-      bim: temAnt.every(Boolean) ? (ant[0] + ant[1]) / 2 : null };
+      ...bimDe(ant, temAnt) };
   });
+  // empresa: todas as equipes juntas (mesma régua da tabela)
+  const antE = [1, 2].map((k) => rows.filter((r) => mesIso(r.mes) === somaMes(mes, -k) && (!fE || r.equipe_id === fE)).length);
+  const empresa = { contas: eqs.reduce((s, e) => s + e.contas, 0), valor: eqs.reduce((s, e) => s + e.valor, 0), ...bimDe(antE, [1, 2].map((k) => rows.some((r) => mesIso(r.mes) === somaMes(mes, -k)))) };
   const metaTot = eqs.reduce((s, e) => s + (e.meta || 0), 0) || (+res.meta_geral || 0);
   const porAg = agentes.filter((a) => a.papel === 'agente').map((a) => { const rs = R.filter((r) => r.agente_id === a.id); return { a, contas: rs.length, valor: rs.reduce((s, r) => s + (+r.faturamento || 0), 0) }; }).filter((x) => !fE || x.a.equipe_id === fE);
   const top = porAg.filter((x) => x.contas).sort((p, q) => q.contas - p.contas || q.valor - p.valor).slice(0, 3);
@@ -167,7 +174,7 @@ function calcular(mes) {
   // série do potencial por dia
   SERIE = [...new Set(R.map((r) => r.data).filter(Boolean))].sort().map((d) => ({ d, v: POT.map(([n]) => R.filter((r) => r.data === d && N(r.potencial) === N(n)).length) }));
 
-  return { eqs, EQ, contas: R.length, valor: R.reduce((s, r) => s + (+r.faturamento || 0), 0), metaTot, dias, top, rei, recordista, pot, orig, leads, convN, cad, cadEq, cadAg, longas, alerta, closers, porAg, metaAg, leadsDe, conv, doMes };
+  return { eqs, empresa, EQ, contas: R.length, valor: R.reduce((s, r) => s + (+r.faturamento || 0), 0), metaTot, dias, top, rei, recordista, pot, orig, leads, convN, cad, cadEq, cadAg, longas, alerta, closers, porAg, metaAg, leadsDe, conv, doMes };
 }
 
 /* ---------------- tela ---------------- */
@@ -238,7 +245,7 @@ export async function paginaResultados(ctx) {
       <div class="grid kcol"><div class="kpi"><div class="l">Média diária</div><div class="v">${F.dias ? n2(F.contas / F.dias) : '—'}</div></div><div class="kpi"><div class="l">Valor total</div><div class="v">${brl(F.valor)}</div></div><div class="kpi"><div class="l">Ticket médio</div><div class="v">${F.contas ? brl(F.valor / F.contas) : '—'}</div></div></div>
       <div class="card dest"><div class="dA">${F.rei ? `<div class="kpi big hl"><div class="l">Rei da semana · ${esc(F.rei.sem)}</div><div class="v" style="font-size:24px">${esc(F.rei.nome || '—')}</div><div class="n">${F.rei.nome ? `${F.rei.contas} contas · ${brl(F.rei.valor)}` : 'Ninguém com 4 contas na semana ainda'}</div></div>` : `<div class="kpi big hl"><div class="l">Recordista do mês</div><div class="v" style="font-size:24px">${esc(F.recordista?.nome || '—')}</div><div class="n">${F.recordista ? `${F.recordista.contas} contas · ${brl(F.recordista.valor)}` : ''}</div></div>`}${maisProd && !UI.eq ? `<div class="note">Equipe mais produtiva: <b>${esc(maisProd.nome)}</b>, com ${maisProd.contas} contas.</div>` : ''}</div>
       <div class="dB"><h2>Destaques do mês</h2><div class="list">${F.top.map((x, i) => `<div class="li" style="align-items:center"><span class="av"${i === 0 ? ' style="background:var(--co);color:#fff"' : ''}>${i + 1}º</span><div class="tx"><b>${esc(x.a.nome)}</b><div class="sm mut">${esc(F.EQ(x.a.equipe_id)?.nome || '')}</div></div><div style="text-align:right"><div><span class="sora" style="font-size:20px;font-weight:600">${x.contas}</span> <span class="sm mut">contas</span></div><div class="sm">${brl(x.valor)}</div></div></div>`).join('') || '<div class="empty">Sem contas no mês.</div>'}</div></div></div></div>
-      <div class="grid ${SO ? '' : 'g2'} mb"><div class="card"><h2>Equipes</h2><div class="scroll"><table class="t"><thead><tr><th>Equipe</th><th class="n">Contas</th><th class="n">Valor</th><th class="n">Média 2 meses</th></tr></thead><tbody>${F.eqs.map((e) => `<tr><td style="white-space:nowrap"><b>${esc(e.nome)}</b></td><td class="n">${e.contas}</td><td class="n">${brl(e.valor)}</td><td class="n">${e.bim == null ? '—' : n1(e.bim)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="grid ${SO ? '' : 'g2'} mb"><div class="card"><h2>Equipes</h2><div class="scroll"><table class="t"><thead><tr><th>Equipe</th><th class="n">Contas</th><th class="n">Valor</th><th class="n">Média 2 meses</th></tr></thead><tbody>${F.eqs.map((e) => `<tr><td style="white-space:nowrap"><b>${esc(e.nome)}</b></td><td class="n">${e.contas}</td><td class="n">${brl(e.valor)}</td><td class="n">${bimTxt(e)}</td></tr>`).join('')}${F.eqs.length > 1 ? `<tr style="border-top:2px solid var(--ln)"><td><b>Empresa</b></td><td class="n"><b>${F.empresa.contas}</b></td><td class="n"><b>${brl(F.empresa.valor)}</b></td><td class="n"><b>${bimTxt(F.empresa)}</b></td></tr>` : ''}</tbody></table></div>
       <h3 style="margin-top:18px">Meta por equipe (contas)</h3>${F.eqs.some((e) => e.meta) ? metaBars(F.eqs.filter((e) => e.meta)) : '<p class="sm mut">Meta da equipe não encontrada na planilha.</p>'}</div>
       ${SO ? '' : `<div class="card"><h2>Potencial das contas</h2>${donut(F.pot, nf(F.contas), 'contas no mês')}</div>`}</div>
       ${F.closers.length ? `<div class="card"><h2>Closers</h2><div class="cl2">${F.closers.map((c) => { const imp = c.base ? c.fech / c.base * 100 : 0, pr = c.ae ? c.fech / c.ae * 100 : null; return `<div class="clc"><div class="h"><b>${esc(c.a.nome)}</b><span>${esc(String(c.rot).toUpperCase())}</span></div>
