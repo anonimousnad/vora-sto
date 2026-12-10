@@ -3,7 +3,7 @@
    - O setor financeiro (e a administração) mudam as regras: salários, percentuais e metas; tudo fica no histórico.
    Promoções em validação aparecem como parcial, fora do total. */
 import { sb } from '../sb.js';
-import { $, esc, ini, MES, today, toast, modal, closeM, fdt, lembrar } from '../ui.js';
+import { $, esc, ini, MES, today, toast, modal, closeM, fdt, fdy, lembrar } from '../ui.js';
 import { calcularMes } from '../calculo.js';
 
 const UI = lembrar('financeiro', { mes: null, aberto: {} }, ['mes']);
@@ -28,7 +28,7 @@ export async function paginaFinanceiro(ctx) {
   const linha = (x, destaque) => {
     const promos = x.promos.length ? `<div class="fnp">${x.promos.map((p) => `<span class="tag ${p.status === 'validada' ? 'ok' : 'yl'}" title="${esc(p.detalhe || '')}">${esc(p.nome)} ${brl0(p.valor)}${p.status === 'validada' ? '' : ' · ' + STAT[p.status]}</span>`).join('')}</div>` : '';
     const extra = (x.desconto ? `<small class="neg">− ${brl0(x.desconto)} em ocorrências</small>` : '') + (x.promoParcial ? `<small>+ ${brl0(x.promoParcial)} em validação</small>` : '');
-    return `<div class="fnl ${destaque ? 'fnh' : ''}" data-fnp>${destaque ? `<span class="av">${esc(ini(x.nome))}</span>` : ''}<div class="fnt"><b>${esc(x.nome)}</b>${x.desligado ? ' <span class="tag ln">desligado</span>' : ''}${destaque ? ` <span class="sm mut">${x.papel}</span>` : ''}
+    return `<div class="fnl ${destaque ? 'fnh' : ''}" data-fnp>${destaque ? `<span class="av">${esc(ini(x.nome))}</span>` : ''}<div class="fnt"><button class="lgh fnnome" data-fndet="${esc(x.pessoa)}" title="Ver tudo de ${esc(x.nome)} no mês"><b>${esc(x.nome)}</b></button>${x.desligado ? ' <span class="tag ln">desligado</span>' : ''}${destaque ? ` <span class="sm mut">${x.papel}</span>` : ''}
       <div class="fdet"><span class="sm mut">${destaque ? '' : `${x.contas} conta${x.contas !== 1 ? 's' : ''} · ${brl0(x.fat)} · `}${esc(x.explica)}${x.comissao ? ` = ${brl0(x.comissao - (x.extras || []).reduce((s, e) => s + e.valor, 0))} de comissão` : ''}${(x.extras || []).map((e) => ` + ${esc(e.nome)} ${brl0(e.valor)}`).join('')}</span>${promos}${extra ? `<div class="fnv2">${extra}</div>` : ''}</div></div>
       <div class="fnv">${x.regraOk ? brl(x.total) : '<span class="mut">a definir</span>'}${D.edita ? `<button class="btn s fnsal" data-fnsal="${esc(x.pessoa)}" title="Salário fixo de ${esc(x.nome)}">Salário</button>` : ''}</div></div>`;
   };
@@ -146,12 +146,46 @@ export function acoesFinanceiro(e, ctx, render) {
   if (e.type === 'change' && e.target.id === 'fnmes') { UI.mes = e.target.value; return render(); }
   if (e.type !== 'click') return;
   const bs = e.target.closest('[data-fnsal]'); if (bs && D?.edita) return formSalario(bs.dataset.fnsal, render);
+  const bd = e.target.closest('[data-fndet]'); if (bd) return detalhePessoa(bd.dataset.fndet);
   const pl = e.target.closest('[data-fnp]'); if (pl) { pl.classList.toggle('on'); return; }
   const b = e.target.closest('[data-fneq]');
   if (b) { const id = b.dataset.fneq; UI.aberto[id] = UI.aberto[id] === false; return render(); }
   if (e.target.closest('#fnreg') && D?.edita) return formRegras(render);
   if (e.target.closest('#fnhist') && D?.edita) return verHistorico();
   if (e.target.closest('#fncom') && D?.edita) return verComissoes(render);
+}
+
+/* tudo o que levou a pessoa ao total do mês: fixo, comissão (base e %), GOALs e comissões extras, promoções do salário,
+   ocorrências descontadas, ajustes da folha, e à parte as promoções da folha semanal e as contas do mês */
+async function detalhePessoa(pessoa) {
+  const x = D.C.pessoas.find((p) => p.pessoa === pessoa); if (!x) return;
+  const tipo = pessoa.slice(0, pessoa.indexOf(':')), id = pessoa.slice(pessoa.indexOf(':') + 1), ini = `${UI.mes}-01`;
+  const l = (a, b, cls = '') => `<div class="${cls}"><span>${a}</span><b>${b}</b></div>`;
+  modal(`<h2>${esc(x.nome)}</h2><p class="sm mut" style="margin-top:0">${esc(x.papel)}${x.equipe ? ' · ' + esc(x.equipe) : ''} · ${nomeMes(UI.mes)}</p><div id="fndetc">Carregando…</div><div class="foot"><button class="btn" data-close>Fechar</button></div>`, true);
+  const ags = tipo === 'ag' ? { col: 'agente_id', v: id } : tipo === 'clo' ? { col: 'auxiliar_id', v: id } : null;
+  const [ct, fi, sem] = await Promise.all([
+    ags ? sb.from('resultados_contas').select('data, marca, faturamento, potencial, agente_id').eq('mes', ini).eq(ags.col, ags.v).order('data') : Promise.resolve({ data: null }),
+    sb.from('folha_itens').select('ajustes, total, status').eq('mes', ini).eq('pessoa', pessoa).maybeSingle(),
+    ags ? sb.from('promo_registros').select('*, promocoes(nome, pagamento)').eq('mes_pagamento', ini).eq('agente_id', id) : Promise.resolve({ data: [] }),
+  ]);
+  const ext = (x.extras || []).reduce((s, e) => s + e.valor, 0), comBase = (x.comissao || 0) - ext;
+  const aj = fi.data?.ajustes || [], ajT = aj.reduce((s, a) => s + (a.tipo === 'desconto' ? -a.valor : a.valor), 0);
+  const semanais = (sem.data || []).filter((r) => r.promocoes?.pagamento === 'semanal' && !['recusada', 'cancelada'].includes(r.status));
+  const calc = `<div class="hcal">
+    ${l('Salário fixo', x.fixo != null ? brl(x.fixo) : 'a definir')}
+    ${x.fat || comBase ? l(`Comissão <small class="mut">${esc(String(x.explica || '').replace(/^fixo [^+]*\+ ?/, '') || '')}</small>`, brl(comBase)) : ''}
+    ${(x.extras || []).map((e) => l(`${esc(e.nome)} <small class="mut">${esc(e.como || '')}</small>`, brl(e.valor))).join('')}
+    ${(x.promos || []).map((p) => l(`${esc(p.nome)} <small class="mut">${esc(p.detalhe || '')}${p.status === 'validada' ? '' : ' · ' + (STAT[p.status] || p.status) + ', fora do total'}</small>`, p.status === 'validada' ? brl(p.valor) : `<span class="mut">${brl(p.valor)}</span>`)).join('')}
+    ${(x.descontos || []).map((d) => l(`Ocorrência · ${esc(d.nome || '')} <small class="mut">${fdy(d.data)}</small>`, '− ' + brl(d.valor), 'neg')).join('')}
+    ${l('Total calculado', x.regraOk ? brl(x.total) : 'a definir', 'tot')}
+    ${aj.map((a) => l(`${a.tipo === 'desconto' ? 'Desconto' : 'Acréscimo'} na folha · ${esc(a.motivo)} <small class="mut">${esc(a.descricao || '')}</small>`, (a.tipo === 'desconto' ? '− ' : '+ ') + brl(a.valor))).join('')}
+    ${fi.data ? l('Total da folha', brl(fi.data.total), 'tot') : ''}</div>`;
+  const semH = semanais.length ? `<div class="lbl" style="margin:14px 0 4px">Folha semanal (paga na semana, fora do salário)</div><div class="hcal">${semanais.map((r) => l(`${esc(r.promocoes?.nome || '')} <small class="mut">${esc(r.detalhe || '')}${r.pago_em ? ' · paga' : r.status === 'validada' ? ' · a pagar' : ' · ' + (STAT[r.status] || r.status)}</small>`, brl(r.valor))).join('')}${l('Total semanal no mês', brl(semanais.reduce((s, r) => s + +r.valor, 0)), 'tot')}</div>` : '';
+  const C2 = ct.data;
+  const contasH = C2 ? `<div class="lbl" style="margin:14px 0 4px">${tipo === 'clo' ? 'Contas em que entrou como auxílio' : 'Contas do mês'} · ${C2.length} · ${brl(C2.reduce((s, r) => s + (+r.faturamento || 0), 0))}</div>
+    ${C2.length ? `<div class="scroll" style="max-height:260px"><table class="t"><thead><tr><th>Data</th><th>Marca</th><th>Potencial</th><th class="n">Faturamento</th></tr></thead><tbody>${C2.map((r) => `<tr><td>${r.data ? fdy(r.data) : '—'}</td><td>${esc(r.marca || '—')}</td><td>${esc(r.potencial || '—')}</td><td class="n">${brl(+r.faturamento || 0)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="sm mut">Nenhuma conta no mês.</p>'}` : '';
+  const r = `${x.fat != null && tipo !== 'fun' ? `<p class="sm" style="margin-top:0">${x.contas ?? 0} conta${x.contas === 1 ? '' : 's'} · faturamento ${brl(x.fat || 0)} · líquido ${brl((x.fat || 0) * (1 - D.C.desc / 100))}</p>` : ''}`;
+  const el = $('#fndetc'); if (el) el.innerHTML = r + calc + semH + contasH;
 }
 
 /* salário fixo de uma pessoa, direto na linha dela: agente (salário próprio; vazio = padrão dos agentes),

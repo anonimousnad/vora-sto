@@ -1009,3 +1009,4 @@ table.fut tr.clk:hover td{background:var(--sf2)}
 .pwdw .olho:hover{color:var(--ink)}
 .auth .pwdw .olho{color:#B9B4C4;z-index:1}.auth .pwdw .olho:hover{color:#fff}
 .fnsal{margin-left:8px;padding:3px 10px;font-size:12px}
+.fnnome{all:unset;cursor:pointer}.fnnome:hover b{text-decoration:underline}.hcal .neg b{color:var(--cot)}
