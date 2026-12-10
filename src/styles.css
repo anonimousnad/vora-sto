@@ -1008,3 +1008,4 @@ table.fut tr.clk:hover td{background:var(--sf2)}
 .pwdw .olho{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--mut);padding:6px;cursor:pointer;display:flex;border-radius:8px}
 .pwdw .olho:hover{color:var(--ink)}
 .auth .pwdw .olho{color:#B9B4C4;z-index:1}.auth .pwdw .olho:hover{color:#fff}
+.fnsal{margin-left:8px;padding:3px 10px;font-size:12px}

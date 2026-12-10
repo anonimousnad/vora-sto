@@ -39,6 +39,9 @@ export async function paginaEu(ctx) {
   const cfg = Object.fromEntries((cf.data || []).map((x) => [x.chave, +x.valor]));
   const desc = cfg.head_desconto_liquido_pct ?? 10, ref = cfg.meta_individual ?? 7;
   const temFx = Array.isArray(rg.data?.faixas) && rg.data.faixas.length > 0;
+  // salário próprio do agente (Financeiro) vale sobre o padrão da regra
+  const { data: RAp } = await sb.from('remuneracao_agente').select('salario').eq('agente_id', a.id).maybeSingle();
+  if (RAp?.salario != null) rg.data = { ...(rg.data || {}), salario: +RAp.salario };
   const regra = rg.data && (rg.data.salario != null || rg.data.comissao_pct != null || temFx) ? { salario: rg.data.salario, comissao_pct: rg.data.comissao_pct != null ? +rg.data.comissao_pct : null, faixas: temFx ? rg.data.faixas : null, goals: rg.data.goals || [] } : null;
   const eqNome = (eq.data || []).find((e) => e.id === a.equipe_id)?.nome || '';
   const head = (ld.data || []).find((l) => l.equipe_id === a.equipe_id)?.nome;

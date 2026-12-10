@@ -30,7 +30,7 @@ export async function paginaFinanceiro(ctx) {
     const extra = (x.desconto ? `<small class="neg">− ${brl0(x.desconto)} em ocorrências</small>` : '') + (x.promoParcial ? `<small>+ ${brl0(x.promoParcial)} em validação</small>` : '');
     return `<div class="fnl ${destaque ? 'fnh' : ''}" data-fnp>${destaque ? `<span class="av">${esc(ini(x.nome))}</span>` : ''}<div class="fnt"><b>${esc(x.nome)}</b>${x.desligado ? ' <span class="tag ln">desligado</span>' : ''}${destaque ? ` <span class="sm mut">${x.papel}</span>` : ''}
       <div class="fdet"><span class="sm mut">${destaque ? '' : `${x.contas} conta${x.contas !== 1 ? 's' : ''} · ${brl0(x.fat)} · `}${esc(x.explica)}${x.comissao ? ` = ${brl0(x.comissao - (x.extras || []).reduce((s, e) => s + e.valor, 0))} de comissão` : ''}${(x.extras || []).map((e) => ` + ${esc(e.nome)} ${brl0(e.valor)}`).join('')}</span>${promos}${extra ? `<div class="fnv2">${extra}</div>` : ''}</div></div>
-      <div class="fnv">${x.regraOk ? brl(x.total) : '<span class="mut">a definir</span>'}</div></div>`;
+      <div class="fnv">${x.regraOk ? brl(x.total) : '<span class="mut">a definir</span>'}${D.edita ? `<button class="btn s fnsal" data-fnsal="${esc(x.pessoa)}" title="Salário fixo de ${esc(x.nome)}">Salário</button>` : ''}</div></div>`;
   };
   const card = (id, titulo, fat, gente, cabeca) => {
     const folha = gente.reduce((s, x) => s + (x.regraOk ? x.total : 0), 0) + (cabeca ? cabeca.total : 0), parcial = gente.reduce((s, x) => s + x.promoParcial, 0) + (cabeca?.promoParcial || 0);
@@ -145,12 +145,37 @@ export function acoesFinanceiro(e, ctx, render) {
   if (ctx.rota !== 'financeiro') return;
   if (e.type === 'change' && e.target.id === 'fnmes') { UI.mes = e.target.value; return render(); }
   if (e.type !== 'click') return;
+  const bs = e.target.closest('[data-fnsal]'); if (bs && D?.edita) return formSalario(bs.dataset.fnsal, render);
   const pl = e.target.closest('[data-fnp]'); if (pl) { pl.classList.toggle('on'); return; }
   const b = e.target.closest('[data-fneq]');
   if (b) { const id = b.dataset.fneq; UI.aberto[id] = UI.aberto[id] === false; return render(); }
   if (e.target.closest('#fnreg') && D?.edita) return formRegras(render);
   if (e.target.closest('#fnhist') && D?.edita) return verHistorico();
   if (e.target.closest('#fncom') && D?.edita) return verComissoes(render);
+}
+
+/* salário fixo de uma pessoa, direto na linha dela: agente (salário próprio; vazio = padrão dos agentes),
+   closer, head, STO ou equipe interna (salário da ficha) */
+function formSalario(pessoa, render) {
+  const x = D.C.pessoas.find((p) => p.pessoa === pessoa); if (!x) return;
+  const [tipo, id] = [pessoa.slice(0, pessoa.indexOf(':')), pessoa.slice(pessoa.indexOf(':') + 1)];
+  const dica = tipo === 'ag' ? 'Em branco: vale o salário padrão dos agentes (Regras de remuneração).' : tipo === 'fun' ? 'É o salário da ficha em Funcionários.' : '';
+  modal(`<h2>Salário fixo · ${esc(x.nome)}</h2><p class="sm mut" style="margin-top:0">${esc(x.papel)}${x.equipe ? ' · ' + esc(x.equipe) : ''}</p>
+    <form class="form" id="fsalp"><label class="f">Salário fixo (R$)<input id="fsalpv" inputmode="decimal" value="${x.fixo != null ? String(x.fixo).replace('.', ',') : ''}" placeholder="0,00"></label>
+    ${dica ? `<p class="sm mut" style="margin:0">${dica}</p>` : ''}<div class="err" id="fsalperr"></div>
+    <div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
+  $('#fsalp').addEventListener('submit', async (ev) => {
+    ev.preventDefault(); const t = $('#fsalpv').value.trim(), v = t === '' ? null : +t.replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.');
+    if (v != null && (isNaN(v) || v < 0)) return ($('#fsalperr').textContent = 'Confira o valor.');
+    const agora = new Date().toISOString();
+    const r = tipo === 'ag' ? (v == null ? await sb.from('remuneracao_agente').delete().eq('agente_id', id) : await sb.from('remuneracao_agente').upsert({ agente_id: id, salario: v, atualizado_em: agora }))
+      : tipo === 'clo' ? await sb.from('remuneracao_closer').upsert({ closer_id: id, salario: v, atualizado_em: agora })
+      : tipo === 'lid' ? await sb.from('remuneracao_lideranca').upsert({ lideranca_id: id, salario: v, atualizado_em: agora })
+      : tipo === 'sto' ? await sb.from('remuneracao_conta').upsert({ perfil_id: id, salario: v, atualizado_em: agora })
+      : await sb.rpc('definir_salario', { p_id: id, p_valor: v });
+    if (r.error) return ($('#fsalperr').textContent = r.error.message);
+    closeM(); toast('Salário salvo.'); render();
+  });
 }
 
 /* comissões adicionais fixas: valem todo mês (desde o mês de início) até serem encerradas */

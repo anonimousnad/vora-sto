@@ -80,6 +80,9 @@ export async function calcularMes(mes, opcoes = {}) {
     sb.from('promocoes').select('id, nome'),
     sb.from('comissoes_regras').select('*'),
   ]);
+  // salário próprio de cada agente (Financeiro); sem ele, vale o salário padrão da regra dos agentes
+  const { data: RA } = await sb.from('remuneracao_agente').select('agente_id, salario');
+  const salDe = (id) => { const r = (RA || []).find((x) => x.agente_id === id); return r?.salario != null ? +r.salario : salA; };
   // banco ainda sem as colunas da regra do closer: busca o básico para a folha não perder agentes e closers
   if (ag.error) Object.assign(ag, await sb.from('agentes').select('id, nome, papel, equipe_id, escopo_equipe_id, rotulo, ativo').in('papel', ['agente', 'closer']).order('nome'));
   const fimMes = new Date(+mes.slice(0, 4), +mes.slice(5, 7), 0).toLocaleDateString('sv');
@@ -147,11 +150,11 @@ export async function calcularMes(mes, opcoes = {}) {
   }
   for (const a of (ag.data || []).filter((x) => x.papel === 'agente' && (x.ativo || contas.some((r) => r.agente_id === x.id)))) {
     const fat = fatDe((r) => r.agente_id === a.id), n = nDe((r) => r.agente_id === a.id);
-    const PL = planoAgente(regra, n, liq(fat)), c = PL.comissao;
+    const PL = planoAgente(regra, n, liq(fat)), c = PL.comissao, sA = salDe(a.id), okA = regraOk || sA != null;
     const goalsPre = PL.goals.map((g) => ({ id: 'goal' + g.contas, nome: `GOAL ${g.contas} contas`, como: 'meta de contas do mês', valor: +g.valor }));
     pessoas.push(comPromos({ goalsPre, pessoa: 'ag:' + a.id, perfil_id: contaDe((p) => p.perfil === 'agente' && p.agente_id === a.id), nome: a.nome, papel: 'Agente', equipe_id: a.equipe_id, equipe: eqN(a.equipe_id), desligado: !a.ativo,
-      fixo: regraOk ? salA : null, comissao: c, fat, contas: n, regraOk,
-      explica: regraOk ? `fixo ${salA != null ? r0(salA) : '—'}${PL.faixas || comA != null ? ` + ${pct(PL.pct)}${PL.atual ? ` (${n} conta${n === 1 ? '' : 's'})` : ''} de ${r0(liq(fat))} líquido` : ''}` : 'regra salarial a definir' }, 'ag:' + a.id));
+      fixo: okA ? sA : null, comissao: c, fat, contas: n, regraOk: okA,
+      explica: okA ? `fixo ${sA != null ? r0(sA) : '—'}${PL.faixas || comA != null ? ` + ${pct(PL.pct)}${PL.atual ? ` (${n} conta${n === 1 ? '' : 's'})` : ''} de ${r0(liq(fat))} líquido` : ''}` : 'regra salarial a definir' }, 'ag:' + a.id));
   }
   // equipe interna: fichas de Funcionários que não são agente, closer, head nem STO (financeiro, suporte, TI, diretoria…): salário inicial da ficha
   if (opcoes.internos) {
