@@ -15,7 +15,7 @@ export function datasDeOuro(contas, n = 5) {
 export function cardDatasOuro(contas, { sub = '', classe = 'mb' } = {}) {
   const { top, comData, total } = datasDeOuro(contas), mx = Math.max(1, ...top.map((x) => x.n));
   const corpo = !comData
-    ? '<div class="empty" style="padding:12px 0">Assim que a coluna CRIAÇÃO for preenchida na planilha, as datas aparecem aqui.</div>'
+    ? '<div class="empty" style="padding:12px 0">Sem dados</div>'
     : `<div class="dour">${top.map((x, i) => `<div class="dourl${i === 0 ? ' top' : ''}"><span class="dourp">${i + 1}º</span>
         <div class="dourt"><b>${fdy(x.d)} <span class="mut">(${WD[new Date(x.d + 'T12:00:00').getDay()]})</span></b><i style="width:${Math.round(x.n / mx * 100)}%"></i></div>
         <span class="dourv"><b>${x.n} conta${x.n === 1 ? '' : 's'}</b><span class="sm mut">${brl0(x.f)}</span></span></div>`).join('')}</div>
