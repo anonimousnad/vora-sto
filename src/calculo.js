@@ -80,6 +80,8 @@ export async function calcularMes(mes, opcoes = {}) {
     sb.from('promocoes').select('id, nome'),
     sb.from('comissoes_regras').select('*'),
   ]);
+  // banco ainda sem as colunas da regra do closer: busca o básico para a folha não perder agentes e closers
+  if (ag.error) Object.assign(ag, await sb.from('agentes').select('id, nome, papel, equipe_id, escopo_equipe_id, rotulo, ativo').in('papel', ['agente', 'closer']).order('nome'));
   const fimMes = new Date(+mes.slice(0, 4), +mes.slice(5, 7), 0).toLocaleDateString('sv');
   const oc = await sb.from('ocorrencias').select('id, agente_id, data_auditoria, desconto, providencia, descricao, tipo, motivo, erros_catalogo(curto)').gt('desconto', 0).gte('data_auditoria', ini).lte('data_auditoria', fimMes);
   const { data: RRm } = await sb.from('resultados_resumo').select('chave, valor').eq('mes', ini).like('chave', 'meta_equipe:%');
@@ -150,6 +152,25 @@ export async function calcularMes(mes, opcoes = {}) {
     pessoas.push(comPromos({ goalsPre, pessoa: 'ag:' + a.id, perfil_id: contaDe((p) => p.perfil === 'agente' && p.agente_id === a.id), nome: a.nome, papel: 'Agente', equipe_id: a.equipe_id, equipe: eqN(a.equipe_id), desligado: !a.ativo,
       fixo: regraOk ? salA : null, comissao: c, fat, contas: n, regraOk,
       explica: regraOk ? `fixo ${salA != null ? r0(salA) : '—'}${PL.faixas || comA != null ? ` + ${pct(PL.pct)}${PL.atual ? ` (${n} conta${n === 1 ? '' : 's'})` : ''} de ${r0(liq(fat))} líquido` : ''}` : 'regra salarial a definir' }, 'ag:' + a.id));
+  }
+  // equipe interna: fichas de Funcionários que não são agente, closer, head nem STO (financeiro, suporte, TI, diretoria…): salário inicial da ficha
+  if (opcoes.internos) {
+    const ini2 = ini, [fu, se, pf2] = await Promise.all([sb.from('funcionarios').select('id, nome, avatar, codigo, cargo, setor_id, salario, status, agente_id, perfil_id, admissao, desligamento'),
+      sb.from('setores').select('id, nome'), sb.from('perfis').select('id, nome, avatar, perfil')]);
+    const FORA = ['Agente', 'Closer', 'Head', 'STO'];
+    for (const f of fu.data || []) {
+      if (f.agente_id || FORA.includes(f.cargo)) continue;
+      const conta = (pf2.data || []).find((p) => p.id === f.perfil_id);
+      if (conta && ['admin', 'lider', 'agente', 'closer'].includes(conta.perfil)) continue;
+      const ativo = f.status === 'ativo' || (f.status === 'desligado' && f.desligamento && f.desligamento >= ini2);
+      if (!ativo || (f.admissao && f.admissao > fimMes)) continue;
+      // nome real só em Funcionários: aqui vale o nome no sistema (avatar ou conta); sem nenhum, o código da ficha
+      const nome = (f.avatar || '').trim() || conta?.avatar || conta?.nome || (f.codigo ? `${f.codigo} · sem nome no sistema` : 'Sem nome no sistema');
+      pessoas.push(comPromos({ pessoa: 'fun:' + f.id, perfil_id: f.perfil_id || null, nome, papel: 'Equipe interna', equipe_id: null,
+        equipe: f.cargo || (se.data || []).find((s) => s.id === f.setor_id)?.nome || 'Equipe interna', desligado: f.status === 'desligado',
+        fixo: f.salario != null ? +f.salario : null, comissao: 0, fat: 0, contas: 0, regraOk: f.salario != null,
+        explica: f.salario != null ? 'salário fixo da ficha' : 'salário a definir na ficha' }, 'fun:' + f.id));
+    }
   }
   return { pessoas, equipes: eq.data || [], desc, comH, regraOk, fatTotal: fatDe(() => true) };
 }

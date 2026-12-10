@@ -21,7 +21,7 @@ export async function paginaFinanceiro(ctx) {
   const meses = [...Array(6)].map((_, i) => { const d = new Date(+hoje.slice(0, 4), +hoje.slice(5, 7) - 1 - i, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; });
   sb.rpc('gerar_promocoes', { p_mes: `${UI.mes}-01` }).then(() => {});
   let C;
-  try { C = await calcularMes(UI.mes, { sto: tudo, closers: tudo, contas: tudo }); } catch (e) { return `<div class="card">Não foi possível calcular: ${esc(e.message)}</div>`; }
+  try { C = await calcularMes(UI.mes, { sto: tudo, closers: tudo, contas: tudo, internos: tudo }); } catch (e) { return `<div class="card">Não foi possível calcular: ${esc(e.message)}</div>`; }
   D = { C, edita };
   const P = C.pessoas;
   const soma = (f, k) => P.filter(f).reduce((s, x) => s + (x[k] || 0), 0);
@@ -45,14 +45,14 @@ export async function paginaFinanceiro(ctx) {
     const ags = P.filter((x) => x.papel === 'Agente' && x.equipe_id === e.id).sort((a, b) => b.total - a.total || b.contas - a.contas);
     return card(e.id, e.nome, P.filter((x) => x.papel === 'Agente' && x.equipe_id === e.id).reduce((s, x) => s + x.fat, 0) || head?.fat || 0, ags, head);
   }).join('');
-  const closers = P.filter((x) => x.papel === 'Closer'), sto = P.filter((x) => x.papel === 'STO');
+  const closers = P.filter((x) => x.papel === 'Closer'), sto = P.filter((x) => x.papel === 'STO'), internos = P.filter((x) => x.papel === 'Equipe interna');
   const totFolha = P.reduce((s, x) => s + (x.regraOk ? x.total : 0), 0);
   const kpi = (l, v, n, cls = '') => `<div class="kpi ${cls}"><div class="l">${l}</div><div class="v">${v}</div>${n ? `<div class="n">${n}</div>` : ''}</div>`;
   return `<div class="top"><div><h1>Financeiro</h1><div class="sub">Salário final por pessoa${tudo ? '' : ' (heads e agentes)'}. Líquido = faturamento − ${pct(C.desc)}. Promoções em validação ficam à parte, fora do total.</div></div>
     <div class="ctrls"><select id="fnmes" aria-label="Mês">${meses.map((m) => `<option value="${m}" ${m === UI.mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select>${edita ? '<button class="btn s" id="fnhist">Histórico</button><button class="btn s" id="fncom">Comissões</button><button class="btn p" id="fnreg">Regras de remuneração</button>' : ''}</div></div>
     <div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">${kpi('Faturamento', brl0(C.fatTotal), nomeMes(UI.mes))}${kpi('Promoções validadas', brl0(soma(() => true, 'promoValidada')))}${kpi('Em validação', brl0(soma(() => true, 'promoParcial')), 'parcial, fora do total')}${kpi('Folha total', brl0(totFolha), C.fatTotal ? `${pct(Math.round(totFolha / C.fatTotal * 1000) / 10)} do faturamento` : '', 'hl')}</div>
     ${C.regraOk ? '' : '<div class="note mb">A regra salarial dos agentes ainda não foi cadastrada: os agentes aparecem como "a definir" e ficam fora da folha.</div>'}
-    ${blocos}${closers.length ? card('closers', 'Closers', null, closers) : ''}${sto.length ? card('sto', 'STO', null, sto) : ''}`;
+    ${blocos}${closers.length ? card('closers', 'Closers', null, closers) : ''}${sto.length ? card('sto', 'STO', null, sto) : ''}${internos.length ? card('internos', 'Equipe interna', null, internos) : ''}`;
 }
 
 /* ---------- regras de remuneração ---------- */

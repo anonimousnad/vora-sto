@@ -9,7 +9,7 @@ const UI = lembrar('folha', { mes: null, vis: 'mes', sem: null }, ['mes', 'vis',
 const brl = (v) => 'R$ ' + (+v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const nomeMes = (m) => `${MES[+m.slice(5) - 1]} de ${m.slice(0, 4)}`;
 const MOTIVOS = { desconto: ['Multa', 'Falta', 'Adiantamento', 'Outro'], acrescimo: ['Valor faltante', 'Bônus', 'Outro'] };
-const ORDEM = { STO: 0, Head: 1, Closer: 2, Agente: 3 };
+const ORDEM = { STO: 0, Head: 1, Closer: 2, Agente: 3, 'Equipe interna': 4 };
 let F = null, ITENS = [];
 
 const descDe = (c) => (c.descontos || []).reduce((s, d) => s + (+d.valor || 0), 0);
@@ -98,7 +98,7 @@ export async function paginaFolha(ctx) {
 }
 
 async function preparar(render, atualizar) {
-  let C; try { C = await calcularMes(UI.mes, { sto: true, closers: true, contas: true }); } catch (e) { return toast('Não foi possível calcular: ' + e.message); }
+  let C; try { C = await calcularMes(UI.mes, { sto: true, closers: true, contas: true, internos: true }); } catch (e) { return toast('Não foi possível calcular: ' + e.message); }
   const mes = `${UI.mes}-01`;
   if (!atualizar) { const { error } = await sb.from('folha_meses').insert({ mes, status: 'aberta', prazo_dias: 3 }); if (error) return toast(error.message); }
   const gente = C.pessoas.filter((x) => x.regraOk);
