@@ -3,9 +3,8 @@
 import { esc, fdy } from './ui.js';
 
 const WD = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
-const brl0 = (v) => 'R$ ' + Math.round(+v || 0).toLocaleString('pt-BR');
 
-export function datasDeOuro(contas, n = 5) {
+export function datasDeOuro(contas, n = 4) {
   const g = {};
   for (const r of contas || []) { if (!r.criacao) continue; const d = String(r.criacao).slice(0, 10); g[d] ??= { d, n: 0, f: 0 }; g[d].n++; g[d].f += +r.faturamento || 0; }
   const todas = Object.values(g), comData = todas.reduce((s, x) => s + x.n, 0);
@@ -18,7 +17,7 @@ export function cardDatasOuro(contas, { sub = '', classe = 'mb' } = {}) {
     ? '<div class="empty" style="padding:12px 0">Sem dados</div>'
     : `<div class="dour">${top.map((x, i) => `<div class="dourl${i === 0 ? ' top' : ''}"><span class="dourp">${i + 1}º</span>
         <div class="dourt"><b>${fdy(x.d)} <span class="mut">(${WD[new Date(x.d + 'T12:00:00').getDay()]})</span></b><i style="width:${Math.round(x.n / mx * 100)}%"></i></div>
-        <span class="dourv"><b>${x.n} conta${x.n === 1 ? '' : 's'}</b><span class="sm mut">${brl0(x.f)}</span></span></div>`).join('')}</div>
+        <span class="dourv"><b>${x.n} conta${x.n === 1 ? '' : 's'}</b></span></div>`).join('')}</div>
       <p class="sm mut" style="margin:8px 0 0">Data em que o lead entrou no CRM · ${comData} de ${total} contas com a data de criação preenchida.</p>`;
   return `<div class="card ${classe} dourc"><div class="row" style="gap:8px"><h2 style="margin:0">★ Datas de ouro</h2><span class="sp"></span><span class="sm mut">${esc(sub)}</span></div><div style="margin-top:10px">${corpo}</div></div>`;
 }
