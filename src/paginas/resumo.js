@@ -177,12 +177,19 @@ export async function paginaResumo(ctx) {
       <div class="sm">${quase.length ? quase.map((x) => `${esc(x.a.nome)}: ${x.n} conta${x.n === 1 ? '' : 's'}, falta${x.prox.min - x.n > 1 ? 'm' : ''} <b>${x.prox.min - x.n}</b> para R$ ${(+x.prox.valor).toLocaleString('pt-BR')}`).join(' · ') : 'Ninguém com conta na campanha ainda.'}</div>
       ${bateram.length ? `<div class="sm mut">Já garantiram: ${bateram.map((x) => `${esc(x.a.nome)} (R$ ${(+x.bateu.valor).toLocaleString('pt-BR')})`).join(', ')}</div>` : ''}</div></div>`);
   }
-  if (['lider', 'diretoria'].includes(perfil)) {
+  // pote de ouro: ranking simples das equipes na semana (sem o desenho do pote)
+  let poteCard = '';
+  if (['lider', 'diretoria', 'admin'].includes(perfil)) {
     const { data: PO } = await sb.rpc('pote_semana', { p_seg: segW });
     if (PO?.semana) {
-      const minP = +PO.parametros.minimo || 50, l = (PO.equipes || []).filter((e) => !escopo || e.id === escopo);
-      const txt = l.map((e) => +e.pontos >= minP ? `${esc(e.nome)} já tem ${e.pontos} pontos` : `${esc(e.nome)}: ${e.pontos} pontos, faltam ${minP - e.pontos} (${Math.ceil((minP - e.pontos) / (+PO.parametros.ponto_meta || 10))} dia${Math.ceil((minP - e.pontos) / (+PO.parametros.ponto_meta || 10)) > 1 ? 's' : ''} de meta ou ${Math.ceil((minP - e.pontos) / (+PO.parametros.ponto_alto || 14))} cliente${Math.ceil((minP - e.pontos) / (+PO.parametros.ponto_alto || 14)) > 1 ? 's' : ''} alto)`).join(' · ');
-      if (txt) perto.push(`<div class="li"><span class="dot g"></span><div class="tx"><b class="sm">Pote de ouro</b> <span class="sm mut">R$ ${Math.round(PO.cofre).toLocaleString('pt-BR')} no cofre</span><div class="sm">${txt}</div></div></div>`);
+      const par = PO.parametros || {}, minP = +par.minimo || 50, l = (PO.equipes || []).filter((e) => perfil !== 'lider' || !escopo || e.id === escopo);
+      const falta = (e) => { const f = minP - +e.pontos, dm = Math.ceil(f / (+par.ponto_meta || 10)), al = Math.ceil(f / (+par.ponto_alto || 14));
+        return `faltam ${f} · ${dm} dia${dm > 1 ? 's' : ''} de meta ou ${al} cliente${al > 1 ? 's' : ''} alto`; };
+      const top = (PO.agentes || []).filter((a) => perfil !== 'lider' || !escopo || a.equipe_id === escopo).slice(0, 3);
+      if (l.length) poteCard = `<div class="card mb"><div class="row"><h2 style="margin:0">Pote de ouro</h2><span class="sp"></span><span class="sm mut">R$ ${Math.round(+PO.cofre || 0).toLocaleString('pt-BR')} no cofre · mínimo ${minP} pts</span></div>
+        <div class="list" style="margin-top:6px">${l.map((e, i) => `<div class="li"><span class="dot ${+e.pontos >= minP ? '' : 'g'}"></span><div class="tx"><div class="row" style="gap:8px"><b class="sm">${i + 1}º ${esc(e.nome)}</b><span class="sp"></span><b>${e.pontos} pts</b></div>
+          <div class="sm mut">${e.dias_meta} dia${e.dias_meta === 1 ? '' : 's'} de meta · ${e.altos} alto${e.altos === 1 ? '' : 's'} · ${+e.pontos >= minP ? 'já passou do mínimo' : falta(e)}</div></div></div>`).join('')}</div>
+        ${top.length ? `<div class="sm mut" style="margin-top:8px">Quem mais pontuou: ${top.map((a) => `${esc(a.nome)} (${a.pontos})`).join(' · ')}</div>` : ''}</div>`;
     }
   }
   const pertoCard = perto.length ? `<div class="card mb"><h2>Perto de ganhar</h2><div class="list">${perto.join('')}</div></div>` : '';
@@ -193,6 +200,7 @@ export async function paginaResumo(ctx) {
   return `<div class="top"><div><h1>Resumo</h1><div class="sub">${WDL[dow(d)][0].toUpperCase() + WDL[dow(d)].slice(1)}, ${fdy(d)}</div></div><div class="ctrls">${perCtl}</div></div>
   ${minhas}
   <div class="grid g2 mb rsm2">${projecao}${pertoCard}</div>
+  ${poteCard}
   ${semVenda}
   <div class="card mb"><div class="row"><h2 style="margin:0">Pontos de atenção</h2><span class="sp"></span>${alertas.length ? `<span class="tag co">${alertas.length}</span>` : ''}</div>${alertas.length ? `<div class="list">${alertas.map((a) => `<div class="li"><span class="dot ${a.cor}"></span><div class="tx"><b class="sm">${esc(a.tx)}</b><div class="sm mut">${esc(a.tp)} · ${a.sub}</div></div></div>`).join('')}</div>` : '<div class="empty">Nenhum ponto de atenção.</div>'}</div>
   <div class="grid g2 mb">${equipes.map(team).join('')}</div>
