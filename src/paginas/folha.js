@@ -4,6 +4,8 @@
 import { sb } from '../sb.js';
 import { $, esc, MES, today, toast, modal, closeM, fdt, lembrar } from '../ui.js';
 import { calcularMes } from '../calculo.js';
+import { curta, lerData } from '../datas.js';
+const DTA = 'inputmode="numeric" data-mask="data" placeholder="dd/mm/aa" maxlength="10" autocomplete="off"';
 
 const UI = lembrar('folha', { mes: null, vis: 'mes', sem: null }, ['mes', 'vis', 'sem']);
 const brl = (v) => 'R$ ' + (+v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -35,17 +37,20 @@ const STATP = { andamento: ['em andamento', 'ln'], carencia: ['em carência', 'y
 let SEM = [];
 
 async function folhaSemanal(ctx, abas) {
-  const hoje = today(); UI.sem ||= segDe(somaD(hoje, -7));
+  // 'pend' = tudo o que foi validado e ainda não foi pago, de qualquer semana (padrão)
+  const hoje = today(); UI.sem ||= 'pend'; const pend = UI.sem === 'pend';
+  await Promise.all([0, -1].map((k) => { const d = new Date(+hoje.slice(0, 4), +hoje.slice(5, 7) - 1 + k, 1); return sb.rpc('gerar_promocoes', { p_mes: d.toLocaleDateString('sv') }).then(() => {}, () => {}); }));
   const semanas = [...Array(10)].map((_, i) => somaD(segDe(hoje), -7 * i));
   const pagar = ['financeiro', 'diretoria'].includes(ctx.perfil.perfil);
-  const meses = [-1, 0, 1].map((k) => { const d = new Date(+UI.sem.slice(0, 4), +UI.sem.slice(5, 7) - 1 + k, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`; });
+  const base = pend ? hoje : UI.sem;
+  const meses = [-1, 0, 1].map((k) => { const d = new Date(+base.slice(0, 4), +base.slice(5, 7) - 1 + k, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`; });
   const [pr, ag, ld, po] = await Promise.all([
-    sb.from('promo_registros').select('*, promocoes(nome, tipo, pagamento)').in('mes_pagamento', meses),
+    pend ? sb.from('promo_registros').select('*, promocoes(nome, tipo, pagamento)').eq('status', 'validada').is('pago_em', null) : sb.from('promo_registros').select('*, promocoes(nome, tipo, pagamento)').in('mes_pagamento', meses),
     sb.from('agentes').select('id, nome, papel, equipe_id'), sb.from('liderancas').select('id, nome, equipe_id'),
-    UI.sem <= somaD(hoje, -7) ? sb.rpc('pote_semana', { p_seg: UI.sem }) : Promise.resolve({ data: null }),
+    !pend && UI.sem <= somaD(hoje, -7) ? sb.rpc('pote_semana', { p_seg: UI.sem }) : Promise.resolve({ data: null }),
   ]);
   if (pr.error) return `<div class="card">Não foi possível carregar: ${esc(pr.error.message)}</div>`;
-  SEM = (pr.data || []).filter((r) => r.promocoes?.pagamento === 'semanal' && !['recusada', 'cancelada'].includes(r.status) && segDe(dataRef(r)) === UI.sem);
+  SEM = (pr.data || []).filter((r) => r.promocoes?.pagamento === 'semanal' && !['recusada', 'cancelada'].includes(r.status) && (pend || segDe(dataRef(r)) === UI.sem));
   const quem = (r) => (r.agente_id ? (ag.data || []).find((a) => a.id === r.agente_id) : null) || (r.lideranca_id ? { ...(ld.data || []).find((l) => l.id === r.lideranca_id), papel: 'head' } : null) || { nome: '—' };
   const grupos = {}; for (const r of SEM) { const q = quem(r), k = r.benef; (grupos[k] ??= { q, itens: [] }).itens.push(r); }
   const G = Object.values(grupos).sort((a, b) => a.q.nome.localeCompare(b.q.nome));
@@ -54,12 +59,12 @@ async function folhaSemanal(ctx, abas) {
   const kpi = (l, v, n, cls = '') => `<div class="kpi ${cls}"><div class="l">${l}</div><div class="v">${v}</div>${n ? `<div class="n">${n}</div>` : ''}</div>`;
   const P = po.data, venc = P?.vencedor, happy = venc && P.happy_hour != null ? +P.happy_hour : null;
   const top = `<div class="top"><div><h1>Folha</h1><div class="sub">Promoções semanais: pagas na semana, fora da folha de salário.</div></div>
-    <div class="ctrls">${abas}<select id="fosem" aria-label="Semana">${semanas.map((s) => `<option value="${s}" ${s === UI.sem ? 'selected' : ''}>${dm(s)} a ${dm(somaD(s, 6))}${s === segDe(hoje) ? ' (esta semana)' : ''}</option>`).join('')}</select></div></div>`;
+    <div class="ctrls">${abas}<select id="fosem" aria-label="Semana"><option value="pend" ${pend ? 'selected' : ''}>Tudo a pagar (todas as semanas)</option>${semanas.map((s) => `<option value="${s}" ${s === UI.sem ? 'selected' : ''}>${dm(s)} a ${dm(somaD(s, 6))}${s === segDe(hoje) ? ' (esta semana)' : ''}</option>`).join('')}</select></div></div>`;
   const lista = G.length ? G.map(({ q, itens }) => { const aPagar = itens.filter((r) => val(r) && !pago(r)), pagos = itens.filter(pago);
     return `<div class="card mb"><div class="row" style="gap:8px;flex-wrap:wrap"><h2 style="margin:0">${esc(q.nome)}</h2><span class="sm mut">${q.papel === 'closer' ? 'Closer' : q.papel === 'head' ? 'Head' : 'Agente'}</span><span class="sp"></span>
       <span class="sm">a pagar <b>${brl(soma(aPagar, () => true))}</b>${pagos.length ? ` · pago ${brl(soma(pagos, () => true))}` : ''}</span>
       ${pagar && aPagar.length ? `<button class="btn s p" data-fspaga="${aPagar.map((r) => r.id).join(',')}">Marcar como pago</button>` : ''}${pagar && pagos.length ? `<button class="btn s" data-fsdesf="${pagos.map((r) => r.id).join(',')}">Desfazer pago</button>` : ''}</div>
-      ${itens.sort((a, b) => dataRef(a).localeCompare(dataRef(b))).map((r) => `<div class="prow"><div class="prt"><b>${esc(r.promocoes?.nome || '')}</b><span class="sm mut">${esc(r.detalhe || '')}</span></div>
+      ${itens.sort((a, b) => dataRef(a).localeCompare(dataRef(b))).map((r) => `<div class="prow"><div class="prt"><b>${esc(r.promocoes?.nome || '')}</b><span class="sm mut">${esc(r.detalhe || '')}${pend ? ` · semana de ${dm(segDe(dataRef(r)))} a ${dm(somaD(segDe(dataRef(r)), 6))}` : ''}</span></div>
         <div class="prv"><b>${brl(r.valor)}</b>${pago(r) ? `<span class="tag ok">pago ${dm(new Date(r.pago_em).toLocaleDateString('sv'))}</span>` : `<span class="tag ${STATP[r.status]?.[1] || 'ln'}">${STATP[r.status]?.[0] || r.status}</span>`}</div></div>`).join('')}</div>`; }).join('')
     : '<div class="card mb"><div class="empty">Nenhuma promoção semanal nesta semana.</div></div>';
   return `${top}<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">
@@ -169,9 +174,23 @@ export async function acoesFolha(e, ctx, render) {
   if (e.type === 'click' && e.target.closest('[data-fovis]')) { UI.vis = e.target.closest('[data-fovis]').dataset.fovis; return render(); }
   if (e.type === 'click' && e.target.closest('[data-fspaga],[data-fsdesf]')) {
     const b = e.target.closest('[data-fspaga],[data-fsdesf]'), paga = !!b.dataset.fspaga, ids = (b.dataset.fspaga || b.dataset.fsdesf).split(',');
-    if (!paga && !confirm('Desfazer o pagamento destas promoções?')) return;
-    const { error } = await sb.rpc('marcar_promos_pagas', { p_ids: ids, p_pago: paga }); if (error) return toast(error.message);
-    toast(paga ? 'Marcado como pago.' : 'Pagamento desfeito.'); return render();
+    if (!paga) {
+      if (!confirm('Desfazer o pagamento destas promoções?')) return;
+      const { error } = await sb.rpc('marcar_promos_pagas', { p_ids: ids, p_pago: false }); if (error) return toast(error.message);
+      toast('Pagamento desfeito.'); return render();
+    }
+    // data em que o financeiro pagou (padrão: hoje)
+    const tot = SEM.filter((r) => ids.includes(r.id)).reduce((s, r) => s + +r.valor, 0);
+    modal(`<h2>Marcar como pago</h2><p class="sm mut" style="margin-top:0">${ids.length} promoç${ids.length > 1 ? 'ões' : 'ão'} · ${brl(tot)}</p>
+      <form class="form" id="fspg"><label class="f">Data do pagamento<input id="fspgd" required value="${curta(today())}" ${DTA}></label><div class="err" id="fspge"></div>
+      <div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Confirmar pagamento</button></div></form>`);
+    $('#fspg').addEventListener('submit', async (ev) => {
+      ev.preventDefault(); const d = lerData($('#fspgd').value); if (!d) return ($('#fspge').textContent = 'Confira a data (dd/mm/aa).');
+      if (d > today()) return ($('#fspge').textContent = 'A data não pode ser no futuro.');
+      const { error } = await sb.rpc('marcar_promos_pagas', { p_ids: ids, p_pago: true, p_data: d }); if (error) return ($('#fspge').textContent = error.message);
+      closeM(); toast('Marcado como pago em ' + curta(d) + '.'); render();
+    });
+    return;
   }
   if (e.type !== 'click') return;
   const b = e.target.closest('button'); if (!b) return;
