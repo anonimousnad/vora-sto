@@ -183,13 +183,13 @@ export async function paginaResumo(ctx) {
     const { data: PO } = await sb.rpc('pote_semana', { p_seg: segW });
     if (PO?.semana) {
       const par = PO.parametros || {}, minP = +par.minimo || 50, l = (PO.equipes || []).filter((e) => perfil !== 'lider' || !escopo || e.id === escopo);
-      const falta = (e) => { const f = minP - +e.pontos, dm = Math.ceil(f / (+par.ponto_meta || 10)), al = Math.ceil(f / (+par.ponto_alto || 14));
-        return `faltam ${f} · ${dm} dia${dm > 1 ? 's' : ''} de meta ou ${al} cliente${al > 1 ? 's' : ''} alto`; };
-      const top = (PO.agentes || []).filter((a) => perfil !== 'lider' || !escopo || a.equipe_id === escopo).slice(0, 3);
-      if (l.length) poteCard = `<div class="card mb"><div class="row"><h2 style="margin:0">Pote de ouro</h2><span class="sp"></span><span class="sm mut">R$ ${Math.round(+PO.cofre || 0).toLocaleString('pt-BR')} no cofre · mínimo ${minP} pts</span></div>
-        <div class="list" style="margin-top:6px">${l.map((e, i) => `<div class="li"><span class="dot ${+e.pontos >= minP ? '' : 'g'}"></span><div class="tx"><div class="row" style="gap:8px"><b class="sm">${i + 1}º ${esc(e.nome)}</b><span class="sp"></span><b>${e.pontos} pts</b></div>
-          <div class="sm mut">${e.dias_meta} dia${e.dias_meta === 1 ? '' : 's'} de meta · ${e.altos} alto${e.altos === 1 ? '' : 's'} · ${+e.pontos >= minP ? 'já passou do mínimo' : falta(e)}</div></div></div>`).join('')}</div>
-        ${top.length ? `<div class="sm mut" style="margin-top:8px">Quem mais pontuou: ${top.map((a) => `${esc(a.nome)} (${a.pontos})`).join(' · ')}</div>` : ''}</div>`;
+      const brl = (v) => 'R$ ' + Math.round(+v || 0).toLocaleString('pt-BR');
+      const doTime = (e) => +e.dias_meta * (+par.cofre_meta || 0) + +e.altos * (+par.cofre_alto || 0);   // quanto a equipe colocou no cofre
+      if (l.length) poteCard = `<div class="card mb"><div class="row"><h2 style="margin:0">Pote de ouro</h2><span class="sp"></span><span class="sm mut">mínimo ${minP} pontos</span></div>
+        <div class="scroll"><table class="t" style="margin-top:6px"><thead><tr><th></th><th>Equipe</th><th class="n">Pontos</th><th class="n">No cofre</th><th></th></tr></thead><tbody>
+        ${l.map((e, i) => `<tr><td class="n" style="width:28px">${i + 1}º</td><td><b>${esc(e.nome)}</b></td><td class="n"><b>${e.pontos}</b></td><td class="n">${brl(doTime(e))}</td>
+          <td class="sm ${+e.pontos >= minP ? '' : 'mut'}">${+e.pontos >= minP ? 'bateu o mínimo' : `faltam ${minP - +e.pontos} pontos`}</td></tr>`).join('')}
+        </tbody></table></div>${l.length > 1 ? `<div class="sm mut" style="margin-top:6px">Cofre total: ${brl(PO.cofre)}</div>` : ''}</div>`;
     }
   }
   const pertoCard = perto.length ? `<div class="card mb"><h2>Perto de ganhar</h2><div class="list">${perto.join('')}</div></div>` : '';
