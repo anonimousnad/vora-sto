@@ -13,7 +13,7 @@ export async function contarPagamentos(ctx) {
 }
 
 export async function blocoPagamento(ctx) {
-  const { data, error } = await sb.from('folha_itens').select('*').eq('perfil_id', ctx.perfil.id).order('mes', { ascending: false }).limit(3);
+  const { data, error } = await sb.from('folha_itens').select('*').eq('perfil_id', ctx.perfil.id).neq('status', 'previa').order('mes', { ascending: false }).limit(3);   // prévia não foi enviada: não aparece (o STO lê tudo)
   if (error) return '';
   L = data || [];
   const st = (i) => i.status === 'confirmada' ? ['confirmado', 'ok'] : i.status === 'contestada' ? ['contestado, aguardando o financeiro', 'co'] : ['aguardando sua resposta', 'yl'];
