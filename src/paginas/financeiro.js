@@ -59,10 +59,10 @@ export async function paginaFinanceiro(ctx) {
 export async function regrasRemuneracao(render) { if (!UI.mes) UI.mes = new Date().toLocaleDateString('sv').slice(0, 7); return formRegras(render); }
 async function formRegras(render) {
   const [cf, rl, rc, rg, st, ld, cl, mc, pf, ags, eqs] = await Promise.all([
-    sb.from('configuracoes').select('*').in('chave', ['head_comissao_pct', 'head_comissao_meta_pct', 'head_desconto_liquido_pct', 'closer_pct_meta1', 'closer_pct_meta2', 'meta_individual']),
+    sb.from('configuracoes').select('*').in('chave', ['head_comissao_pct', 'head_comissao_meta_pct', 'head_desconto_liquido_pct', 'closer_pct_base', 'closer_pct_meta_equipe', 'meta_individual']),
     sb.from('remuneracao_lideranca').select('*'), sb.from('remuneracao_closer').select('*'), sb.from('remuneracao_agente_regra').select('*').maybeSingle(),
     sb.from('remuneracao_conta').select('*'), sb.from('liderancas').select('id, nome').eq('ativo', true).order('nome'),
-    sb.from('agentes').select('id, nome, meta_agentes, fat_auxilios').eq('papel', 'closer').eq('ativo', true).order('nome'), sb.from('metas_closer').select('*').eq('mes', `${UI.mes}-01`),
+    sb.from('agentes').select('id, nome, meta_agentes, fat_auxilios, meta_por_agente, pct_base, pct_meta').eq('papel', 'closer').eq('ativo', true).order('nome'), sb.from('metas_closer').select('*').eq('mes', `${UI.mes}-01`),
     sb.from('perfis').select('id, nome, perfil').eq('perfil', 'admin').eq('ativo', true),
     sb.from('agentes').select('id, nome, equipe_id, ativo').eq('papel', 'agente').order('nome'), sb.from('equipes').select('id, nome'),
   ]);
@@ -80,20 +80,23 @@ async function formRegras(render) {
     <p class="sm mut" style="margin:0">Para tirar uma faixa ou um GOAL, apague os dois campos da linha.</p>
     <div class="lbl" style="margin-top:8px">Heads</div><div class="fr">${campo('h_com', 'Comissão (% do líquido da equipe)', c.head_comissao_pct)}${campo('h_comm', 'Comissão com a meta de contas batida (%)', c.head_comissao_meta_pct)}</div>
     <div class="fr" style="flex-wrap:wrap">${(ld.data || []).map((l) => campo('h_' + l.id, `Salário de ${esc(l.nome)} (R$)`, (rl.data || []).find((r) => r.lideranca_id === l.id)?.salario)).join('')}</div>
-    <div class="lbl" style="margin-top:8px">Closers</div><div class="fr">${campo('c_p1', '% ao bater a meta 1', c.closer_pct_meta1)}${campo('c_p2', '% a mais na meta 2', c.closer_pct_meta2)}</div>
-    ${(cl.data || []).map((x) => { const m = (mc.data || []).find((y) => y.closer_id === x.id); return `<div class="fr">${campo('c_' + x.id, `Salário de ${esc(x.nome)} (R$)`, (rc.data || []).find((r) => r.closer_id === x.id)?.salario)}
-      <label class="f">Metas de ${nomeMes(UI.mes)}<span class="row" style="gap:6px"><select id="cu_${x.id}" style="width:auto"><option value="contas" ${m?.unidade !== 'faturamento' ? 'selected' : ''}>contas</option><option value="faturamento" ${m?.unidade === 'faturamento' ? 'selected' : ''}>R$</option></select><input id="cm1_${x.id}" inputmode="decimal" placeholder="meta 1" value="${esc(v(m?.meta1))}"><input id="cm2_${x.id}" inputmode="decimal" placeholder="meta 2" value="${esc(v(m?.meta2))}"></span></label></div>
-      <details class="clrg" style="margin:-2px 0 8px"><summary class="sm" style="cursor:pointer">Regra de contas e faturamento de ${esc(x.nome)} <span class="mut">· ${x.meta_agentes?.length ? `meta só de ${x.meta_agentes.length} agente${x.meta_agentes.length > 1 ? 's' : ''}` : 'meta com todas as contas'} · ${x.fat_auxilios ? 'faturamento pelos auxílios' : 'faturamento do escopo'}</span></summary>
-        <div class="sm mut" style="margin:6px 0 4px">Agentes da meta de contas: contam só as contas desses agentes em que ${esc(x.nome)} entrou como auxílio. Sem ninguém marcado, contam todas as contas do escopo.</div>
+    <div class="lbl" style="margin-top:8px">Closers</div><div class="fr">${campo('c_pb', '% sobre o faturamento', c.closer_pct_base ?? 2)}${campo('c_pm', '% com a meta da equipe batida', c.closer_pct_meta_equipe ?? 3)}</div>
+    <p class="sm mut" style="margin:-4px 0 6px">Valem para todos os closers, sobre o faturamento da equipe que atendem. Closer geral: meta somada das equipes. Para um closer com regra própria, abra a regra dele abaixo.</p>
+    ${(cl.data || []).map((x) => { const resumo = [x.pct_base != null || x.pct_meta != null ? `${v(x.pct_base ?? c.closer_pct_base ?? 2)}% · ${v(x.pct_meta ?? c.closer_pct_meta_equipe ?? 3)}% com a meta` : 'percentuais padrão', x.meta_agentes?.length ? `meta: ${x.meta_por_agente || '?'} contas por agente (${x.meta_agentes.length})` : 'meta da equipe', x.fat_auxilios ? 'faturamento pelos auxílios' : 'faturamento da equipe'].join(' · ');
+      return `<div class="fr">${campo('c_' + x.id, `Salário de ${esc(x.nome)} (R$)`, (rc.data || []).find((r) => r.closer_id === x.id)?.salario)}</div>
+      <details class="clrg" style="margin:-2px 0 8px"><summary class="sm" style="cursor:pointer">Regra de ${esc(x.nome)} <span class="mut">· ${esc(resumo)}</span></summary>
+        <div class="fr" style="margin-top:6px">${campo('cpb_' + x.id, '% sobre o faturamento', x.pct_base, 'padrão')}${campo('cpm_' + x.id, '% com a meta batida', x.pct_meta, 'padrão')}</div>
+        <div class="sm mut" style="margin:6px 0 4px">Meta por agentes (opcional): marque os agentes e o número de contas que cada um precisa ter com ${esc(x.nome)} como auxílio. Sem ninguém marcado, vale a meta da equipe.</div>
         <div class="chips">${(ags.data || []).filter((a) => a.ativo || x.meta_agentes?.includes(a.id)).map((a) => `<label class="chip nb" style="cursor:pointer"><input type="checkbox" name="cma_${x.id}" value="${a.id}" ${x.meta_agentes?.includes(a.id) ? 'checked' : ''} style="margin:0 6px 0 0">${esc(a.nome)} <span class="mut">· ${esc((eqs.data || []).find((e) => e.id === a.equipe_id)?.nome || '')}</span></label>`).join('')}</div>
-        <label class="row" style="gap:8px;margin-top:8px"><input type="checkbox" id="cfa_${x.id}" ${x.fat_auxilios ? 'checked' : ''} style="width:auto"><span class="sm"><b>Faturamento pelos auxílios</b> · a comissão usa só as contas em que ${esc(x.nome)} entrou como auxílio, de qualquer agente</span></label></details>`; }).join('')}
+        <div class="fr" style="margin-top:6px"><label class="f">Contas por agente<input id="cmp_${x.id}" inputmode="numeric" value="${esc(v(x.meta_por_agente))}" placeholder="ex.: 4"></label><span></span></div>
+        <label class="row" style="gap:8px;margin-top:4px"><input type="checkbox" id="cfa_${x.id}" ${x.fat_auxilios ? 'checked' : ''} style="width:auto"><span class="sm"><b>Faturamento pelos auxílios</b> · a comissão usa só as contas em que ${esc(x.nome)} entrou como auxílio, de qualquer agente</span></label></details>`; }).join('')}
     ${stos.length ? `<div class="lbl" style="margin-top:8px">STO</div>${stos.map(({ p, r }) => `<div class="fr">${campo('s_' + p.id, `Salário de ${esc(p.nome)} (R$)`, r?.salario)}${campo('sp_' + p.id, 'Comissão (% do líquido de todas as equipes)', r?.comissao_pct)}</div>`).join('')}` : ''}
     <p class="sm mut" style="margin:6px 0 0">Toda mudança fica no histórico, com data e quem alterou.</p>
     <div class="err" id="rerr2"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`, true);
   $('#freg2').addEventListener('submit', async (ev) => {
     ev.preventDefault(); const err = $('#rerr2'); const g = (id) => numBR($('#' + id)?.value);
     const pctOk = (x) => x == null || (!isNaN(x) && x >= 0 && x <= 100), valOk = (x) => x == null || (!isNaN(x) && x >= 0);
-    const cfgs = [['head_desconto_liquido_pct', g('g_des')], ['meta_individual', g('g_ref')], ['head_comissao_pct', g('h_com')], ['head_comissao_meta_pct', g('h_comm')], ['closer_pct_meta1', g('c_p1')], ['closer_pct_meta2', g('c_p2')]];
+    const cfgs = [['head_desconto_liquido_pct', g('g_des')], ['meta_individual', g('g_ref')], ['head_comissao_pct', g('h_com')], ['head_comissao_meta_pct', g('h_comm')], ['closer_pct_base', g('c_pb')], ['closer_pct_meta_equipe', g('c_pm')]];
     if (cfgs.some(([k, x]) => x == null || !pctOk(k === 'meta_individual' ? 0 : x) || isNaN(x))) return (err.textContent = 'Confira os percentuais e a referência: não podem ficar em branco.');
     const ops = [];
     const mud = (k, x) => String(c[k] ?? '') !== String(x);
@@ -114,10 +117,12 @@ async function formRegras(render) {
       const s = g('c_' + x.id), a = (rc.data || []).find((r) => r.closer_id === x.id)?.salario; if (!valOk(s)) return (err.textContent = `Confira o salário de ${x.nome}.`);
       if (s !== (a != null ? +a : null)) ops.push(sb.from('remuneracao_closer').upsert({ closer_id: x.id, salario: s, atualizado_em: new Date().toISOString() }));
       const lista = [...document.querySelectorAll(`[name=cma_${x.id}]:checked`)].map((q) => q.value).sort(), fa = $('#cfa_' + x.id).checked;
-      if (JSON.stringify(lista) !== JSON.stringify([...(x.meta_agentes || [])].sort()) || fa !== !!x.fat_auxilios) ops.push(sb.rpc('definir_regra_closer', { p_closer: x.id, p_agentes: lista, p_fat_auxilios: fa }));
-      const m1 = g('cm1_' + x.id), m2 = g('cm2_' + x.id), un = $('#cu_' + x.id).value, m = (mc.data || []).find((y) => y.closer_id === x.id);
-      if (m1 != null && m2 != null && m2 <= m1) return (err.textContent = `A meta 2 de ${x.nome} precisa ser maior que a meta 1.`);
-      if (m1 != null && (+m1 !== +m?.meta1 || (m2 ?? null) !== (m?.meta2 != null ? +m.meta2 : null) || un !== m?.unidade)) ops.push(sb.from('metas_closer').upsert({ closer_id: x.id, mes: `${UI.mes}-01`, unidade: un, meta1: m1, meta2: m2, atualizado_em: new Date().toISOString() }));
+      const pb = g('cpb_' + x.id), pm = g('cpm_' + x.id), mp = g('cmp_' + x.id);
+      if (!pctOk(pb) || !pctOk(pm)) return (err.textContent = `Confira os percentuais de ${x.nome}.`);
+      if (lista.length && !(mp >= 1)) return (err.textContent = `Informe quantas contas cada agente precisa ter com ${x.nome}.`);
+      const nv = (q) => (q == null ? null : +q);
+      if (JSON.stringify(lista) !== JSON.stringify([...(x.meta_agentes || [])].sort()) || fa !== !!x.fat_auxilios || nv(pb) !== nv(x.pct_base) || nv(pm) !== nv(x.pct_meta) || (lista.length ? Math.round(mp) : null) !== nv(x.meta_por_agente))
+        ops.push(sb.rpc('definir_regra_closer', { p_closer: x.id, p_agentes: lista, p_fat_auxilios: fa, p_meta_por_agente: lista.length ? Math.round(mp) : null, p_pct_base: pb, p_pct_meta: pm }));
     }
     for (const { p, r } of stos) { const s = g('s_' + p.id), q = g('sp_' + p.id); if (!valOk(s) || !pctOk(q)) return (err.textContent = `Confira os valores de ${p.nome}.`); if (s !== (r?.salario != null ? +r.salario : null) || q !== (r?.comissao_pct != null ? +r.comissao_pct : null)) ops.push(sb.from('remuneracao_conta').upsert({ perfil_id: p.id, salario: s, comissao_pct: q, atualizado_em: new Date().toISOString() })); }
     if (!ops.length) { closeM(); return toast('Nada mudou.'); }

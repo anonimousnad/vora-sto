@@ -19,6 +19,33 @@ export function comissoesExtras(regras, n, fat) {
     return { id: r.id, nome: r.nome, como, valor: v };
   }).filter((x) => x.valor > 0);
 }
+/* comissão do closer num mês.
+   contas: linhas do mês (agente_id, auxiliar_id, equipe_id, faturamento) · metaEq(id): meta de contas da equipe na planilha
+   equipes: ids das equipes ativas (closer geral usa a meta somada) · cfg: closer_pct_base / closer_pct_meta_equipe
+   Regra do closer: faturamento pelos auxílios; meta por agente (cada agente escolhido chega a N contas com ele como auxílio);
+   sem agentes escolhidos, a meta é a da equipe (ou a somada, se geral). % próprios do closer valem sobre os padrões. */
+export function comissaoCloser(a, contas, metaEq, equipes, cfg, nomeAg = () => '') {
+  const noEscopo = (r) => !a.escopo_equipe_id || r.equipe_id === a.escopo_equipe_id;
+  const fat = contas.filter(a.fat_auxilios ? (r) => r.auxiliar_id === a.id : noEscopo).reduce((s, r) => s + (+r.faturamento || 0), 0);
+  const pB = a.pct_base != null ? +a.pct_base : cfg.closer_pct_base ?? 2, pM = a.pct_meta != null ? +a.pct_meta : cfg.closer_pct_meta_equipe ?? 3;
+  let bateu = false, metaTxt, falta = null, porAgente = null, n, meta = null;
+  if (a.meta_agentes?.length) {
+    const por = +a.meta_por_agente || 0;
+    porAgente = a.meta_agentes.map((id) => ({ id, nome: nomeAg(id), n: contas.filter((r) => r.auxiliar_id === a.id && r.agente_id === id).length }));
+    n = porAgente.reduce((s, x) => s + x.n, 0);
+    bateu = por > 0 && porAgente.every((x) => x.n >= por);
+    metaTxt = por ? `${por} contas por agente da meta` : 'meta por agente não definida';
+    falta = por ? porAgente.filter((x) => x.n < por).map((x) => ({ ...x, faltam: por - x.n })) : null;
+    meta = por || null;
+  } else {
+    n = contas.filter(noEscopo).length;
+    meta = a.escopo_equipe_id ? metaEq(a.escopo_equipe_id) : (() => { const v = equipes.map(metaEq).filter((x) => x != null); return v.length ? v.reduce((s, x) => s + x, 0) : null; })();
+    bateu = meta != null && n >= meta;
+    metaTxt = meta == null ? 'sem meta da equipe na planilha' : `${meta} contas ${a.escopo_equipe_id ? 'da equipe' : 'das equipes somadas'}`;
+  }
+  return { fat, n, meta, bateu, p: bateu ? pM : pB, pB, pM, metaTxt, falta, porAgente };
+}
+
 /* plano de comissão dos agentes: % da maior faixa de contas alcançada sobre todo o líquido + GOALs cumulativos */
 export function planoAgente(regra, n, liq) {
   const fx = Array.isArray(regra?.faixas) && regra.faixas.length ? [...regra.faixas].sort((a, b) => a.min - b.min) : null;
@@ -41,12 +68,12 @@ export async function calcularMes(mes, opcoes = {}) {
   const [eq, ld, ag, cf, rl, rc, rg, mc, st, pf, pr, pg, cr] = await Promise.all([
     sb.from('equipes').select('id, nome, ordem').eq('ativo', true).order('ordem'),
     sb.from('liderancas').select('id, nome, equipe_id').eq('ativo', true),
-    sb.from('agentes').select('id, nome, papel, equipe_id, escopo_equipe_id, rotulo, ativo, meta_agentes, fat_auxilios').in('papel', ['agente', 'closer']).order('nome'),
-    sb.from('configuracoes').select('*').in('chave', ['head_comissao_pct', 'head_comissao_meta_pct', 'head_desconto_liquido_pct', 'closer_pct_meta1', 'closer_pct_meta2']),
+    sb.from('agentes').select('id, nome, papel, equipe_id, escopo_equipe_id, rotulo, ativo, meta_agentes, fat_auxilios, meta_por_agente, pct_base, pct_meta').in('papel', ['agente', 'closer']).order('nome'),
+    sb.from('configuracoes').select('*').in('chave', ['head_comissao_pct', 'head_comissao_meta_pct', 'head_desconto_liquido_pct', 'closer_pct_base', 'closer_pct_meta_equipe']),
     sb.from('remuneracao_lideranca').select('*'),
     opcoes.closers ? sb.from('remuneracao_closer').select('*') : Promise.resolve({ data: [] }),
     sb.from('remuneracao_agente_regra').select('*').maybeSingle(),
-    opcoes.closers ? sb.from('metas_closer').select('*').order('mes') : Promise.resolve({ data: [] }),
+    Promise.resolve({ data: [] }),
     opcoes.sto ? sb.from('remuneracao_conta').select('*') : Promise.resolve({ data: [] }),
     opcoes.contas ? sb.from('perfis').select('id, nome, perfil, lideranca_id, agente_id, ativo') : Promise.resolve({ data: [] }),
     sb.from('promo_registros').select('*, promocoes(nome, tipo)').eq('mes_pagamento', ini),
@@ -58,7 +85,7 @@ export async function calcularMes(mes, opcoes = {}) {
   const { data: RRm } = await sb.from('resultados_resumo').select('chave, valor').eq('mes', ini).like('chave', 'meta_equipe:%');
   const contas = await todas(() => sb.from('resultados_contas').select('agente_id, auxiliar_id, equipe_id, faturamento').eq('mes', ini).order('id'));
   const cfg = Object.fromEntries((cf.data || []).map((x) => [x.chave, +x.valor]));
-  const desc = cfg.head_desconto_liquido_pct ?? 10, comH = cfg.head_comissao_pct ?? 12, comHM = cfg.head_comissao_meta_pct ?? 15, p1 = cfg.closer_pct_meta1 ?? 2, p2 = cfg.closer_pct_meta2 ?? 2;
+  const desc = cfg.head_desconto_liquido_pct ?? 10, comH = cfg.head_comissao_pct ?? 12, comHM = cfg.head_comissao_meta_pct ?? 15;
   const liq = (v) => v * (1 - desc / 100);
   const regra = rg.data || {}; const salA = regra.salario != null ? +regra.salario : null, comA = regra.comissao_pct != null ? +regra.comissao_pct : null;
   const regraOk = salA != null || comA != null || (Array.isArray(regra.faixas) && regra.faixas.length > 0);
@@ -107,14 +134,9 @@ export async function calcularMes(mes, opcoes = {}) {
   }
   if (opcoes.closers) {
     for (const a of (ag.data || []).filter((x) => x.papel === 'closer' && x.ativo)) {
-      const f = (r) => !a.escopo_equipe_id || r.equipe_id === a.escopo_equipe_id;
-      // regra do closer: meta de contas só com os agentes escolhidos (como auxílio); faturamento só dos auxílios, se marcado
-      const fN = a.meta_agentes?.length ? (r) => r.auxiliar_id === a.id && a.meta_agentes.includes(r.agente_id) : f;
-      const fF = a.fat_auxilios ? (r) => r.auxiliar_id === a.id : f;
-      const fat = fatDe(fF), n = nDe(fN), sal = (rc.data || []).find((r) => r.closer_id === a.id)?.salario;
-      const mt = (mc.data || []).filter((m) => m.closer_id === a.id && String(m.mes).slice(0, 7) <= mes).pop();
-      let p = 0, nivel = 'sem metas';
-      if (mt && mt.meta1 != null) { const v = mt.unidade === 'contas' ? n : fat; if (mt.meta2 != null && v >= +mt.meta2) { p = p1 + p2; nivel = 'meta 2'; } else if (v >= +mt.meta1) { p = p1; nivel = 'meta 1'; } else nivel = 'abaixo da meta 1'; }
+      const sal = (rc.data || []).find((r) => r.closer_id === a.id)?.salario;
+      const K = comissaoCloser(a, contas, metaEq, (eq.data || []).map((e) => e.id), cfg, (id) => (ag.data || []).find((x) => x.id === id)?.nome || '');
+      const fat = K.fat, n = K.n, p = K.p, nivel = `${K.bateu ? 'meta batida' : 'meta não batida'}: ${K.metaTxt}`;
       pessoas.push(comPromos({ pessoa: 'clo:' + a.id, perfil_id: contaDe((x) => x.perfil === 'closer' && x.agente_id === a.id), nome: a.nome, papel: 'Closer', equipe_id: a.escopo_equipe_id, equipe: a.escopo_equipe_id ? eqN(a.escopo_equipe_id) : (a.rotulo || 'Todas as equipes'),
         fixo: sal != null ? +sal : null, comissao: liq(fat) * p / 100, fat, contas: n, regraOk: true,
         explica: `fixo ${sal != null ? r0(sal) : 'a definir'} + ${pct(p)} (${nivel}) de ${r0(liq(fat))} líquido` }, 'clo:' + a.id));

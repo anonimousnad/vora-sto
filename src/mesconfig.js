@@ -24,10 +24,6 @@ export async function pendenciasMes(ctx) {
     const { data } = await sb.from('folha_meses').select('status').eq('mes', ant).maybeSingle();
     if (!data || data.status === 'aberta') out.push({ t: `Folha de ${nomeMes(ant)} ${data ? 'ainda não foi disparada' : 'ainda não foi preparada'}`, x: 'Prepare, ajuste e dispare a confirmação.', rota: 'folha' });
   }
-  if (p.perfil === 'closer' && p.agente_id) {
-    const { data } = await sb.from('metas_closer').select('mes').eq('closer_id', p.agente_id).eq('mes', atual).maybeSingle();
-    if (!data) out.push({ t: `Defina suas metas de ${nomeMes(atual)}`, x: 'Sem metas do mês, vale a última que você definiu.', rota: 'head' });
-  }
   return out;
 }
 
