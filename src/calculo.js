@@ -41,7 +41,7 @@ export async function calcularMes(mes, opcoes = {}) {
   const [eq, ld, ag, cf, rl, rc, rg, mc, st, pf, pr, pg, cr] = await Promise.all([
     sb.from('equipes').select('id, nome, ordem').eq('ativo', true).order('ordem'),
     sb.from('liderancas').select('id, nome, equipe_id').eq('ativo', true),
-    sb.from('agentes').select('id, nome, papel, equipe_id, escopo_equipe_id, rotulo, ativo').in('papel', ['agente', 'closer']).order('nome'),
+    sb.from('agentes').select('id, nome, papel, equipe_id, escopo_equipe_id, rotulo, ativo, meta_agentes, fat_auxilios').in('papel', ['agente', 'closer']).order('nome'),
     sb.from('configuracoes').select('*').in('chave', ['head_comissao_pct', 'head_comissao_meta_pct', 'head_desconto_liquido_pct', 'closer_pct_meta1', 'closer_pct_meta2']),
     sb.from('remuneracao_lideranca').select('*'),
     opcoes.closers ? sb.from('remuneracao_closer').select('*') : Promise.resolve({ data: [] }),
@@ -56,7 +56,7 @@ export async function calcularMes(mes, opcoes = {}) {
   const fimMes = new Date(+mes.slice(0, 4), +mes.slice(5, 7), 0).toLocaleDateString('sv');
   const oc = await sb.from('ocorrencias').select('id, agente_id, data_auditoria, desconto, providencia, descricao, tipo, motivo, erros_catalogo(curto)').gt('desconto', 0).gte('data_auditoria', ini).lte('data_auditoria', fimMes);
   const { data: RRm } = await sb.from('resultados_resumo').select('chave, valor').eq('mes', ini).like('chave', 'meta_equipe:%');
-  const contas = await todas(() => sb.from('resultados_contas').select('agente_id, equipe_id, faturamento').eq('mes', ini).order('id'));
+  const contas = await todas(() => sb.from('resultados_contas').select('agente_id, auxiliar_id, equipe_id, faturamento').eq('mes', ini).order('id'));
   const cfg = Object.fromEntries((cf.data || []).map((x) => [x.chave, +x.valor]));
   const desc = cfg.head_desconto_liquido_pct ?? 10, comH = cfg.head_comissao_pct ?? 12, comHM = cfg.head_comissao_meta_pct ?? 15, p1 = cfg.closer_pct_meta1 ?? 2, p2 = cfg.closer_pct_meta2 ?? 2;
   const liq = (v) => v * (1 - desc / 100);
@@ -108,7 +108,10 @@ export async function calcularMes(mes, opcoes = {}) {
   if (opcoes.closers) {
     for (const a of (ag.data || []).filter((x) => x.papel === 'closer' && x.ativo)) {
       const f = (r) => !a.escopo_equipe_id || r.equipe_id === a.escopo_equipe_id;
-      const fat = fatDe(f), n = nDe(f), sal = (rc.data || []).find((r) => r.closer_id === a.id)?.salario;
+      // regra do closer: meta de contas só com os agentes escolhidos (como auxílio); faturamento só dos auxílios, se marcado
+      const fN = a.meta_agentes?.length ? (r) => r.auxiliar_id === a.id && a.meta_agentes.includes(r.agente_id) : f;
+      const fF = a.fat_auxilios ? (r) => r.auxiliar_id === a.id : f;
+      const fat = fatDe(fF), n = nDe(fN), sal = (rc.data || []).find((r) => r.closer_id === a.id)?.salario;
       const mt = (mc.data || []).filter((m) => m.closer_id === a.id && String(m.mes).slice(0, 7) <= mes).pop();
       let p = 0, nivel = 'sem metas';
       if (mt && mt.meta1 != null) { const v = mt.unidade === 'contas' ? n : fat; if (mt.meta2 != null && v >= +mt.meta2) { p = p1 + p2; nivel = 'meta 2'; } else if (v >= +mt.meta1) { p = p1; nivel = 'meta 1'; } else nivel = 'abaixo da meta 1'; }

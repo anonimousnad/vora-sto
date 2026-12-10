@@ -42,7 +42,7 @@ export async function paginaHead(ctx) {
   const [ld, eq, ag, rm, rmc, cf, st] = await Promise.all([
     perfil === 'closer' ? Promise.resolve({ data: [] }) : sb.from('liderancas').select('*').eq('ativo', true).order('nome'),
     sb.from('equipes').select('id, nome'),
-    perfil === 'lider' ? Promise.resolve({ data: [] }) : sb.from('agentes').select('id, nome, escopo_equipe_id, rotulo, ativo').eq('papel', 'closer').eq('ativo', true).order('nome'),
+    perfil === 'lider' ? Promise.resolve({ data: [] }) : sb.from('agentes').select('id, nome, escopo_equipe_id, rotulo, ativo, meta_agentes, fat_auxilios').eq('papel', 'closer').eq('ativo', true).order('nome'),
     perfil === 'closer' ? Promise.resolve({ data: [] }) : sb.from('remuneracao_lideranca').select('*'),
     perfil === 'lider' ? Promise.resolve({ data: [] }) : sb.from('remuneracao_closer').select('*'),
     sb.from('configuracoes').select('*').in('chave', ['head_comissao_pct', 'head_comissao_meta_pct', 'head_desconto_liquido_pct', 'closer_pct_meta1', 'closer_pct_meta2']),
@@ -54,7 +54,7 @@ export async function paginaHead(ctx) {
   const heads = (ld.data || []).filter((x) => admin || x.id === ctx.perfil.lideranca_id)
     .map((x) => ({ id: x.id, tipo: 'head', nome: x.nome, equipe_id: x.equipe_id, papel: 'Head', escopo: eqN(x.equipe_id), com: cfg.head_comissao_pct ?? 12, comMeta: cfg.head_comissao_meta_pct ?? 15, sal: (rm.data || []).find((r) => r.lideranca_id === x.id)?.salario ?? null }));
   const closers = (ag.data || []).filter((x) => admin || x.id === ctx.perfil.agente_id)
-    .map((x) => ({ id: x.id, tipo: 'closer', nome: x.nome, equipe_id: x.escopo_equipe_id, papel: 'Closer', escopo: x.escopo_equipe_id ? eqN(x.escopo_equipe_id) : (x.rotulo || 'todas as equipes'), p1, p2, sal: (rmc.data || []).find((r) => r.closer_id === x.id)?.salario ?? null }));
+    .map((x) => ({ id: x.id, tipo: 'closer', nome: x.nome, equipe_id: x.escopo_equipe_id, papel: 'Closer', escopo: x.escopo_equipe_id ? eqN(x.escopo_equipe_id) : (x.rotulo || 'todas as equipes'), metaAg: x.meta_agentes?.length ? x.meta_agentes : null, fatAux: !!x.fat_auxilios, p1, p2, sal: (rmc.data || []).find((r) => r.closer_id === x.id)?.salario ?? null }));
   const sto = admin ? [{ id: 'sto', tipo: 'sto', nome: ctx.perfil.nome, equipe_id: null, papel: 'STO', escopo: 'todas as equipes', com: st.data?.comissao_pct != null ? +st.data.comissao_pct : 0, sal: st.data?.salario ?? null }] : [];
   const opcoes = admin ? sto : [...heads, ...closers];
   if (!opcoes.length) return `<div class="card"><div class="empty">Sua conta não está vinculada a ${perfil === 'closer' ? 'um closer' : 'um head'}.</div></div>`;
@@ -68,9 +68,12 @@ export async function paginaHead(ctx) {
 
   // faturamento do escopo nos últimos 6 meses
   const desde = `${meses[meses.length - 1]}-01`;
-  let rc = []; for (let i = 0; ; i += 1000) { let q = sb.from('resultados_contas').select('mes, faturamento').gte('mes', desde); if (P.equipe_id) q = q.eq('equipe_id', P.equipe_id); const { data } = await q.order('id').range(i, i + 999); rc = rc.concat(data || []); if (!data || data.length < 1000) break; }
+  let rc = []; for (let i = 0; ; i += 1000) { let q = sb.from('resultados_contas').select('mes, faturamento, agente_id, auxiliar_id').gte('mes', desde); if (P.equipe_id && !P.fatAux) q = q.eq('equipe_id', P.equipe_id); const { data } = await q.order('id').range(i, i + 999); rc = rc.concat(data || []); if (!data || data.length < 1000) break; }
   const porMes = Object.fromEntries(meses.map((m) => [m, { fat: 0, n: 0 }]));
-  for (const r of rc) { const m = String(r.mes).slice(0, 7); if (porMes[m]) { porMes[m].fat += +r.faturamento || 0; porMes[m].n++; } }
+  // closer com regra: meta de contas só com os agentes escolhidos (contas em que ele foi auxílio); faturamento só dos auxílios, se marcado
+  const contaN = (r) => (P.metaAg ? r.auxiliar_id === P.id && P.metaAg.includes(r.agente_id) : true);
+  const contaF = (r) => (P.fatAux ? r.auxiliar_id === P.id : true);
+  for (const r of rc) { const m = String(r.mes).slice(0, 7); if (porMes[m]) { if (contaF(r)) porMes[m].fat += +r.faturamento || 0; if (contaN(r)) porMes[m].n++; } }
   const M = porMes[UI.mes] || { fat: 0, n: 0 };
   const mt = metaDoMes(metas, UI.mes), herdada = mt && String(mt.mes).slice(0, 7) !== UI.mes;
   const pc = pctDe(P, M.fat, M.n, mt), R = calcular(M.fat, desc, pc.p, P.sal);
@@ -149,7 +152,7 @@ export async function paginaHead(ctx) {
     const barra = (n, alvo, p) => { const f = alvo ? Math.min(100, v / alvo * 100) : 0; const ok = alvo != null && v >= alvo;
       return `<div class="hmt"><div class="row"><b>Meta ${n}</b><span class="sp"></span><span class="sm ${ok ? '' : 'mut'}">${ok ? 'batida · ' : ''}${fmtMeta(mt?.unidade, alvo)} · ${pct(p)}</span></div><div class="hbar"><i style="width:${f}%" class="${ok ? 'ok' : ''}"></i></div><div class="sm mut">${alvo == null ? 'não definida' : ok ? 'Meta alcançada.' : `Falta${mt.unidade === 'contas' && Math.ceil(alvo - v) === 1 ? '' : 'm'} ${mt.unidade === 'contas' ? Math.ceil(alvo - v) + (Math.ceil(alvo - v) === 1 ? ' conta' : ' contas') : brl0(alvo - v)}.`}</div></div>`; };
     metasCard = `<div class="card mb"><div class="row mb"><h2 style="margin:0">Metas de ${nomeMes(UI.mes)}</h2><span class="sp"></span>${pode ? `<button class="btn s" id="hmetas">${mt && !herdada ? 'Alterar metas' : 'Definir metas'}</button>` : ''}</div>
-      ${mt ? `${herdada ? `<p class="sm mut" style="margin-top:0">Usando as metas de ${nomeMes(String(mt.mes).slice(0, 7))}. Defina as deste mês se forem diferentes.</p>` : ''}<p class="sm" style="margin-top:0">Em ${mt.unidade === 'contas' ? 'contas' : 'faturamento'}: ${mt.unidade === 'contas' ? `${M.n} contas no mês` : `${brl0(M.fat)} no mês`}.</p><div class="grid g2" style="gap:12px">${barra(1, mt.meta1 != null ? +mt.meta1 : null, P.p1)}${barra(2, mt.meta2 != null ? +mt.meta2 : null, P.p1 + P.p2)}</div>`
+      ${mt ? `${herdada ? `<p class="sm mut" style="margin-top:0">Usando as metas de ${nomeMes(String(mt.mes).slice(0, 7))}. Defina as deste mês se forem diferentes.</p>` : ''}<p class="sm" style="margin-top:0">Em ${mt.unidade === 'contas' ? 'contas' : 'faturamento'}: ${mt.unidade === 'contas' ? `${M.n} contas no mês${P.metaAg ? ' (só dos agentes da meta, com você como auxílio)' : ''}` : `${brl0(M.fat)} no mês${P.fatAux ? ' (das contas em que você entrou como auxílio)' : ''}`}.</p><div class="grid g2" style="gap:12px">${barra(1, mt.meta1 != null ? +mt.meta1 : null, P.p1)}${barra(2, mt.meta2 != null ? +mt.meta2 : null, P.p1 + P.p2)}</div>`
         : `<div class="empty" style="padding:14px 0">Nenhuma meta definida ainda. Sem meta, a comissão fica em zero.</div>`}</div>`;
   }
 
