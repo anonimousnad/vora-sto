@@ -86,10 +86,10 @@ async function carregar(ini, fim, pid = null) {
 
 /* ---------- espelho (tabela do mês) ---------- */
 function tabelaEspelho(P, opts = {}) {
-  const linhas = P.dias.map((d) => `<tr><td style="white-space:nowrap">${WD[dow(d.dia)]} ${curta(d.dia).slice(0, 5)}</td>
-    ${TIPOS.map(([t]) => { const b = d.B[t]; return `<td class="n">${b ? `${hSP(b.hora)}${b.origem !== 'batida' ? '<sup title="Corrigida">*</sup>' : ''}` : '<span class="mut">—</span>'}</td>`; }).join('')}
+  const linhas = P.dias.map((d) => `<tr${d.atraso ? ' class="patrl"' : ''}><td style="white-space:nowrap">${WD[dow(d.dia)]} ${curta(d.dia).slice(0, 5)}</td>
+    ${TIPOS.map(([t]) => { const b = d.B[t]; return `<td class="n${t === 'entrada' && d.atraso ? ' patr' : ''}">${b ? `${hSP(b.hora)}${b.origem !== 'batida' ? '<sup title="Corrigida">*</sup>' : ''}` : '<span class="mut">—</span>'}</td>`; }).join('')}
     <td class="n">${d.trab != null ? fmtMin(d.trab) : '—'}</td><td class="n">${d.saldo != null ? fmtMin(d.saldo, true) : '—'}</td>
-    <td><span class="tag ${d.cls}">${esc(d.st)}</span>${d.atraso ? ` <span class="sm mut">${d.atraso} min</span>` : ''}${d.estAlm ? ` <span class="sm mut">almoço +${d.estAlm}</span>` : ''}${d.estPau ? ` <span class="sm mut">pausa +${d.estPau}</span>` : ''}</td>
+    <td><span class="tag ${d.atraso && !d.incompleto ? 'atr' : d.cls}">${esc(d.st)}</span>${d.atraso ? ` <span class="sm patr">${d.atraso} min de atraso</span>` : ''}${d.estAlm ? ` <span class="sm mut">almoço +${d.estAlm}</span>` : ''}${d.estPau ? ` <span class="sm mut">pausa +${d.estPau}</span>` : ''}</td>
     ${opts.corrigir ? `<td>${d.dia <= today() && !d.abonado ? `<button class="btn s" data-ppcorr="${d.dia}">Pedir correção</button>` : ''}</td>` : ''}</tr>`).join('');
   return `<div class="scroll"><table class="t fut"><thead><tr><th>Dia</th>${TIPOS.map(([t]) => `<th class="n">${CURTO[t]}</th>`).join('')}<th class="n">Trabalhado</th><th class="n">Saldo</th><th>Situação</th>${opts.corrigir ? '<th></th>' : ''}</tr></thead>
     <tbody>${linhas || `<tr><td colspan="${opts.corrigir ? 11 : 10}" class="mut">Nenhum dia de expediente no período.</td></tr>`}</tbody></table></div>
@@ -108,10 +108,10 @@ function imprimirEspelho(nome, mes, P, cfg) {
   const w = window.open('', '_blank'); if (!w) return toast('Libere as janelas do navegador para imprimir.');
   const t = P.tot;
   w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Espelho de ponto · ${esc(nome)} · ${nomeMes(mes)}</title>
-  <style>body{font:12px/1.4 system-ui,sans-serif;margin:24px;color:#111}h1{font-size:18px;margin:0}p{margin:4px 0 14px;color:#555}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:4px 6px;text-align:left}th{background:#f2f2f2}.n{text-align:right}.tot{margin-top:12px}.ass{margin-top:48px;display:flex;gap:60px}.ass div{flex:1;border-top:1px solid #111;padding-top:4px;text-align:center}</style></head><body>
+  <style>body{font:12px/1.4 system-ui,sans-serif;margin:24px;color:#111}h1{font-size:18px;margin:0}p{margin:4px 0 14px;color:#555}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:4px 6px;text-align:left}th{background:#f2f2f2}.n{text-align:right}.tot{margin-top:12px}.ass{margin-top:48px;display:flex;gap:60px}.ass div{flex:1;border-top:1px solid #111;padding-top:4px;text-align:center}.atr{color:#B42318;font-weight:600}tr.atr td{background:#FDECEC}</style></head><body>
   <h1>Espelho de ponto</h1><p>${esc(nome)} · ${nomeMes(mes)} · expediente ${cfg.entrada}–${cfg.saida}, almoço ${cfg.almoco_saida}–${cfg.almoco_volta}, pausa ${cfg.pausa_saida}–${cfg.pausa_volta}</p>
   <table><thead><tr><th>Dia</th>${TIPOS.map(([, n]) => `<th class="n">${n}</th>`).join('')}<th class="n">Trabalhado</th><th class="n">Saldo</th><th>Situação</th></tr></thead><tbody>
-  ${P.dias.map((d) => `<tr><td>${WD[dow(d.dia)]} ${curta(d.dia)}</td>${TIPOS.map(([k]) => `<td class="n">${d.B[k] ? hSP(d.B[k].hora) + (d.B[k].origem !== 'batida' ? '*' : '') : '—'}</td>`).join('')}<td class="n">${d.trab != null ? fmtMin(d.trab) : '—'}</td><td class="n">${d.saldo != null ? fmtMin(d.saldo, true) : '—'}</td><td>${esc(d.st)}${d.atraso ? ` (${d.atraso} min)` : ''}</td></tr>`).join('')}
+  ${P.dias.map((d) => `<tr${d.atraso ? ' class="atr"' : ''}><td>${WD[dow(d.dia)]} ${curta(d.dia)}</td>${TIPOS.map(([k]) => `<td class="n${k === 'entrada' && d.atraso ? ' atr' : ''}">${d.B[k] ? hSP(d.B[k].hora) + (d.B[k].origem !== 'batida' ? '*' : '') : '—'}</td>`).join('')}<td class="n">${d.trab != null ? fmtMin(d.trab) : '—'}</td><td class="n">${d.saldo != null ? fmtMin(d.saldo, true) : '—'}</td><td${d.atraso ? ' class="atr"' : ''}>${esc(d.st)}${d.atraso ? ` (${d.atraso} min de atraso)` : ''}</td></tr>`).join('')}
   </tbody></table><div class="tot">Banco do mês: <b>${fmtMin(t.saldo, true)}</b> · Atrasos na entrada: <b>${t.atrasos}</b> · Almoço/pausa estourados: <b>${t.estouros}</b> · Faltas: <b>${t.faltas}</b> · * batida corrigida</div>
   <div class="ass"><div>${esc(nome)}</div><div>VORA · Suporte</div></div><script>window.onload=()=>window.print()<\/script></body></html>`);
   w.document.close();
@@ -296,7 +296,7 @@ function abaHoje() {
   const rows = P.map((p) => {
     const B = {}; D.BAT.filter((b) => b.perfil_id === p.id && b.dia === hoje).forEach((b) => (B[b.tipo] = b));
     const r = analisarDia(hoje, B, justDe(D.J, p.id, hoje, p.agente_id), exp, cfg, hoje) || { st: '—', cls: '' };
-    return `<tr><td>${pessoaCel(p)}</td>${TIPOS.map(([k]) => `<td class="n">${B[k] ? hSP(B[k].hora) : '<span class="mut">—</span>'}</td>`).join('')}<td><span class="tag ${r.cls}">${esc(r.st)}</span>${r.atraso ? ` <span class="sm mut">${r.atraso} min</span>` : ''}</td>
+    return `<tr${r.atraso ? ' class="patrl"' : ''}><td>${pessoaCel(p)}</td>${TIPOS.map(([k]) => `<td class="n${k === 'entrada' && r.atraso ? ' patr' : ''}">${B[k] ? hSP(B[k].hora) : '<span class="mut">—</span>'}</td>`).join('')}<td><span class="tag ${r.atraso && !r.incompleto ? 'atr' : r.cls}">${esc(r.st)}</span>${r.atraso ? ` <span class="sm patr">${r.atraso} min</span>` : ''}</td>
       ${G.ajusta ? `<td><button class="btn s" data-pglanc="${p.id}|${hoje}">Lançar</button></td>` : ''}</tr>`;
   }).join('');
   const nB = new Set(D.BAT.filter((b) => b.dia === hoje).map((b) => b.perfil_id)).size;
