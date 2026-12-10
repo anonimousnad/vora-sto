@@ -260,7 +260,7 @@ export async function paginaResultados(ctx) {
   if (ehCloser && UI.tab !== 'conv') {
     const { data: AX } = await sb.rpc('auxilios_closers', { p_mes: `${UI.mes}-01` });
     if (AX?.length) { const mx = Math.max(1, ...AX.map((x) => x.auxilios));
-      body += `<div class="card" style="margin-top:14px"><h2>Auxílios dos closers no mês</h2><div class="list">${AX.map((x, i) => `<div class="li"${x.closer_id === ctx.perfil.agente_id ? ' style="background:var(--bg2,#f6f3ee);border-radius:10px;padding-left:8px"' : ''}><span class="bd2">${i + 1}º</span><div class="tx"><b class="sm">${esc(x.nome)}${x.closer_id === ctx.perfil.agente_id ? ' (você)' : ''}</b><div class="sm mut">${esc(String(x.rotulo).toUpperCase())}</div></div><b style="font-size:18px">${x.auxilios}</b></div>`).join('')}</div><p class="sm mut">Só a quantidade de contas em que cada closer entrou como auxílio.</p></div>`; }
+      body += `<div class="card" style="margin-top:14px"><h2>Auxílios dos closers no mês</h2><div class="list">${AX.map((x, i) => `<div class="li"${x.closer_id === ctx.perfil.agente_id ? ' style="background:var(--bg2,#f6f3ee);border-radius:10px;padding-left:8px"' : ''}><span class="bd2">${i + 1}º</span><div class="tx"><b class="sm">${esc(x.nome)}${x.closer_id === ctx.perfil.agente_id ? ' (você)' : ''}</b><div class="sm mut">${esc(String(x.rotulo).toUpperCase())}</div></div><b style="font-size:18px">${x.auxilios}</b></div>`).join('')}</div></div>`; }
   }
   return cab + body;
 }
