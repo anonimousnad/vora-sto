@@ -143,7 +143,24 @@ function calcular(mes) {
     const base = a.escopo_equipe_id ? doMes.filter((r) => r.equipe_id === a.escopo_equipe_id) : doMes;
     const fech = doMes.filter((r) => r.auxiliar_id === a.id).length;
     const ae = cp.filter((x) => x.closer_id === a.id).reduce((s, x) => s + x.assumidas + x.espelhadas, 0);
-    return { a, fech, ae, base: base.length, rot: a.rotulo || EQ(a.escopo_equipe_id)?.nome || 'Geral', ger: !a.escopo_equipe_id };
+    // prospectos (carteira em acompanhamento, total por dia) e a relação com os fechamentos do dia
+    const pd = cp.filter((x) => x.closer_id === a.id && x.prospectos != null).sort((x, y) => (x.data < y.data ? -1 : 1));
+    let pros = null;
+    if (pd.length) {
+      const dias = pd.map((x) => ({ d: x.data, p: +x.prospectos, f: doMes.filter((r) => r.auxiliar_id === a.id && r.data === x.data).length }));
+      const media = dias.reduce((s, x) => s + x.p, 0) / dias.length;
+      const ult7 = dias.slice(-7), ant7 = dias.slice(-14, -7), m = (L) => (L.length ? L.reduce((s, x) => s + x.p, 0) / L.length : null);
+      const tend = m(ant7) ? (m(ult7) - m(ant7)) / m(ant7) * 100 : null;
+      // correlação (Pearson) entre a carteira do dia e os fechamentos dos 3 dias seguintes (o prospecto leva alguns dias para pagar)
+      let r = null;
+      const pares = dias.slice(0, -1).map((x, k) => ({ p: x.p, f: dias.slice(k + 1, k + 4).reduce((s, y) => s + y.f, 0) }));
+      if (pares.length >= 5) { const n = pares.length, mp = pares.reduce((s, x) => s + x.p, 0) / n, mf = pares.reduce((s, x) => s + x.f, 0) / n;
+        const cov = pares.reduce((s, x) => s + (x.p - mp) * (x.f - mf), 0), vp = pares.reduce((s, x) => s + (x.p - mp) ** 2, 0), vf = pares.reduce((s, x) => s + (x.f - mf) ** 2, 0);
+        r = vp && vf ? cov / Math.sqrt(vp * vf) : null; }
+      let parada = 0, seq = 1; for (let k = 1; k < dias.length; k++) { seq = dias[k].p === dias[k - 1].p ? seq + 1 : 1; parada = Math.max(parada, seq); }
+      pros = { dias, media, tend, r, aprov: media ? fech / media : null, hoje: dias[dias.length - 1].p, parada };
+    }
+    return { a, fech, ae, pros, base: base.length, rot: a.rotulo || EQ(a.escopo_equipe_id)?.nome || 'Geral', ger: !a.escopo_equipe_id };
   });
 
   // série do potencial por dia
@@ -153,6 +170,19 @@ function calcular(mes) {
 }
 
 /* ---------------- tela ---------------- */
+/* prospectos do closer: volume por dia (barras) com os fechamentos do dia (pontos) e a correlação entre os dois */
+function blocoProspectos(c) {
+  const P = c.pros, W = 260, H = 64, n = P.dias.length, mx = Math.max(1, ...P.dias.map((x) => x.p)), mf = Math.max(1, ...P.dias.map((x) => x.f)), bw = W / n;
+  const barras = P.dias.map((x, i) => `<rect x="${(i * bw + 1).toFixed(1)}" y="${(H - x.p / mx * (H - 6)).toFixed(1)}" width="${Math.max(1, bw - 2).toFixed(1)}" height="${(x.p / mx * (H - 6)).toFixed(1)}" rx="2" fill="#F5C4B3"><title>${fdy(x.d)}: ${x.p} prospectos · ${x.f} fechadas</title></rect>`).join('');
+  const pontos = P.dias.map((x, i) => (x.f ? `<circle cx="${(i * bw + bw / 2).toFixed(1)}" cy="${(H - x.f / mf * (H - 10) - 3).toFixed(1)}" r="3" fill="#993C1D"/>` : '')).join('');
+  const forca = P.r == null ? 'poucos dias para medir' : P.r >= 0.5 ? 'forte' : P.r >= 0.25 ? 'moderada' : P.r > -0.25 ? 'fraca' : 'inversa';
+  const seta = P.tend == null ? '' : P.tend > 5 ? ` <span style="color:#1E6B43">↑ ${Math.round(P.tend)}%</span>` : P.tend < -5 ? ` <span style="color:#A32D2D">↓ ${Math.round(-P.tend)}%</span>` : ' <span class="mut">estável</span>';
+  return `<div class="clm"><span>Prospectos (carteira)</span><b>${P.hoje}</b><span class="sm mut" style="grid-column:1/-1">média ${n1(P.media)} por dia${seta} · ${P.dias.length} dias registrados${P.parada >= 5 ? ` · <span style="color:#A32D2D">mesmo número ${P.parada} dias seguidos</span>` : ''}</span></div>
+    <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:64px;margin:4px 0" role="img" aria-label="Prospectos por dia e fechamentos">${barras}${pontos}</svg>
+    <div class="sm mut">Barras: prospectos do dia · pontos: contas fechadas com o closer</div>
+    <div class="clm" style="margin-top:6px"><span>Carteira × resultado</span><b>${P.aprov == null ? '—' : n1(P.aprov)}</b><span class="sm mut" style="grid-column:1/-1">contas fechadas por prospecto da carteira média · relação entre carteira e fechamentos dos 3 dias seguintes: ${forca}${P.r != null ? ` (${n1(P.r)})` : ''}</span></div>`;
+}
+
 export async function paginaResultados(ctx) {
   const SO = ctx.perfil?.perfil === 'financeiro';   // financeiro: só vendas e faturamento
   if (SO) UI.tab = 'des';
@@ -205,7 +235,7 @@ export async function paginaResultados(ctx) {
       ${SO ? '' : `<div class="card"><h2>Potencial das contas</h2>${donut(F.pot, nf(F.contas), 'contas no mês')}</div>`}</div>
       ${F.closers.length ? `<div class="card"><h2>Closers</h2><div class="cl2">${F.closers.map((c) => { const imp = c.base ? c.fech / c.base * 100 : 0, pr = c.ae ? c.fech / c.ae * 100 : null; return `<div class="clc"><div class="h"><b>${esc(c.a.nome)}</b><span>${esc(String(c.rot).toUpperCase())}</span></div>
       <div class="clm"><span>Impacto ${c.ger ? 'no geral' : 'na equipe'}</span><b>${n1(imp)}%</b><span class="tr"><i style="width:${Math.min(imp, 100)}%"></i></span><span class="sm mut" style="grid-column:1/-1">participou de ${c.fech} das ${c.base} contas ${c.ger ? 'das equipes' : 'da equipe'}</span></div>
-      ${SO ? '' : `<div class="clm"><span>Efetividade</span><b>${pr == null ? '—' : n1(pr) + '%'}</b><span class="tr"><i style="width:${Math.min(pr || 0, 100)}%"></i></span><span class="sm mut" style="grid-column:1/-1">${pr == null ? 'sem assumidas e espelhadas registradas no mês' : `${c.fech} fechadas de ${c.ae} assumidas e espelhadas`}</span></div>`}</div>`; }).join('')}</div></div>` : ''}`;
+      ${SO ? '' : `<div class="clm"><span>Efetividade</span><b>${pr == null ? '—' : n1(pr) + '%'}</b><span class="tr"><i style="width:${Math.min(pr || 0, 100)}%"></i></span><span class="sm mut" style="grid-column:1/-1">${pr == null ? 'sem assumidas e espelhadas registradas no mês' : `${c.fech} fechadas de ${c.ae} assumidas e espelhadas`}</span></div>`}${c.pros ? blocoProspectos(c) : ''}</div>`; }).join('')}</div></div>` : ''}`;
     }
   } else {
     const cv = F.leads ? F.convN / F.leads * 100 : 0;
