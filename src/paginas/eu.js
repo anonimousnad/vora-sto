@@ -15,8 +15,9 @@ const numBR = (s) => (String(s).trim() === '' ? null : +String(s).trim().replace
 const nomeMes = (m) => `${MES[+m.slice(5) - 1]} de ${m.slice(0, 4)}`;
 let C = null, FBS = [], CALCH = null;
 
-function calcular(bruto, desc, regra, n = 0) {
-  const liq = bruto * (1 - desc / 100), P = planoAgente(regra, n, liq), com = P.comissao + P.goalTot;
+/* o agente só vê o líquido: a calculadora recebe o faturamento líquido */
+function calcular(liq, regra, n = 0) {
+  const P = planoAgente(regra, n, liq), com = P.comissao + P.goalTot;
   return { liq, com, P, total: (regra?.salario != null ? +regra.salario : 0) + com };
 }
 
@@ -55,7 +56,7 @@ export async function paginaEu(ctx) {
   const promoOk = PR.filter((x) => x.status === 'validada').reduce((s, x) => s + +x.valor, 0), promoParc = PR.filter((x) => x.status !== 'validada').reduce((s, x) => s + +x.valor, 0);
   const porMes = Object.fromEntries(meses.map((m) => [m, { fat: 0, n: 0 }]));
   for (const r of rc.data || []) { const m = String(r.mes).slice(0, 7); if (porMes[m]) { porMes[m].fat += +r.faturamento || 0; porMes[m].n++; } }
-  const M = porMes[UI.mes] || { fat: 0, n: 0 }, R = calcular(M.fat, desc, regra, M.n);
+  const M = porMes[UI.mes] || { fat: 0, n: 0 }, liqMes = M.fat * (1 - desc / 100), R = calcular(liqMes, regra, M.n);
   R.total += promoOk - descOc;
   const { data: CRG } = await sb.from('comissoes_regras').select('*');
   const EXT = regra ? comissoesExtras(vigentes(CRG, UI.mes, 'agentes', a.equipe_id), M.n, M.fat) : [];
@@ -63,7 +64,7 @@ export async function paginaEu(ctx) {
   const P = pd.data || [], tMed = P.length ? P.reduce((s, x) => s + x.tempo, 0) / P.length : null;
   FBS = fb.data || [];
   C = { desc, regra, promo: promoOk };
-  if (UI.calc === '') UI.calc = M.fat ? String(Math.round(M.fat)) : '';
+  if (UI.calc === '') UI.calc = liqMes ? String(Math.round(liqMes)) : '';
   if (UI.calcN === '') UI.calcN = String(M.n || 0);
 
   const kpi = (l2, v, n, cls = '') => `<div class="kpi ${cls}"><div class="l">${l2}</div><div class="v">${v}</div>${n ? `<div class="n">${n}</div>` : ''}</div>`;
@@ -72,9 +73,9 @@ export async function paginaEu(ctx) {
   const cab = `<div class="card mb"><div class="row" style="gap:14px;flex-wrap:wrap"><span class="av" style="width:52px;height:52px;font-size:17px">${esc(ini(a.nome))}</span><div style="flex:1"><h2 style="margin:0">${esc(a.nome)}</h2><div class="sm mut">Agente · ${esc(eqNome)}${head ? ' · Head ' + esc(head) : ''}</div></div>
 </div></div>`;
   const resultado = `<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">
-    ${kpi('Contas', M.n, `referência ${ref} · ${nomeMes(UI.mes)}`, 'hl')}${kpi('Faturamento', brl0(M.fat))}${kpi('Ticket médio', M.n ? brl0(M.fat / M.n) : '—')}${kpi('Tempo falado médio', hm(tMed), P.length ? `${P.length} dia${P.length > 1 ? 's' : ''} com atividade` : 'sem atividade no mês')}</div>`;
+    ${kpi('Contas', M.n, `referência ${ref} · ${nomeMes(UI.mes)}`, 'hl')}${kpi('Faturamento líquido', brl0(liqMes))}${kpi('Ticket médio', M.n ? brl0(liqMes / M.n) : '—')}${kpi('Tempo falado médio', hm(tMed), P.length ? `${P.length} dia${P.length > 1 ? 's' : ''} com atividade` : 'sem atividade no mês')}</div>`;
   const salario = regra ? `<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">
-    ${kpi('Salário fixo', regra.salario != null ? brl(regra.salario) : '—')}${kpi('Comissão', brl(R.com), (R.P.faixas ? `${pct(R.P.pct)} do líquido (bruto − ${pct(desc)})${R.P.goalTot ? ` + GOALs ${brl0(R.P.goalTot)}` : ''}` : regra.comissao_pct != null ? `${pct(regra.comissao_pct)} do líquido (bruto − ${pct(desc)})` : '') + (extT ? ` · inclui ${EXT.map((x) => esc(x.nome) + ' ' + brl0(x.valor)).join(', ')}` : ''))}${descOc ? kpi('Descontos', '− ' + brl(descOc), `${OCD.length} ocorrência${OCD.length > 1 ? 's' : ''} no mês`) : ''}${kpi('Promoções', brl(promoOk), promoParc ? `+ ${brl0(promoParc)} em validação` : 'validadas no mês')}${kpi(`Valor total<button class="kcalc" id="ecalcab" title="Calculadora de salário" aria-label="Abrir a calculadora de salário"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><rect x="8" y="6" width="8" height="3" rx=".5"/><path d="M8.5 13h.01M12 13h.01M15.5 13h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01"/></svg></button>`, brl(R.total), 'salário + comissão + promoções', 'hl')}</div>`
+    ${kpi('Salário fixo', regra.salario != null ? brl(regra.salario) : '—')}${kpi('Comissão', brl(R.com), (R.P.faixas ? `${pct(R.P.pct)} do líquido${R.P.goalTot ? ` + GOALs ${brl0(R.P.goalTot)}` : ''}` : regra.comissao_pct != null ? `${pct(regra.comissao_pct)} do líquido` : '') + (extT ? ` · inclui ${EXT.map((x) => esc(x.nome) + ' ' + brl0(x.valor)).join(', ')}` : ''))}${descOc ? kpi('Descontos', '− ' + brl(descOc), `${OCD.length} ocorrência${OCD.length > 1 ? 's' : ''} no mês`) : ''}${kpi('Promoções', brl(promoOk), promoParc ? `+ ${brl0(promoParc)} em validação` : 'validadas no mês')}${kpi(`Valor total<button class="kcalc" id="ecalcab" title="Calculadora de salário" aria-label="Abrir a calculadora de salário"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><rect x="8" y="6" width="8" height="3" rx=".5"/><path d="M8.5 13h.01M12 13h.01M15.5 13h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01"/></svg></button>`, brl(R.total), 'salário + comissão + promoções', 'hl')}</div>`
     : `<div class="card mb"><div class="row" style="gap:10px"><b>Salário</b><span class="sm mut">A regra salarial dos agentes ainda vai ser definida. Quando estiver pronta, o valor aparece aqui.</span></div></div>`;
   const PL = R.P, falt = (x) => `${x} conta${x === 1 ? '' : 's'}`;
   const plano = regra && PL.faixas ? `<div class="card mb plc"><div class="row mb" style="gap:8px;flex-wrap:wrap"><h2 style="margin:0">Meu plano de comissão</h2><span class="sp"></span>
@@ -84,8 +85,8 @@ export async function paginaEu(ctx) {
   const ST = { andamento: ['em andamento', 'ln'], carencia: ['validação em andamento', 'yl'], validacao: ['validação em andamento', 'yl'], revisao: ['em revisão', 'co'], validada: ['validada', 'ok'] };
   const promos = PR.length ? `<div class="card mb"><div class="row mb"><h2 style="margin:0">Promoções de ${nomeMes(UI.mes)}</h2><span class="sp"></span><span class="sm"><b>${brl(promoOk)}</b> validadas${promoParc ? ` · <span class="mut">${brl(promoParc)} em validação (parcial)</span>` : ''}</span></div>
     ${PR.map((x) => `<div class="prow"><div class="prt"><b>${esc(x.promocoes?.nome || '')}</b><span class="sm mut">${esc(x.detalhe || '')}${x.status === 'carencia' && x.libera_em ? ` · entra no salário em ${fdy(x.libera_em)}` : ''}</span></div><div class="prv"><b>${brl0(x.valor)}</b><span class="tag ${ST[x.status][1]}">${ST[x.status][0]}</span></div></div>`).join('')}</div>` : '';
-  CALCH = regra ? () => `<h2>Calculadora de salário</h2><p class="sm mut" style="margin-top:0">Digite um faturamento${regra.faixas ? ' e as contas' : ''} para ver quanto fica.</p>
-    <div class="form" style="max-width:420px"><div class="fr"><label class="f">Faturamento (R$)<input id="ecalc" class="hin" inputmode="numeric" value="${esc((+UI.calc || 0) ? (+UI.calc).toLocaleString('pt-BR') : '')}" placeholder="Ex.: 10.000"></label>${regra.faixas ? `<label class="f">Contas<input id="ecalcn" class="hin" inputmode="numeric" value="${esc(UI.calcN)}"></label>` : ''}</div></div>
+  CALCH = regra ? () => `<h2>Calculadora de salário</h2><p class="sm mut" style="margin-top:0">Digite um faturamento líquido${regra.faixas ? ' e as contas' : ''} para ver quanto fica.</p>
+    <div class="form" style="max-width:420px"><div class="fr"><label class="f">Faturamento líquido (R$)<input id="ecalc" class="hin" inputmode="numeric" value="${esc((+UI.calc || 0) ? (+UI.calc).toLocaleString('pt-BR') : '')}" placeholder="Ex.: 10.000"></label>${regra.faixas ? `<label class="f">Contas<input id="ecalcn" class="hin" inputmode="numeric" value="${esc(UI.calcN)}"></label>` : ''}</div></div>
     <div class="hcal" id="eres">${linhas()}</div><div class="foot"><button class="btn" data-close>Fechar</button></div>` : null;
   const fbs = `<div class="card"><h2>Últimos feedbacks</h2>${FBS.length ? `<div class="list">${FBS.map((f) => `<button class="li efb" data-efb="${f.id}"><span class="dot ${f.conteudo?.tipo === 'Positivo' || f.titulo === 'Positivo' ? 'k' : ''}"></span><span class="tx"><b class="sm">${esc(f.conteudo?.tipo || f.titulo)}</b><span class="sm mut"> · ${f.aplicado_em ? fdy(f.aplicado_em) : ''}</span><div class="sm">${esc(f.conteudo?.ideia || '')}</div></span><span class="sm mut">Ver</span></button>`).join('')}</div>` : '<div class="empty">Nenhum feedback aplicado ainda.</div>'}</div>`;
   const pag = admin ? '' : await blocoPagamento(ctx);
@@ -94,9 +95,9 @@ export async function paginaEu(ctx) {
 }
 
 function linhas() {
-  const { desc, regra } = C; const v = +UI.calc || 0, X = calcular(v, desc, regra, +UI.calcN || 0);
+  const { regra } = C; const v = +UI.calc || 0, X = calcular(v, regra, +UI.calcN || 0);
   const l = (a, b, f) => `<div class="${f ? 'tot' : ''}"><span>${a}</span><b>${b}</b></div>`;
-  return l('Faturamento', brl(v)) + l(`Desconto (${pct(desc)})`, '− ' + brl(v - X.liq)) + l('Faturamento líquido', brl(X.liq))
+  return l('Faturamento líquido', brl(v))
     + (X.P.faixas ? l(`Comissão (${pct(X.P.pct)} · ${+UI.calcN || 0} contas)`, brl(X.P.comissao)) + (X.P.goalTot ? l(`GOALs (${X.P.goals.map((g) => g.contas).join(', ')} contas)`, brl(X.P.goalTot)) : '') : l(`Comissão${regra.comissao_pct != null ? ` (${pct(regra.comissao_pct)})` : ''}`, brl(X.com))) + l('Salário fixo', regra.salario != null ? brl(regra.salario) : '—') + (C.promo ? l('Promoções validadas', brl(C.promo)) : '') + l('Total', brl(X.total + (C.promo || 0)), true);
 }
 

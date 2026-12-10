@@ -105,13 +105,15 @@ export async function paginaHead(ctx) {
       ${kpi('Ligações assumidas', ass, esp ? `${esp} espelhada${esp > 1 ? 's' : ''}` : 'no mês')}
       ${kpi('Efetividade', f1(pc1(minhas.length, ass + esp)), ass + esp ? 'auxílios ÷ ligações assumidas e espelhadas' : 'sem ligações assumidas no mês')}</div></div>`;
   }
-  C = { P, desc, mt, perfil: ctx.perfil.id };
-  if (UI.calc === '') UI.calc = M.fat ? String(Math.round(M.fat)) : '';
+  // closer só vê o líquido: a calculadora recebe o líquido e o bruto fica só no cálculo (para a meta em faturamento)
+  const soLiq = P.tipo === 'closer';
+  C = { P, desc, mt, perfil: ctx.perfil.id, soLiq };
+  if (UI.calc === '') UI.calc = M.fat ? String(Math.round(soLiq ? M.fat * (1 - desc / 100) : M.fat)) : '';
   if (UI.calcN === '') UI.calcN = String(M.n || '');
 
   const rotulo = (x) => (x.tipo === 'sto' ? 'Meu perfil (STO)' : `${x.papel} · ${x.nome}`);
   const regra = P.tipo === 'closer' ? `${pct(P.p1)} ao bater a meta 1 e mais ${pct(P.p2)} na meta 2` : P.tipo === 'head' ? `${pct(P.com)} (${pct(P.comMeta)} quando a equipe bate a meta de contas)` : `${pct(P.com)}`;
-  const top = `<div class="top"><div><h1>${P.tipo === 'sto' || !admin ? 'Meu perfil' : 'Perfil · ' + esc(P.nome)}</h1><div class="sub">Faturamento ${P.equipe_id ? 'da equipe ' + esc(P.escopo) : 'de todas as equipes'}; comissão de ${regra} sobre o líquido (bruto − ${pct(desc)}).</div></div>
+  const top = `<div class="top"><div><h1>${P.tipo === 'sto' || !admin ? 'Meu perfil' : 'Perfil · ' + esc(P.nome)}</h1><div class="sub">Faturamento ${P.equipe_id ? 'da equipe ' + esc(P.escopo) : 'de todas as equipes'}; comissão de ${regra} sobre o líquido${soLiq ? '' : ` (bruto − ${pct(desc)})`}.</div></div>
     <div class="ctrls">${opcoes.length > 1 ? `<select id="hlid" aria-label="Perfil">${opcoes.map((x) => `<option value="${x.id}" ${x.id === P.id ? 'selected' : ''}>${esc(rotulo(x))}</option>`).join('')}</select>` : ''}<select id="hmes" aria-label="Mês">${meses.map((m) => `<option value="${m}" ${m === UI.mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select></div></div>`;
 
   const cab = `<div class="card mb"><div class="row" style="gap:14px;flex-wrap:wrap"><span class="av" style="width:52px;height:52px;font-size:17px">${esc(ini(P.nome))}</span><div style="flex:1"><h2 style="margin:0">${esc(P.nome)}</h2><div class="sm mut">${P.papel} · ${esc(P.escopo)}</div></div>
@@ -120,7 +122,7 @@ export async function paginaHead(ctx) {
   const nComissao = P.tipo !== 'closer' ? `${pct(pc.p)} do líquido`
     : pc.nivel === 'sem' ? 'defina as metas' : pc.nivel === 0 ? 'meta 1 ainda não batida' : `${pct(pc.p)} do líquido · meta ${pc.nivel} batida`;
   const blocos = `<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(11em,1fr))">
-    ${kpi('Faturamento bruto', brl0(M.fat), nomeMes(UI.mes))}${kpi('Faturamento líquido', brl0(R.liq), `bruto − ${pct(desc)}`)}${P.tipo === 'sto' ? '' : kpi('Volume de contas', M.n) + kpi('Ticket médio', M.n ? brl0(M.fat / M.n) : '—')}</div>
+    ${soLiq ? kpi('Faturamento líquido', brl0(R.liq), nomeMes(UI.mes)) : kpi('Faturamento bruto', brl0(M.fat), nomeMes(UI.mes)) + kpi('Faturamento líquido', brl0(R.liq), `bruto − ${pct(desc)}`)}${P.tipo === 'sto' ? '' : kpi('Volume de contas', M.n) + kpi('Ticket médio', M.n ? brl0((soLiq ? R.liq : M.fat) / M.n) : '—')}</div>
     <div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(11em,1fr))">
     ${kpi('Salário fixo', P.sal == null ? '—' : brl(P.sal), P.sal == null ? 'ainda não definido' : '')}${kpi('Comissão', brl(R.comissao), nComissao + (extT ? ` · inclui ${EXT.map((x) => esc(x.nome) + ' ' + brl0(x.valor)).join(', ')}` : ''))}${PRm.length ? kpi('Promoções', brl(promoOk), promoParc ? `+ ${brl0(promoParc)} em validação` : 'validadas') : ''}${kpi('Valor total', brl(R.total), P.sal == null ? 'só a comissão, sem o salário' : 'salário + comissão' + (promoOk ? ' + promoções' : ''), 'hl')}</div>`;
   const STp = { andamento: ['em andamento', 'ln'], carencia: ['validação em andamento', 'yl'], validacao: ['validação em andamento', 'yl'], revisao: ['em revisão', 'co'], validada: ['validada', 'ok'] };
@@ -144,13 +146,13 @@ export async function paginaHead(ctx) {
         : `<div class="empty" style="padding:14px 0">Nenhuma meta definida ainda. Sem meta, a comissão fica em zero.</div>`}</div>`;
   }
 
-  const calc = `<div class="card"><h2>Calculadora de salário por faturamento</h2><p class="sm mut" style="margin-top:0">Digite um faturamento bruto ${P.equipe_id ? 'da equipe' : 'das equipes'} para ver quanto fica.</p>
-    <div class="form" style="max-width:420px"><div class="fr"><label class="f">Faturamento bruto (R$)<input id="hcalc" class="hin" inputmode="numeric" value="${esc((+UI.calc || 0) ? (+UI.calc).toLocaleString('pt-BR') : '')}" placeholder="Ex.: 150.000"></label>
+  const calc = `<div class="card"><h2>Calculadora de salário por faturamento</h2><p class="sm mut" style="margin-top:0">Digite um faturamento ${soLiq ? 'líquido' : 'bruto'} ${P.equipe_id ? 'da equipe' : 'das equipes'} para ver quanto fica.</p>
+    <div class="form" style="max-width:420px"><div class="fr"><label class="f">Faturamento ${soLiq ? 'líquido' : 'bruto'} (R$)<input id="hcalc" class="hin" inputmode="numeric" value="${esc((+UI.calc || 0) ? (+UI.calc).toLocaleString('pt-BR') : '')}" placeholder="Ex.: 150.000"></label>
     ${(P.tipo === 'closer' && mt?.unidade === 'contas') || P.tipo === 'head' ? `<label class="f">Contas<input id="hcalcn" class="hin" inputmode="numeric" value="${esc(UI.calcN)}" placeholder="Ex.: 40"></label>` : ''}</div></div>
     <div class="hcal" id="hres">${linhasCalc()}</div></div>`;
 
-  const hist = `<div class="card"><h2>Últimos 6 meses</h2><div class="scroll"><table class="t"><thead><tr><th>Mês</th><th class="r">Faturamento</th>${P.tipo === 'sto' ? '' : '<th class="r">Contas</th>'}<th class="r">Comissão</th><th class="r">Total</th></tr></thead><tbody>
-    ${meses.map((m) => { const p = porMes[m], pp = pctDe(P, p.fat, p.n, metaDoMes(metas, m)), r = calcular(p.fat, desc, pp.p, P.sal); return `<tr ${m === UI.mes ? 'class="sel"' : ''}><td>${MES[+m.slice(5) - 1].slice(0, 3)}/${m.slice(2, 4)}</td><td class="r">${brl0(p.fat)}</td>${P.tipo === 'sto' ? '' : `<td class="r">${p.n}</td>`}<td class="r">${p.n || p.fat ? brl0(r.comissao) + (P.tipo === 'closer' ? ` <span class="mut">(${pct(pp.p)})</span>` : '') : '—'}</td><td class="r"><b>${p.n ? brl0(r.total) : '—'}</b></td></tr>`; }).join('')}
+  const hist = `<div class="card"><h2>Últimos 6 meses</h2><div class="scroll"><table class="t"><thead><tr><th>Mês</th><th class="r">Faturamento${soLiq ? ' líquido' : ''}</th>${P.tipo === 'sto' ? '' : '<th class="r">Contas</th>'}<th class="r">Comissão</th><th class="r">Total</th></tr></thead><tbody>
+    ${meses.map((m) => { const p = porMes[m], pp = pctDe(P, p.fat, p.n, metaDoMes(metas, m)), r = calcular(p.fat, desc, pp.p, P.sal); return `<tr ${m === UI.mes ? 'class="sel"' : ''}><td>${MES[+m.slice(5) - 1].slice(0, 3)}/${m.slice(2, 4)}</td><td class="r">${brl0(soLiq ? r.liq : p.fat)}</td>${P.tipo === 'sto' ? '' : `<td class="r">${p.n}</td>`}<td class="r">${p.n || p.fat ? brl0(r.comissao) + (P.tipo === 'closer' ? ` <span class="mut">(${pct(pp.p)})</span>` : '') : '—'}</td><td class="r"><b>${p.n ? brl0(r.total) : '—'}</b></td></tr>`; }).join('')}
     </tbody></table></div></div>`;
 
   const pag = P.tipo === 'sto' || perfil !== 'admin' ? await blocoPagamento(ctx) : '';
@@ -159,12 +161,12 @@ export async function paginaHead(ctx) {
 }
 
 function linhasCalc() {
-  const { P, desc, mt } = C; const v = +UI.calc || 0, n = +UI.calcN || 0;
+  const { P, desc, mt, soLiq } = C; const n = +UI.calcN || 0, v = soLiq ? (+UI.calc || 0) / (1 - desc / 100) : +UI.calc || 0;
   const pc = pctDe(P, v, n, mt), X = calcular(v, desc, pc.p, P.sal);
   const l = (a, b, f) => `<div class="${f ? 'tot' : ''}"><span>${a}</span><b>${b}</b></div>`;
   const rot = P.tipo !== 'closer' ? `Comissão (${pct(pc.p)} do líquido${pc.nivel === 'meta' ? ' · meta batida' : ''})`
     : pc.nivel === 'sem' ? 'Comissão (sem metas definidas)' : pc.nivel === 0 ? 'Comissão (abaixo da meta 1)' : `Comissão (${pct(pc.p)} · meta ${pc.nivel})`;
-  return l('Faturamento bruto', brl(v)) + l(`Desconto (${pct(desc)})`, '− ' + brl(v - X.liq)) + l('Faturamento líquido', brl(X.liq))
+  return (soLiq ? l('Faturamento líquido', brl(X.liq)) : l('Faturamento bruto', brl(v)) + l(`Desconto (${pct(desc)})`, '− ' + brl(v - X.liq)) + l('Faturamento líquido', brl(X.liq)))
     + l(rot, brl(X.comissao)) + l('Salário fixo', P.sal == null ? 'não definido' : brl(P.sal)) + l('Total', brl(X.total), true);
 }
 
