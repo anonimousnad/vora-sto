@@ -199,8 +199,7 @@ export async function paginaResumo(ctx) {
   const perCtl = `<div class="pc"><button class="btn s" data-rd="-1" aria-label="Dia anterior">${ic('chev', 16)}</button><input type="date" id="rdia" value="${d}" aria-label="Data"><button class="btn s" data-rd="1" aria-label="Próximo dia"><span style="display:inline-flex;transform:rotate(180deg)">${ic('chev', 16)}</span></button></div>`;
   return `<div class="top"><div><h1>Resumo</h1><div class="sub">${WDL[dow(d)][0].toUpperCase() + WDL[dow(d)].slice(1)}, ${fdy(d)}</div></div><div class="ctrls">${perCtl}</div></div>
   ${minhas}
-  <div class="grid g2 mb rsm2">${projecao}${pertoCard}</div>
-  ${poteCard}
+  <div class="grid g2 mb rsm2">${projecao}${pertoCard || poteCard ? `<div style="display:flex;flex-direction:column;gap:14px;min-width:0">${(pertoCard + poteCard).replace(/class="card mb"/g, 'class="card"')}</div>` : ''}</div>
   ${semVenda}
   <div class="card mb"><div class="row"><h2 style="margin:0">Pontos de atenção</h2><span class="sp"></span>${alertas.length ? `<span class="tag co">${alertas.length}</span>` : ''}</div>${alertas.length ? `<div class="list">${alertas.map((a) => `<div class="li"><span class="dot ${a.cor}"></span><div class="tx"><b class="sm">${esc(a.tx)}</b><div class="sm mut">${esc(a.tp)} · ${a.sub}</div></div></div>`).join('')}</div>` : '<div class="empty">Nenhum ponto de atenção.</div>'}</div>
   <div class="grid g2 mb">${equipes.map(team).join('')}</div>
