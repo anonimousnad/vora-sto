@@ -21,7 +21,7 @@ const fmtCep = (v) => { const d = so(v); return d.length === 8 ? `${d.slice(0, 5
 const fmtTel = (v) => { const d = so(v).slice(0, 11); if (d.length < 3) return d; if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`; if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`; return `(${d.slice(0, 2)}) ${d.slice(2, 3)} ${d.slice(3, 7)}-${d.slice(7)}`; };
 /* CPF: só o formato (11 números); os dígitos verificadores não são conferidos */
 export function cpfOk(v) { return so(v).length === 11; }
-const CARGOS = ['Agente', 'Closer', 'Head', 'Suporte', 'STO', 'TI', 'Diretoria', 'Financeiro', 'Outro'];
+const CARGOS = ['Agente', 'Closer', 'Head', 'Suporte', 'STO', 'TI', 'Diretoria', 'Financeiro', 'Segurança', 'Outro'];
 /* sugestão para fichas antigas sem cargo: ligado a agente → papel do agente */
 const cargoPadrao = (f) => (f?.agente_id ? (AGS.find((a) => a.id === f.agente_id)?.papel === 'closer' ? 'Closer' : 'Agente') : '');
 const anosEntre = (de, ate) => { const [y1, m1, d1] = de.split('-').map(Number), [y2, m2, d2] = ate.split('-').map(Number); return y2 - y1 - (m2 < m1 || (m2 === m1 && d2 < d1) ? 1 : 0); };

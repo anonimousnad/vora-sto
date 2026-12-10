@@ -20,7 +20,7 @@ const proximo = (p, resp, id) => {
   return `${p}-${String(Math.max(0, ...ns) + 1).padStart(4, '0')}`;
 };
 /* ordem numérica dos códigos: AG, CLO, HD, SUP, STO, DIR, FIN, TI; dentro de cada sigla, pelo número (AG-2 antes de AG-10) */
-const SIGLAS = ['AG', 'CLO', 'HD', 'SUP', 'STO', 'DIR', 'FIN', 'TI'];
+const SIGLAS = ['AG', 'CLO', 'HD', 'SUP', 'STO', 'DIR', 'FIN', 'TI', 'SEG'];
 const chaveCol = (c) => { const m = String(c || '').match(/^([A-Z]+)-(\d+)/); return m ? [SIGLAS.indexOf(m[1]) < 0 ? 99 : SIGLAS.indexOf(m[1]), m[1], +m[2]] : [999, '', 0]; };
 const cmpChave = (a, b) => { for (let k = 0; k < a.length; k++) { if (a[k] < b[k]) return -1; if (a[k] > b[k]) return 1; } return 0; };
 /* itens: primeiro os que estão com alguém, na ordem do código da pessoa; depois os do local/estoque, por categoria e número */
@@ -96,7 +96,7 @@ async function abaCodigos() {
   if (error) return `<div class="card">Não foi possível carregar os códigos: ${esc(error.message)}</div>`;
   const L = (data || []).sort((a, b) => cmpChave(chaveCol(a.codigo), chaveCol(b.codigo)) || a.nome.localeCompare(b.nome)), sem = L.filter((x) => !x.codigo).length;
   return `<div class="card"><div class="row mb" style="gap:8px;flex-wrap:wrap"><h2 style="margin:0">Códigos dos colaboradores</h2><span class="sp"></span><span class="sm mut">${L.length - sem} com código · ${sem} sem</span></div>
-    <p class="sm mut" style="margin-top:0">Formato SIGLA-000 pela função: AG (agente), CLO (closer), HD (head), SUP (suporte), STO, TI, DIR (diretoria), FIN (financeiro). ${defineCod ? 'Os códigos são gerados sozinhos; para corrigir, digite e saia do campo. Os itens com a pessoa acompanham o código novo.' : ''}</p>
+    <p class="sm mut" style="margin-top:0">Formato SIGLA-000 pela função: AG (agente), CLO (closer), HD (head), SUP (suporte), STO, TI, DIR (diretoria), FIN (financeiro), SEG (segurança). ${defineCod ? 'Os códigos são gerados sozinhos; para corrigir, digite e saia do campo. Os itens com a pessoa acompanham o código novo.' : ''}</p>
     <div class="scroll"><table class="t fut"><thead><tr><th>Código</th><th>Nome</th><th>Função</th><th>Equipe / setor</th><th class="n">Itens</th></tr></thead><tbody>
     ${L.map((x) => `<tr><td style="width:9em">${defineCod ? `<input type="text" class="ivcod" data-ivc="${x.origem}|${x.id}" value="${esc(x.codigo || '')}" placeholder="${x.funcao === 'Closer' ? 'CLO' : x.funcao === 'Agente' ? 'AG' : ({ STO: 'STO', Diretoria: 'DIR', Financeiro: 'FIN', Suporte: 'SUP', Head: 'HD', TI: 'TI' }[x.funcao] || 'SIG')}-000" maxlength="9" style="width:8em;text-transform:uppercase">` : `<b>${esc(x.codigo || '—')}</b>`}</td>
       <td>${esc(x.nome)}</td><td>${esc(x.funcao || '')}</td><td>${esc(x.equipe || '')}</td><td class="n">${x.codigo ? IT.filter((i) => i.responsavel === x.codigo && i.situacao !== 'Baixado').length || '—' : '—'}</td></tr>`).join('')}
