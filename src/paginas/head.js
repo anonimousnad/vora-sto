@@ -111,7 +111,7 @@ export async function paginaHead(ctx) {
     const fatAux = minhas.reduce((s2, r) => s2 + (+r.faturamento || 0), 0), fatEq = todas.reduce((s2, r) => s2 + (+r.faturamento || 0), 0);
     const ass = (cp.data || []).reduce((s2, r) => s2 + (+r.assumidas || 0), 0), esp = (cp.data || []).reduce((s2, r) => s2 + (+r.espelhadas || 0), 0);
     const pc1 = (a2, b2) => (b2 ? Math.round(a2 / b2 * 1000) / 10 : null), f1 = (v) => (v == null ? '—' : String(v).replace('.', ',') + '%');
-    prodCl = `<div class="card mb"><h2>Minha produtividade</h2><div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">
+    prodCl = `<div class="card mb"><h2>Meus auxílios no mês</h2><div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">
       ${kpi('Auxílios', minhas.length, `${brl0(fatAux)} em faturamento`, 'hl')}
       ${kpi('Impacto na equipe', f1(pc1(minhas.length, todas.length)), `das contas · ${f1(pc1(fatAux, fatEq))} do faturamento`)}
       ${kpi('Ligações assumidas', ass, esp ? `${esp} espelhada${esp > 1 ? 's' : ''}` : 'no mês')}

@@ -16,7 +16,7 @@ const ABAS = {
   admin: ['resumo', 'feedbacks', 'habilidades', 'tarefas', 'ocorrencias'],
   financeiro: ['resumo', 'salario'],
   suporte: ['ocorrencias'],
-  closer: ['resumo', 'feedbacks', 'habilidades'],
+  closer: ['resumo', 'feedbacks', 'habilidades', 'tarefas', 'ocorrencias'],
 };
 const NOME_ABA = { resumo: 'Resumo', feedbacks: 'Feedbacks', habilidades: 'Habilidades', tarefas: 'Tarefas', ocorrencias: 'Ocorrências', salario: 'Salário' };
 const brl2 = (v) => 'R$ ' + (+v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -55,7 +55,7 @@ export async function paginaAgente(ctx) {
     sb.from('resultados_contas').select('id').eq('agente_id', a.id).eq('mes', `${ant}-01`),
     sb.from('resultados_resumo').select('chave, valor').eq('mes', `${mes}-01`),
     sb.from('feedbacks').select('*').eq('agente_id', a.id).order('criado_em', { ascending: false }),
-    perfil === 'closer' ? Promise.resolve({ data: [] }) : sb.from('ocorrencias').select('*').eq('agente_id', a.id).order('data_auditoria', { ascending: false }),
+    sb.from('ocorrencias').select('*').eq('agente_id', a.id).order('data_auditoria', { ascending: false }),
     sb.from('habilidades').select('*').order('ordem'),
     sb.from('avaliacoes_habilidade').select('*').eq('agente_id', a.id).order('data').order('criado_em'),
     sb.from('erros_catalogo').select('id, curto, gravidade'),
@@ -159,7 +159,7 @@ export async function paginaAgente(ctx) {
     const stT = { afazer: ['A fazer', 'ln'], fazendo: ['Fazendo', 'yl'], feito: ['Feito', 'ok'] };
     corpo = `<div class="card">${(TK || []).length ? TK.map((t) => { const ck = t.checklist || [], ok = ck.filter((c) => c.ok).length, atras = t.status !== 'feito' && t.prazo && t.prazo < hoje;
       return `<div class="prow"><div class="prt"><b>${esc(t.titulo)}</b><span class="sm mut">${t.prazo ? (atras ? '<span style="color:var(--cot)">atrasada · </span>' : '') + 'prazo ' + fdy(t.prazo) : 'sem prazo'}${ck.length ? ` · checklist ${ok}/${ck.length}` : ''}</span></div><div class="prv"><span class="tag ${stT[t.status]?.[1] || ''}">${stT[t.status]?.[0] || t.status}</span></div></div>`; }).join('') : '<div class="empty">Nenhuma tarefa atribuída.</div>'}
-      ${['lider', 'admin'].includes(perfil) ? '<div class="row" style="margin-top:10px"><a class="btn s" href="#tarefas">Abrir tarefas</a></div>' : ''}</div>`;
+      ${['lider', 'admin', 'closer'].includes(perfil) ? '<div class="row" style="margin-top:10px"><a class="btn s" href="#tarefas">Abrir tarefas</a></div>' : ''}</div>`;
   } else if (FA.aba === 'ocorrencias') {
     const erN = (id) => (er.data || []).find((x) => x.id === id);
     const pode = ['admin', 'suporte', 'diretoria', 'lider'].includes(perfil);

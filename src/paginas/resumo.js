@@ -206,9 +206,7 @@ export async function paginaResumo(ctx) {
   <div class="grid g2 mb"><div class="card"><h2>Faixa de produtividade</h2>${stack(f0)}
   <dl class="lines"><div><dt><span class="tag co">Baixa</span></dt><dd>${nomesFx('Baixa')}</dd></div><div><dt><span class="tag">Intermediária</span></dt><dd>${nomesFx('Intermediária')}</dd></div><div><dt><span class="tag dk">Alta</span></dt><dd>${nomesFx('Alta')}</dd></div><div><dt>Sem registros</dt><dd>${ags.filter((a) => !M[d]?.[a.id]).map((a) => esc(a.nome)).join(', ') || '—'}</dd></div></dl>
   <p class="sm mut" style="margin:10px 0 0">Baixa abaixo de ${hm(baixa)}, alta a partir de ${hm(alta)} de tempo falado no dia.</p></div>
-  <div class="card" style="display:flex;flex-direction:column"><h2>Discagens por hora</h2><div class="fig" id="fhora" style="flex:1;min-height:220px"></div></div></div>
-  <div class="card"><div class="row"><h2 style="margin:0">Closers</h2><span class="sp"></span><span class="sm mut">fora da produtividade das equipes</span></div>
-  <div class="scroll"><table class="t" style="margin-top:8px"><thead><tr><th>Closer</th><th class="n">Tempo falado</th><th class="n">Atendidas</th><th class="n">Discagens</th></tr></thead><tbody>${cls.map((a) => { const m = M[d]?.[a.id]; return m ? `<tr><td>${esc(a.nome)}</td><td class="n">${hm(m.tempo)}</td><td class="n">${m.atendidas}</td><td class="n">${m.discagens}</td></tr>` : `<tr><td>${esc(a.nome)}</td><td colspan="3" class="sr">Sem registros</td></tr>`; }).join('')}</tbody></table></div></div>`;
+  <div class="card" style="display:flex;flex-direction:column"><h2>Discagens por hora</h2><div class="fig" id="fhora" style="flex:1;min-height:220px"></div></div></div>`;
 }
 
 export function desenharHoras() {

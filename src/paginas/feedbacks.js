@@ -6,7 +6,7 @@ import { dadosEquipes } from './equipes.js';
 const UI = lembrar('feedbacks', { team: null, open: {}, solOpen: false }, ['team']);
 let D = null;
 const TIPOS = ['Desenvolvimento', 'Corretivo', 'Reconhecimento', 'Acompanhamento'];
-const ORIG = { sto: 'STO aplicou', sto_sol: 'STO preparou para outra pessoa aplicar', lider: 'Head aplicou' };
+const ORIG = { sto: 'STO aplicou', sto_sol: 'STO preparou para outra pessoa aplicar', lider: 'Head aplicou', closer: 'Closer aplicou' };
 const fdt = (iso) => iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
 
 async function carregar() {
@@ -45,7 +45,7 @@ function cardResumo(f) {
 
 export async function paginaFeedbacks(ctx) {
   try { await carregar(); } catch (e) { return `<div class="card">Não foi possível carregar os feedbacks: ${esc(e.message)}</div>`; }
-  const novo = ['admin', 'lider'].includes(ctx.perfil.perfil);
+  const novo = ['admin', 'lider', 'closer'].includes(ctx.perfil.perfil);
   const fixo = meuTime(ctx);
   if (fixo) UI.team = fixo;
   const ativos = D.feedbacks.filter((f) => f.status !== 'cancelado');
@@ -86,7 +86,7 @@ export async function paginaFeedbacks(ctx) {
   <div class="top"><div><h1>Feedbacks · ${esc(e?.nome || '')}</h1><div class="sub">${pend} em aberto · ${apl} aplicados</div></div><div class="ctrls">${novo ? '<button class="btn p" id="novofb">Novo card</button>' : ''}</div></div>
   ${fixo && agentesH(UI.team) ? `<div class="card mb">${agentesH(UI.team)}</div>` : ''}
   ${blocos.length ? blocos.map((b) => b.html).join('') : '<div class="card mb"><div class="empty">Nenhum card criado para esta equipe.</div></div>'}
-  <details class="card sold" ${UI.solOpen ? 'open' : ''}><summary><b>Solicitações</b> <span class="sm mut">${sol.length ? sol.length + ' em aberto' : 'nenhuma em aberto'}</span><span class="sp"></span>${ctx.perfil.perfil === 'lider' ? '<button class="btn s" id="pedircard">Pedir card</button>' : ''}${admin || ctx.perfil.perfil === 'diretoria' ? '<button class="btn s" id="pediracomp">Pedir acompanhamento</button>' : ''}</summary>${sol.length ? `<div class="list">${solH}</div>` : '<div class="empty">Nenhuma solicitação em aberto.</div>'}</details>`;
+  <details class="card sold" ${UI.solOpen ? 'open' : ''}><summary><b>Solicitações</b> <span class="sm mut">${sol.length ? sol.length + ' em aberto' : 'nenhuma em aberto'}</span><span class="sp"></span>${['lider', 'closer'].includes(ctx.perfil.perfil) ? '<button class="btn s" id="pedircard">Pedir card</button>' : ''}${admin || ctx.perfil.perfil === 'diretoria' ? '<button class="btn s" id="pediracomp">Pedir acompanhamento</button>' : ''}</summary>${sol.length ? `<div class="list">${solH}</div>` : '<div class="empty">Nenhuma solicitação em aberto.</div>'}</details>`;
 }
 
 async function cardCompleto(ctx, f) {
@@ -111,9 +111,9 @@ async function cardCompleto(ctx, f) {
 }
 
 function formNovo(ctx, render, pre = {}) {
-  const lid = ctx.perfil.perfil === 'lider';
+  const lid = ctx.perfil.perfil === 'lider', clo = ctx.perfil.perfil === 'closer';
   const meuEq = meuTime(ctx);
-  const origs = lid ? { lider: ORIG.lider } : ORIG;
+  const origs = lid ? { lider: ORIG.lider } : clo ? { closer: ORIG.closer } : { sto: ORIG.sto, sto_sol: ORIG.sto_sol, lider: ORIG.lider };
   const ags = D.agentes.filter((a) => a.papel === 'agente' && a.ativo && (!meuEq || a.equipe_id === meuEq) && (!UI.team || a.equipe_id === UI.team || pre.ag === a.id));
   const atr = [['sto', 'STO'], ...D.liderancas.filter((l) => l.ativo).map((l) => ['lid:' + l.id, l.nome + ' (head)']), ...D.agentes.filter((a) => a.papel === 'closer' && a.ativo).map((a) => ['clo:' + a.id, a.nome + ' (closer)'])];
   const prazoH = +(D.cfg.prazo_feedback_h ?? 48);
@@ -121,30 +121,31 @@ function formNovo(ctx, render, pre = {}) {
   <div class="fr"><label class="f">Agente<select id="fag" required><option value="">Escolher</option>${ags.map((a) => `<option value="${a.id}" ${pre.ag === a.id ? 'selected' : ''}>${esc(a.nome)} · ${esc(EQ(a.equipe_id)?.nome || '')}</option>`).join('')}</select></label>
   <label class="f">Tipo<select id="ftipo">${TIPOS.map((t) => `<option>${t}</option>`).join('')}</select></label></div>
   <div class="fr"><label class="f">Origem<select id="forig">${Object.entries(origs).map(([k, v]) => `<option value="${k}" ${pre.orig === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-  <label class="f">Atribuir a<select id="fatr">${atr.filter(([k]) => !lid || k === 'lid:' + ctx.perfil.lideranca_id).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></label></div>
+  <label class="f">Atribuir a<select id="fatr">${atr.filter(([k]) => (!lid || k === 'lid:' + ctx.perfil.lideranca_id) && (!clo || k === 'clo:' + ctx.perfil.agente_id)).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></label></div>
   <div class="note" id="fsts"></div>
   <label class="f">Ideia central<textarea id="fideia" required placeholder="${esc(pre.txt || '')}"></textarea></label>
   <label class="f">Pontos positivos<textarea id="fpos"></textarea></label>
   <div id="fmel" class="form"></div><button type="button" class="btn s" id="addmel" style="justify-self:start">Adicionar ponto de melhoria</button>
   <label class="f">Recomendações (uma por linha)<textarea id="frec"></textarea></label>
   <div><div class="sm mut" style="margin-bottom:6px;font-weight:500">Habilidades relacionadas</div><div class="chips">${D.habilidades.map((s) => `<label class="chip nb"><input type="checkbox" value="${s.id}" class="fsk"> ${esc(s.nome)}</label>`).join('')}</div></div>
-  <div class="fr">${lid ? '' : '<label class="f">Áudio (WAV, MP2, MP3)<input type="file" id="faud" accept=".wav,.mp3,.mp2,audio/*"></label>'}<label class="f">Comentários<input type="text" id="fcom"></label></div>
+  <div class="fr">${lid || clo ? '' : '<label class="f">Áudio (WAV, MP2, MP3)<input type="file" id="faud" accept=".wav,.mp3,.mp2,audio/*"></label>'}<label class="f">Comentários<input type="text" id="fcom"></label></div>
   <div class="err" id="ferr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar feedback</button></div></form>`, true);
   const addMel = () => { const d = document.createElement('div'); d.className = 'fr mel'; d.innerHTML = '<label class="f">Ponto de melhoria<input type="text" class="mt"></label><label class="f">Descrição<textarea class="mx2" rows="2"></textarea></label><label class="f">Trecho da ligação<textarea class="mq" rows="2"></textarea></label>'; $('#fmel').appendChild(d); };
   addMel(); $('#addmel').onclick = addMel;
   const sts = () => {
     const o = $('#forig').value, sel = $('#fatr');
     if (o === 'sto') { sel.value = 'sto'; $('#fsts').innerHTML = 'Você aplicou: o card entra como <b>aplicado</b> agora.'; }
+    else if (o === 'closer') { $('#fsts').innerHTML = 'Você aplicou: entra como <b>aplicado</b>.'; }
     else if (o === 'lider') { if (!sel.value.startsWith('lid:')) sel.value = [...sel.options].find((x) => x.value.startsWith('lid:'))?.value || sel.value; $('#fsts').innerHTML = 'O head aplicou: entra como <b>aplicado</b>.'; }
     else { if (sel.value === 'sto') sel.value = [...sel.options].find((x) => x.value !== 'sto')?.value || 'sto'; $('#fsts').innerHTML = `Entra como <b>pendente</b> para ${esc(sel.selectedOptions[0]?.textContent || '')}, com prazo de ${prazoH}h.`; }
-    sel.disabled = o === 'sto' || lid;
+    sel.disabled = o === 'sto' || lid || clo;
   };
   $('#forig').onchange = sts; $('#fatr').onchange = sts; sts();
   if (pre.atrib) { $('#fatr').value = pre.atrib; sts(); }
   $('#ffb').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const btn = ev.target.querySelector('button.p'); btn.disabled = true;
-    const o = $('#forig').value, aplicado = o === 'sto' || o === 'lider', agora = new Date();
+    const o = $('#forig').value, aplicado = o === 'sto' || o === 'lider' || o === 'closer', agora = new Date();
     const conteudo = {
       tipo: $('#ftipo').value, origem: o, reg: ctx.perfil.nome, ideia: $('#fideia').value.trim(), pos: $('#fpos').value.trim(),
       mel: [...document.querySelectorAll('.mel')].map((d) => ({ t: d.querySelector('.mt').value.trim(), x: d.querySelector('.mx2').value.trim(), q: d.querySelector('.mq').value.trim() })).filter((m) => m.t || m.x),

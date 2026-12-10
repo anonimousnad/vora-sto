@@ -233,7 +233,7 @@ export async function paginaProdutividade(ctx) {
   const noPeriodo = (a) => a.ativo || (C.deslig[a.id] && fullP[0] <= C.deslig[a.id]);
   const grupos = [
     ...C.equipes.filter((e) => !UI.eq || e.id === UI.eq).map((e) => ({ id: e.id, nome: e.nome, ags: agentes().filter((a) => a.equipe === e.id && noPeriodo(a) && visivel(a)), cl: false })),
-    ...(!UI.eq || UI.eq === 'clo' ? [{ nome: 'Closers', ags: closers().filter((a) => noPeriodo(a) && visivel(a)), cl: true }] : []),
+    // closers não entram na produtividade (discagens e tempo falado não se aplicam a eles)
   ].filter((g) => g.ags.length);
   let body = '';
   if (vis === 'dia') {
@@ -291,7 +291,7 @@ export async function paginaProdutividade(ctx) {
   <div class="ctrls"><div class="seg" id="svis">${[['dia', 'Diário'], ['sem', 'Semanal'], ['mes', 'Mensal'], ['int', 'Intervalo']].map(([k, n]) => `<button data-v="${k}" class="${vis === k ? 'on' : ''}">${n}</button>`).join('')}</div>
   ${vis !== 'dia' ? `<div class="seg" id="smodo">${[['total', 'Total'], ['dia', 'Por dia']].map(([k, n]) => `<button data-v="${k}" class="${UI.modo === k ? 'on' : ''}">${n}</button>`).join('')}</div>` : ''}
   ${vis === 'int' ? `<div class="pc"><input type="date" id="pini" value="${UI.ini || addD(d, -6)}" aria-label="Início"><span class="sm mut">a</span><input type="date" id="pfim" value="${UI.fim || d}" aria-label="Fim"></div>` : perCtl(vis)}
-  ${ctx.escopo ? '' : `<select id="peq" aria-label="Grupo"><option value="">Equipes e closers</option>${C.equipes.map((e) => `<option value="${e.id}" ${UI.eq === e.id ? 'selected' : ''}>${esc(e.nome)}</option>`).join('')}<option value="clo" ${UI.eq === 'clo' ? 'selected' : ''}>Closers</option></select>`}</div></div>${body}`;
+  ${ctx.escopo ? '' : `<select id="peq" aria-label="Grupo"><option value="">Todas as equipes</option>${C.equipes.map((e) => `<option value="${e.id}" ${UI.eq === e.id ? 'selected' : ''}>${esc(e.nome)}</option>`).join('')}</select>`}</div></div>${body}`;
 }
 
 export async function paginaImportacoes() {

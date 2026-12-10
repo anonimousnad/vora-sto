@@ -12,7 +12,7 @@ let T = [], AGS = [], EQS = [], CONTAS = [], MODO = null;
 /* o que cada perfil vê em cada aba */
 function abasDe(pf) {
   if (pf === 'agente') return [['minhas', 'Minhas tarefas']];
-  if (pf === 'lider') return [['agentes', 'Equipe'], ['minhas', 'Minhas tarefas']];
+  if (pf === 'lider' || pf === 'closer') return [['agentes', 'Equipe'], ['minhas', 'Minhas tarefas']];
   if (pf === 'admin') return [['agentes', 'Agentes'], ['minhas', 'Minhas tarefas']];
   if (pf === 'diretoria') return [['agentes', 'Agentes'], ['gestao', 'STO e heads'], ['minhas', 'Minhas tarefas']];
   return [['minhas', 'Minhas tarefas']];                                    // closer, financeiro, suporte
@@ -29,7 +29,7 @@ export async function paginaTarefas(ctx) {
   ]);
   if (tr.error) return `<div class="card">Não foi possível carregar as tarefas: ${esc(tr.error.message)}</div>`;
   T = tr.data || []; EQS = eq.data || []; CONTAS = ct.data || [];
-  const meuEq = pf === 'lider' ? ctx.equipeLider : null;
+  const meuEq = pf === 'lider' ? ctx.equipeLider : pf === 'closer' ? ctx.escopo : null;
   AGS = (ag.data || []).filter((a) => !meuEq || a.equipe_id === meuEq);
   const hoje = today();
 
@@ -66,7 +66,7 @@ export async function paginaTarefas(ctx) {
   }
 
   const filtros = MODO.quem === 'agente'
-    ? `${pf !== 'lider' ? `<select id="teq" aria-label="Equipe"><option value="">Todas as equipes</option>${EQS.map((e) => `<option value="${e.id}" ${UI.eq === e.id ? 'selected' : ''}>${esc(e.nome)}</option>`).join('')}</select>` : ''}
+    ? `${pf !== 'lider' && !(pf === 'closer' && ctx.escopo) ? `<select id="teq" aria-label="Equipe"><option value="">Todas as equipes</option>${EQS.map((e) => `<option value="${e.id}" ${UI.eq === e.id ? 'selected' : ''}>${esc(e.nome)}</option>`).join('')}</select>` : ''}
        <select id="tag" aria-label="Agente"><option value="">Todos os agentes</option>${AGS.filter((a) => !UI.eq || a.equipe_id === UI.eq).map((a) => `<option value="${a.id}" ${UI.ag === a.id ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</select>`
     : MODO.quem === 'conta' ? `<select id="tpara" aria-label="Para"><option value="">Todos</option>${CONTAS.map((c) => `<option value="${c.id}" ${UI.para === c.id ? 'selected' : ''}>${esc(c.nome)} · ${c.perfil === 'admin' ? 'STO' : 'head' + (c.equipe ? ' · ' + esc(c.equipe) : '')}</option>`).join('')}</select>` : '';
   const abasH = abas.length > 1 ? `<div class="tabs">${abas.map(([k, n]) => { const q = k === 'minhas' ? T.filter((t) => (pf === 'agente' ? t.agente_id : t.para_perfil === eu) && t.status !== 'feito').length : 0; return `<button data-taba="${k}" class="${UI.aba === k ? 'on' : ''}">${n}${q ? ` · ${q}` : ''}</button>`; }).join('')}</div>` : '';
