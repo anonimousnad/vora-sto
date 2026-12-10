@@ -28,6 +28,21 @@ const fimMes = (m) => { const [y, mm] = m.split('-').map(Number); return `${m}-$
 const nomeMes = (m) => `${MES[+m.slice(5) - 1]} de ${m.slice(0, 4)}`;
 const meses = (n = 6) => [...Array(n)].map((_, i) => { const d = new Date(+mesAtual().slice(0, 4), +mesAtual().slice(5) - 1 - i, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; });
 
+/* liga e desliga o ponto (Configurações · ponto_ativo = { ativo, desde }). Desligado: nada é contado (faltas, atrasos, alertas)
+   e o ponto some das telas; ligado: só conta a partir da data em que foi ativado. */
+let DESDE = null;
+export async function pontoAtivo() {
+  const { data } = await sb.from('configuracoes').select('valor').eq('chave', 'ponto_ativo').maybeSingle();
+  const v = data?.valor; DESDE = v?.ativo ? v.desde || null : null;
+  return !!v?.ativo;
+}
+async function ligarPonto(ativo, render) {
+  if (!confirm(ativo ? 'Ativar o ponto? A partir de hoje faltas, atrasos e alertas passam a contar para todos.' : 'Desativar o ponto? Faltas, atrasos e alertas param de contar e o ponto some das telas.')) return;
+  const { error } = await sb.from('configuracoes').upsert({ chave: 'ponto_ativo', valor: { ativo, desde: ativo ? today() : null } });
+  if (error) return toast(error.message);
+  toast(ativo ? 'Ponto ativado.' : 'Ponto desativado.'); location.reload();
+}
+
 async function config() {
   const { data } = await sb.from('configuracoes').select('valor').eq('chave', 'ponto_horarios').maybeSingle();
   return { ...PADRAO, ...(data?.valor || {}) };
@@ -59,7 +74,7 @@ export function analisarDia(dia, B, just, expediente, cfg, hoje = today()) {
 export function analisarPeriodo(pid, ini, fim, BAT, J, EXP, cfg, { agenteId = null, semConta = false } = {}) {
   const hoje = today(), dias = [], tot = { atrasos: 0, minAtraso: 0, estouros: 0, faltas: 0, incompletos: 0, saldo: 0, trab: 0, dias: 0 };
   const minhas = {}; for (const b of BAT) if (b.perfil_id === pid) (minhas[b.dia] ??= {})[b.tipo] = b;
-  for (let d = ini; d <= fim && d <= hoje; d = addD(d, 1)) {
+  for (let d = DESDE && DESDE > ini ? DESDE : ini; d <= fim && d <= hoje; d = addD(d, 1)) {
     const B = minhas[d] || {}, just = justDe(J, pid, d, agenteId), exp = !semConta && EXP.has(d);
     if (dow(d) === 0 && !Object.keys(B).length) continue;
     const r = analisarDia(d, B, just, exp, cfg, hoje); if (!r) continue;
@@ -81,7 +96,9 @@ async function carregar(ini, fim, pid = null) {
     sb.rpc('ponto_dias_expediente', { p_ini: ini, p_fim: fim }),
   ]);
   const erro = [b, j, e].find((r) => r.error)?.error; if (erro) throw erro;
-  return { BAT: b.data || [], J: j.data || [], EXP: new Set((e.data || []).map((x) => (typeof x === 'string' ? x : x.ponto_dias_expediente))) };
+  // antes da ativação do ponto nada conta: batidas e dias de expediente começam na data de ativação
+  const ok = (d) => !DESDE || d >= DESDE;
+  return { BAT: (b.data || []).filter((x) => ok(x.dia)), J: j.data || [], EXP: new Set((e.data || []).map((x) => (typeof x === 'string' ? x : x.ponto_dias_expediente)).filter(ok)) };
 }
 
 /* ---------- espelho (tabela do mês) ---------- */
@@ -153,6 +170,7 @@ function ligarRelogio() {
    ===================================================================================== */
 let MEU = null;
 export async function paginaMeuPonto(ctx) {
+  if (!(await pontoAtivo())) return '<div class="top"><div><h1>Meu ponto</h1></div></div><div class="card"><div class="empty">O ponto ainda não está ativo.</div></div>';
   const pid = ctx.perfil.id, mes = UIm.mes || mesAtual(), ini = `${mes}-01`, fim = fimMes(mes), hoje = today();
   await sincronizar().catch(() => {});
   const cfg = await config();
@@ -249,6 +267,9 @@ export function acoesMeuPonto(e, ctx, render) {
    ===================================================================================== */
 let G = null;
 export async function paginaPonto(ctx) {
+  const ativo = await pontoAtivo(), souSto = ctx.perfil.perfil === 'admin';
+  if (!ativo) return `<div class="top"><div><h1>Ponto</h1><div class="sub">Desativado: faltas, atrasos e alertas não são contados.</div></div></div>
+    <div class="card"><div class="empty" style="padding:18px 0">O ponto ainda não está ativo.${souSto ? '<br><br>Ative quando todos estiverem batendo o ponto. A contagem começa no dia da ativação.<br><br><button class="btn p" id="pgativar">Ativar o ponto</button>' : ''}</div></div>`;
   const gere = ['suporte', 'admin'].includes(ctx.perfil.perfil), mes = UI.mes || mesAtual(), ini = `${mes}-01`, fim = fimMes(mes), hoje = today();
   const cfg = await config();
   let D, ps, sol, med;
@@ -266,7 +287,7 @@ export async function paginaPonto(ctx) {
   const alertas = calcularAlertas();
   const abas = [['hoje', 'Hoje'], ['alertas', `Alertas${alertas.length ? ` (${alertas.length})` : ''}`], ['correcoes', `Correções${pendentes.length ? ` (${pendentes.length})` : ''}`], ['justificativas', 'Justificativas'], ['espelho', 'Espelho'], ['banco', 'Banco de horas']];
   const top = `<div class="top"><div><h1>Ponto</h1><div class="sub">${gere ? 'Presença, atrasos, faltas, correções e justificativas.' : ctx.perfil.perfil === 'lider' ? 'Ponto da sua equipe: ajuste batidas e decida as correções pedidas.' : 'Acompanhamento da presença.'} · ${nomeMes(mes)}</div></div>
-    <div class="ctrls"><select id="pgmes">${meses().map((m) => `<option value="${m}" ${m === mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select></div></div>
+    <div class="ctrls">${souSto ? '<button class="btn s" id="pgdesativar" title="Para de contar faltas, atrasos e alertas">Desativar ponto</button>' : ''}<select id="pgmes">${meses().map((m) => `<option value="${m}" ${m === mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select></div></div>
     <div class="segm mb" style="flex-wrap:wrap">${abas.map(([k, n]) => `<button data-pga="${k}" class="${UI.aba === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
   if (!P.length) return top + '<div class="card"><div class="empty">Nenhum agente, closer, suporte ou TI ativo.</div></div>';
   const corpo = { hoje: abaHoje, alertas: () => abaAlertas(alertas), correcoes: abaCorrecoes, justificativas: abaJustificativas, espelho: abaEspelho, banco: abaBanco }[UI.aba] || abaHoje;
@@ -401,6 +422,8 @@ function formLancar(pid, dia, render) {
 }
 
 export function acoesPonto(e, ctx, render) {
+  if (e.type === 'click' && e.target.closest('#pgativar')) return ligarPonto(true, render);
+  if (e.type === 'click' && e.target.closest('#pgdesativar')) return ligarPonto(false, render);
   if (ctx.rota !== 'pontogestao') return;
   if (e.type === 'change' && e.target.id === 'pgmes') { UI.mes = e.target.value; return render(); }
   if (e.type === 'change' && e.target.id === 'pgpes') { UI.pessoa = e.target.value; return render(); }
@@ -433,7 +456,7 @@ export function acoesPonto(e, ctx, render) {
 /* ---------- destaque no topo de todas as telas: próxima batida de hoje ---------- */
 export const BATEM = ['agente', 'closer', 'suporte', 'ti'];
 export async function proximaBatida(ctx) {
-  if (!BATEM.includes(ctx.perfil?.perfil) || dow(today()) === 0) return null;
+  if (!ctx.pontoAtivo || !BATEM.includes(ctx.perfil?.perfil) || dow(today()) === 0) return null;
   const { data, error } = await sb.from('ponto_batidas').select('tipo').eq('perfil_id', ctx.perfil.id).eq('dia', today());
   if (error) return null;
   const feitas = new Set((data || []).map((b) => b.tipo)), ordem = TIPOS.map(([k]) => k);
@@ -450,6 +473,7 @@ export async function faixaPonto(ctx, pb) {
 /* resumo para o suporte: alertas e pedidos de correção do mês */
 export async function resumoPontoSuporte() {
   try {
+    if (!(await pontoAtivo())) return '';
     const mes = mesAtual(), ini = `${mes}-01`, fim = fimMes(mes), cfg = await config();
     const [D, ps, sol, med] = await Promise.all([carregar(ini, today()), sb.rpc('ponto_pessoas'), sb.from('ponto_solicitacoes').select('perfil_id, status').eq('status', 'pendente'), sb.from('ponto_medidas').select('*').eq('mes', ini)]);
     if (ps.error) return '';

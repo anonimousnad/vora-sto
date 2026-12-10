@@ -27,7 +27,7 @@ import { conferirAniversario } from './festa.js';
 import { acoesEvolucao } from './evolucao.js';
 import { paginaMinhaProd, acoesMinhaProd } from './paginas/minhaprod.js';
 import { datasBR } from './datas.js';
-import { paginaMeuPonto, acoesMeuPonto, paginaPonto, acoesPonto, proximaBatida, faixaPonto } from './paginas/ponto.js';
+import { paginaMeuPonto, acoesMeuPonto, paginaPonto, acoesPonto, proximaBatida, faixaPonto, pontoAtivo } from './paginas/ponto.js';
 import { paginaInventario, acoesInventario, posInventario } from './paginas/inventario.js';
 import { setDonoNotif, lerNotif, limparNotif, marcarLidas } from './avisos.js';
 import { paginaMeusFeedbacks, paginaMinhasOcorrencias, acoesMeus } from './paginas/meus.js';
@@ -106,7 +106,7 @@ function shell(corpo) {
   return `<div class="mbar"><button id="mopen" aria-label="Abrir menu">${ic('menu')}</button>${LOGO(20)}<span class="sp"></span><button class="sino" data-sino aria-label="Notificações de hoje" title="Notificações de hoje"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0"/></svg><span class="sinobd" hidden></span></button></div>
  <div class="shell ${ctx.col ? 'col' : ''}"><aside class="side" id="side"><div class="brand"><span class="bfull">${LOGO(26)}</span><span class="bmini" aria-label="VORA STO"><svg viewBox="0 0 36 36" width="30" height="30" aria-hidden="true"><path d="M24.6 6.6A13.2 13.2 0 1 1 11.4 6.6" fill="none" stroke="#FF5A3C" stroke-width="5" stroke-linecap="round"/><circle cx="18" cy="4.6" r="2.8" fill="#F4F1EC"/></svg></span><button class="sino" data-sino aria-label="Notificações de hoje" title="Notificações de hoje"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0"/></svg><span class="sinobd" hidden></span></button><button class="colb" id="colbtn" aria-label="${ctx.col ? 'Expandir menu' : 'Recolher menu'}" title="${ctx.col ? 'Expandir menu' : 'Recolher menu'}">${ic('chev', 18)}</button></div>
  <nav class="nav">${GRUPOS.map(([gn, hs]) => {
-    const it = ROTAS.filter(([h]) => hs.includes(h) && pode(h) && !(h === 'eu' && (gn === 'Resultado') !== (p.perfil === 'agente')) && !(h === 'agente' && !['financeiro', 'suporte'].includes(p.perfil)));
+    const it = ROTAS.filter(([h]) => hs.includes(h) && pode(h) && (ctx.pontoAtivo || !(h === 'ponto' || (h === 'pontogestao' && p.perfil !== 'admin'))) && !(h === 'eu' && (gn === 'Resultado') !== (p.perfil === 'agente')) && !(h === 'agente' && !['financeiro', 'suporte'].includes(p.perfil)));
     return it.length ? `<div class="ng">${gn}</div>` + it.map(([h, n0, i]) => { const n = h === 'eu' && p.perfil !== 'agente' ? 'Perfil do agente' : n0; return `<a href="#${h}" title="${n}" class="${ctx.rota === h || (h === 'importacoes' && ctx.rota === 'alertas') ? 'on' : ''}">${ic(i)}<span>${n}</span>${h === 'ligacoes' && ctx.naoOuvidas ? `<span class="bd">${ctx.naoOuvidas}</span>` : ''}${h === 'funcionarios' && ctx.admPend ? `<span class="bd">${ctx.admPend}</span>` : ''}${h === 'importacoes' && ctx.pendencias ? `<span class="bd">${ctx.pendencias}</span>` : ''}${((h === 'head' && ctx.perfil.perfil !== 'agente') || (h === 'eu' && ctx.perfil.perfil === 'agente')) && ctx.pagamentos ? `<span class="bd">${ctx.pagamentos}</span>` : ''}</a>`; }).join('') : '';
   }).join('')}</nav>
  <div class="me"><span class="av">${esc(ini(p.nome))}</span><div><b>${esc(p.nome)}</b><span>${PERFIS[p.perfil].nome}${p.reserva ? ' · reserva' : ''}</span></div>${p.perfil === 'admin' && !demoAtivo() ? '<button id="verComo" title="Ver as telas de outro perfil com dados fictícios">Ver como</button>' : ''}<button id="vertour" title="Ver o tour do sistema">Tour</button><button id="sair">Sair</button></div></aside>
@@ -190,6 +190,7 @@ export async function render() {
   const anterior = ctx.rota;
   if (rota === 'liderancas' || rota === 'equipes') { history.replaceState(null, '', '#feedbacks'); return render(); }
   // quem bate ponto e ainda tem batida pendente hoje entra direto em Meu ponto
+  ctx.pontoAtivo = await pontoAtivo().catch(() => false);
   const pb = await proximaBatida(ctx).catch(() => null);
   const rotaIni = !rota && pb?.prox && pode('ponto') ? 'ponto' : rota;
   ctx.rota = pode(rotaIni) ? rotaIni : (PERFIS[ctx.perfil?.perfil]?.rotas[0] || 'resultados');
