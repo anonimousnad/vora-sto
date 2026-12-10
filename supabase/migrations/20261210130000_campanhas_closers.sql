@@ -1,4 +1,4 @@
--- VORA STO · Campanhas para closers e apuração por semana ou por dia.
+-- VORA STO · Campanhas para closers, escolha de quem participa (um, alguns ou todos) e apuração por semana ou por dia.
 --   Para closers, contam as contas em que o closer entrou como auxílio. O valor entra no salário dele como as promoções dos agentes.
 
 alter table public.promocoes drop constraint if exists promocoes_alvo_check;
@@ -6,6 +6,8 @@ alter table public.promocoes add constraint promocoes_alvo_check check (alvo in 
 alter table public.promocoes add column if not exists apuracao text not null default 'periodo';
 alter table public.promocoes drop constraint if exists promocoes_apuracao_check;
 alter table public.promocoes add constraint promocoes_apuracao_check check (apuracao in ('periodo', 'semana', 'dia'));
+-- quem participa: ids de agentes/closers (ou de heads); vazio = todos do público escolhido
+alter table public.promocoes add column if not exists pessoas uuid[];
 
 -- closer vê as campanhas e as próprias promoções
 drop policy if exists promo_ver on public.promocoes;
@@ -131,7 +133,8 @@ begin
                  case when p.alvo = 'heads' then l.id end lid
             from _c c left join liderancas l on l.equipe_id = c.equipe_id and l.ativo
            where c.data between p.inicio and p.fim and (p.equipes is null or c.equipe_id = any(p.equipes))
-             and (p.alvo <> 'heads' or l.id is not null) and (p.alvo <> 'closers' or c.auxiliar_id is not null)),
+             and (p.alvo <> 'heads' or l.id is not null) and (p.alvo <> 'closers' or c.auxiliar_id is not null)
+             and (p.pessoas is null or (case when p.alvo = 'heads' then l.id when p.alvo = 'closers' then c.auxiliar_id else c.agente_id end) = any(p.pessoas))),
         jan as (
           select b.*,
                  case coalesce(p.apuracao, 'periodo') when 'dia' then b.data when 'semana' then greatest(date_trunc('week', b.data)::date, p.inicio) else p.inicio end wi,

@@ -11,7 +11,7 @@ const COMO = ['Confirmado na call', 'Confirmado por WhatsApp', 'Confirmado na li
 const STAT = { andamento: ['em andamento', 'ln'], carencia: ['em carência', 'yl'], validacao: ['a validar', 'co'], revisao: ['conta saiu', 'co'], validada: ['validada', 'ok'], recusada: ['recusada', 'ln'], cancelada: ['cancelada', 'ln'] };
 const TIPO = { alto: 'Perfil alto ou altíssimo', rei: 'Rei da semana', imparavel: 'Agente imparável', ultima: 'Última do dia', faixas: 'Faixa de contas no período', pote: 'Pote de ouro', percentual: 'Percentual sobre o valor das contas', goal: 'Bônus a cada N contas' };
 const PERIODO = ['faixas', 'percentual', 'goal'];
-let R = [], PROMOS = [], EQS = [], CAN = {};
+let R = [], PROMOS = [], EQS = [], CAN = {}, PESS = { agentes: [], closers: [], heads: [] };
 
 export async function paginaPromocoes(ctx) {
   const pf = ctx.perfil.perfil;
@@ -24,12 +24,12 @@ export async function paginaPromocoes(ctx) {
   const [rg, pr, ag, ld, eq, pa] = await Promise.all([
     sb.from('promo_registros').select('*').eq('mes_pagamento', `${UI.mes}-01`).order('referencia', { ascending: false }),
     sb.from('promocoes').select('*').order('criado_em'),
-    sb.from('agentes').select('id, nome, equipe_id'),
-    sb.from('liderancas').select('id, nome, equipe_id'),
+    sb.from('agentes').select('id, nome, equipe_id, papel, ativo').order('nome'),
+    sb.from('liderancas').select('id, nome, equipe_id, ativo').order('nome'),
     sb.from('equipes').select('id, nome').order('ordem'),
     UI.mes === hoje.slice(0, 7) ? sb.rpc('pote_semana', { p_seg: esta }) : Promise.resolve({ data: null }),
   ]);
-  PROMOS = (pr.data || []).filter((x) => x.tipo !== 'pote' || CAN.pote); R = (rg.data || []).filter((r) => PROMOS.some((x) => x.id === r.promocao_id)); EQS = eq.data || [];
+  PROMOS = (pr.data || []).filter((x) => x.tipo !== 'pote' || CAN.pote); R = (rg.data || []).filter((r) => PROMOS.some((x) => x.id === r.promocao_id)); EQS = eq.data || []; PESS = { agentes: (ag.data || []).filter((a) => a.papel === 'agente'), closers: (ag.data || []).filter((a) => a.papel === 'closer'), heads: ld.data || [] };
   const quem = (r) => (r.agente_id ? (ag.data || []).find((a) => a.id === r.agente_id)?.nome : (ld.data || []).find((l) => l.id === r.lideranca_id)?.nome + ' (head)') || '';
   const promo = (r) => PROMOS.find((p) => p.id === r.promocao_id) || {};
   const quando = (r) => (/^\d{4}-\d{2}-\d{2}(#\d+)?$/.test(r.referencia) ? (promo(r).tipo === 'alto' ? fdy(r.referencia.slice(0, 10)) : null) : null) || (/^\d{4}-\d{2}-\d{2}$/.test(r.referencia) ? (['rei', 'imparavel', 'pote'].includes(promo(r).tipo) ? 'semana de ' + fdy(r.referencia) : fdy(r.referencia)) : r.referencia.split('..').map(fdy).join(' a '));
@@ -59,7 +59,8 @@ export async function paginaPromocoes(ctx) {
       : p.tipo === 'pote' ? `equipes; meta do dia ${p.parametros.ponto_meta} pts e alto ${p.parametros.ponto_alto} pts (${brl0(p.parametros.cofre_meta)} e ${brl0(p.parametros.cofre_alto)} no cofre); mínimo ${p.parametros.minimo} pts; ${p.parametros.pct_agente}% / ${p.parametros.pct_escritorio}% / ${p.parametros.pct_time}% happy hour`
       : (p.tipo === 'percentual' ? `${String(p.parametros.pct).replace('.', ',')}% sobre o valor de cada conta do período`
         : p.tipo === 'goal' ? `${brl0(p.parametros.valor)} a cada ${p.parametros.a_cada} contas (acumula)`
-        : (p.parametros.faixas || []).map((f) => `${f.min} contas: ${brl0(f.valor)}`).join(' · ')) + (p.alvo === 'heads' ? ' (para os heads, contas da equipe)' : p.alvo === 'closers' ? ' (para os closers, contas em que entrou como auxílio)' : '') + (p.apuracao === 'semana' ? ' · por semana' : p.apuracao === 'dia' ? ' · por dia' : '');
+        : (p.parametros.faixas || []).map((f) => `${f.min} contas: ${brl0(f.valor)}`).join(' · ')) + (p.alvo === 'heads' ? ' (para os heads, contas da equipe)' : p.alvo === 'closers' ? ' (para os closers, contas em que entrou como auxílio)' : '') + (p.apuracao === 'semana' ? ' · por semana' : p.apuracao === 'dia' ? ' · por dia' : '')
+        + (p.pessoas?.length ? ` · só ${p.pessoas.map((id) => (PESS[p.alvo] || []).find((x) => x.id === id)?.nome).filter(Boolean).join(', ')}` : '');
     corpo = `<div class="card">${CAN.cria ? '<div class="row mb"><span class="sp"></span><button class="btn p s" id="pnova">Nova campanha do mês</button></div>' : ''}
       ${PROMOS.map((p) => `<div class="prow"><div class="prt"><b>${esc(p.nome)}</b>${p.ativo ? '' : ' <span class="tag ln">encerrada</span>'}<span class="sm">${esc(desc(p))}</span>
         <span class="sm mut">${p.inicio || p.fim ? `${p.inicio ? fdy(p.inicio) : '…'} a ${p.fim ? fdy(p.fim) : 'sem fim'}` : 'contínua'} · ${p.equipes ? p.equipes.map((e) => esc(EQS.find((x) => x.id === e)?.nome || e)).join(', ') : 'todas as equipes'}${['imparavel', 'ultima', 'rei', 'pote', ...PERIODO].includes(p.tipo) ? ' · 3 dias úteis de carência' : ''}</span></div>
@@ -133,6 +134,7 @@ function formPromo(render, p) {
     ${fixa ? campos : `<div class="fr"><label class="f">De<input type="date" id="ppi" required value="${p?.inicio || ''}"></label><label class="f">Até<input type="date" id="ppf" required value="${p?.fim || ''}"></label></div>
     <div class="f"><span>Para</span><div class="row" style="gap:16px;margin-top:6px"><label class="row" style="gap:6px"><input type="radio" name="ppa" value="agentes" ${!p?.alvo || p.alvo === 'agentes' ? 'checked' : ''} style="width:auto"> Agentes</label><label class="row" style="gap:6px"><input type="radio" name="ppa" value="heads" ${p?.alvo === 'heads' ? 'checked' : ''} style="width:auto"> Heads (contas da equipe)</label><label class="row" style="gap:6px"><input type="radio" name="ppa" value="closers" ${p?.alvo === 'closers' ? 'checked' : ''} style="width:auto"> Closers (contas em que entrou como auxílio)</label></div></div>
     <label class="f">Apuração<select id="ppap"><option value="periodo" ${(p?.apuracao || 'periodo') === 'periodo' ? 'selected' : ''}>No período inteiro</option><option value="semana" ${p?.apuracao === 'semana' ? 'selected' : ''}>Por semana (segunda a domingo)</option><option value="dia" ${p?.apuracao === 'dia' ? 'selected' : ''}>Por dia</option></select></label>
+    <div class="f"><span>Quem participa</span><div class="row" style="gap:8px;margin-top:4px"><button type="button" class="lgh" id="pptodos">Marcar todos</button><button type="button" class="lgh" id="ppnenhum">Desmarcar todos</button></div><div class="chips" id="pppes" style="margin-top:6px"></div></div>
     <p class="sm mut" style="margin:-4px 0 0">Por semana ou por dia, a pessoa pode ganhar a promoção em cada semana ou em cada dia do período.</p>
     <div class="f"><span>Equipes</span><div class="chips" style="margin-top:6px">${EQS.map((e) => `<label class="chip nb" style="cursor:pointer"><input type="checkbox" name="ppe" value="${e.id}" ${!p?.equipes || p.equipes.includes(e.id) ? 'checked' : ''} style="margin:0 6px 0 0">${esc(e.nome)}</label>`).join('')}</div></div>
     <div class="f ppk" data-k="faixas"><span>Faixas (vale a mais alta que a pessoa alcançar)</span><div id="ppfx">${faixas.map((f) => `<div class="row ppf" style="gap:8px;margin-top:6px"><input class="fmin" inputmode="numeric" placeholder="contas" value="${f.min}" style="width:110px"><span class="sm mut">contas =</span><input class="fval" inputmode="decimal" placeholder="R$" value="${f.valor}" style="width:140px"></div>`).join('')}</div><button type="button" class="lgh" id="ppmais" style="margin-top:6px">+ faixa</button></div>`}
@@ -141,6 +143,18 @@ function formPromo(render, p) {
   const tipoAtual = () => $('#ppt')?.value || tp0;
   const mostra = () => document.querySelectorAll('.ppk').forEach((d) => { d.style.display = d.dataset.k === tipoAtual() ? '' : 'none'; });
   if (!fixa) { mostra(); $('#ppt')?.addEventListener('change', mostra); }
+  // quem participa: lista do público escolhido (agentes, heads ou closers); sem nada salvo = todos
+  const alvoAtual = () => document.querySelector('[name=ppa]:checked')?.value || 'agentes';
+  let alvoIni = p?.alvo || 'agentes';
+  const pessoasHtml = () => { const al = alvoAtual(), L = (PESS[al] || []).filter((x) => x.ativo !== false || p?.pessoas?.includes(x.id));
+    const marcado = (id) => (al === alvoIni && p?.pessoas ? p.pessoas.includes(id) : true);
+    $('#pppes').innerHTML = L.map((x) => `<label class="chip nb" style="cursor:pointer"><input type="checkbox" name="ppp" value="${x.id}" ${marcado(x.id) ? 'checked' : ''} style="margin:0 6px 0 0">${esc(x.nome)}${al === 'heads' ? ` <span class="mut">· ${esc(EQS.find((e) => e.id === x.equipe_id)?.nome || '')}</span>` : ''}</label>`).join('') || '<span class="sm mut">Ninguém cadastrado.</span>'; };
+  if (!fixa) {
+    pessoasHtml();
+    document.querySelectorAll('[name=ppa]').forEach((r) => r.addEventListener('change', () => { alvoIni = null; pessoasHtml(); }));
+    $('#pptodos').addEventListener('click', () => document.querySelectorAll('[name=ppp]').forEach((c) => { c.checked = true; }));
+    $('#ppnenhum').addEventListener('click', () => document.querySelectorAll('[name=ppp]').forEach((c) => { c.checked = false; }));
+  }
   $('#ppmais')?.addEventListener('click', () => $('#ppfx').insertAdjacentHTML('beforeend', '<div class="row ppf" style="gap:8px;margin-top:6px"><input class="fmin" inputmode="numeric" placeholder="contas" style="width:110px"><span class="sm mut">contas =</span><input class="fval" inputmode="decimal" placeholder="R$" style="width:140px"></div>'));
   $('#fpr').addEventListener('submit', async (ev) => {
     ev.preventDefault(); const err = $('#pperr'); const num = (s) => +String(s).trim().replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.');
@@ -163,7 +177,9 @@ function formPromo(render, p) {
       if (!fx.length) return (err.textContent = 'Informe ao menos uma faixa (contas e valor).');
       par = { faixas: fx };
       }
-      dados = { nome, tipo: tp, inicio: ini, fim, alvo: document.querySelector('[name=ppa]:checked').value, apuracao: $('#ppap').value, equipes: eqs.length === EQS.length ? null : eqs, parametros: par };
+      const todasP = [...document.querySelectorAll('[name=ppp]')], escolhidas = todasP.filter((c) => c.checked).map((c) => c.value);
+      if (!escolhidas.length) return (err.textContent = 'Escolha quem participa.');
+      dados = { nome, tipo: tp, inicio: ini, fim, alvo: document.querySelector('[name=ppa]:checked').value, apuracao: $('#ppap').value, pessoas: escolhidas.length === todasP.length ? null : escolhidas, equipes: eqs.length === EQS.length ? null : eqs, parametros: par };
     }
     const r = p ? await sb.from('promocoes').update(dados).eq('id', p.id) : await sb.from('promocoes').insert(dados);
     if (r.error) return (err.textContent = r.error.message);
