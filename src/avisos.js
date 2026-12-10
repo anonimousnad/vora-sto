@@ -116,7 +116,7 @@ export function somDinheiro() {
 
 /* Pote de ouro: 1x por dia, o saldo do cofre e quem está em 1º na semana (heads, agentes, diretoria e suporte) */
 export async function avisoPote(ctx) {
-  const p = ctx.perfil; if (!p || !['lider', 'agente', 'diretoria', 'suporte'].includes(p.perfil)) return;
+  const p = ctx.perfil; if (!p || !['lider', 'agente', 'diretoria', 'suporte', 'admin'].includes(p.perfil)) return;
   const k = `sto.pote.${p.id}.${new Date().toLocaleDateString('sv')}`;
   try { if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch { return; }   // marca antes, para não repetir
   const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
