@@ -57,6 +57,7 @@ export async function conferirAvisos(ctx, contarPagamentos) {
   }
   if (['suporte', 'lider', 'diretoria', 'admin'].includes(p.perfil)) { await feriasDoDia(p); await aniversariosDoDia(p); }
   if (['admin', 'diretoria'].includes(p.perfil)) await promocoesNovas(p);
+  if (['agente', 'closer', 'lider'].includes(p.perfil)) await pagamentosSemanais(p);
   E.desde = agora;
   for (const t of tar.slice(0, 3)) aviso('Tarefa nova para você', t.titulo + (t.prazo ? ` · prazo ${t.prazo.slice(8, 10)}/${t.prazo.slice(5, 7)}` : ''), 'tarefas');
   if (tar.length > 3) aviso(`Mais ${tar.length - 3} tarefas novas`, '', 'tarefas');
@@ -74,6 +75,24 @@ export async function conferirAvisos(ctx, contarPagamentos) {
     }
     E.vendas = ven.total;
   }
+}
+
+/* folha semanal: quando o financeiro marca a promoção como paga, avisa quem recebeu (agente, closer ou head), com som de dinheiro */
+async function pagamentosSemanais(p) {
+  const k = `sto.pagosem.${p.id}`; let desde = null;
+  try { desde = localStorage.getItem(k); } catch { /* ok */ }
+  desde ||= new Date(Date.now() - 3 * 864e5).toISOString();   // primeira vez: o que foi pago nos últimos 3 dias
+  let q = sb.from('promo_registros').select('valor, pago_em, detalhe, promocoes(nome)').gt('pago_em', desde).order('pago_em');
+  q = p.perfil === 'lider' ? q.eq('lideranca_id', p.lideranca_id) : q.eq('agente_id', p.agente_id);
+  if (p.perfil === 'lider' ? !p.lideranca_id : !p.agente_id) return;
+  const { data, error } = await q.then((r) => r, () => ({ error: true }));
+  if (error || !data) return;
+  if (data.length) {
+    try { localStorage.setItem(k, data[data.length - 1].pago_em); } catch { /* ok */ }
+    const tot = data.reduce((s, x) => s + +x.valor, 0), nomes = [...new Set(data.map((x) => x.promocoes?.nome).filter(Boolean))];
+    aviso(`Pagamento da folha semanal: ${brl(tot)}`, `${nomes.join(', ')}${data.length > 1 ? ` · ${data.length} promoções` : ''}. O financeiro marcou como pago.`, p.perfil === 'agente' ? 'eu' : 'head', 'venda');
+    somDinheiro();
+  } else if (!localStorage.getItem(k)) { try { localStorage.setItem(k, desde); } catch { /* ok */ } }
 }
 
 /* nome no sistema (sem nome real fora de Colaboradores): agente, conta ou avatar */
