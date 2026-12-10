@@ -66,7 +66,8 @@ export async function calcularMes(mes, opcoes = {}) {
   const nDe = (f) => contas.filter(f).length;
   const eqN = (id) => (eq.data || []).find((e) => e.id === id)?.nome || '';
   const contaDe = (f) => (pf.data || []).find((p) => p.ativo && f(p))?.id || null;
-  const promosDe = (benef) => (pr.data || []).filter((r) => r.benef === benef && r.status !== 'recusada' && r.status !== 'cancelada')
+  // closer: as promoções dele ficam gravadas pelo id de agente (ag:), as campanhas de closers também
+  const promosDe = (benef) => (pr.data || []).filter((r) => (r.benef === benef || (benef.startsWith('clo:') && r.benef === 'ag:' + benef.slice(4))) && r.status !== 'recusada' && r.status !== 'cancelada')
     .map((r) => ({ id: r.id, nome: r.promocoes?.nome || '', tipo: r.promocoes?.tipo, valor: +r.valor, status: r.status, detalhe: r.detalhe }));
   const alvoDe = { 'lid:': 'heads', 'clo:': 'closers', 'ag:': 'agentes' };
   const comPromos = (x, benef) => {

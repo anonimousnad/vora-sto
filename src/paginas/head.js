@@ -8,7 +8,7 @@ import { cardEvolucao } from '../evolucao.js';
 import { sb } from '../sb.js';
 import { vigentes, comissoesExtras } from '../calculo.js';
 import { blocoPagamento } from './pagamento.js';
-import { $, esc, ini, MES, today, toast, modal, closeM, lembrar } from '../ui.js';
+import { $, esc, ini, MES, today, toast, modal, closeM, lembrar, fdy } from '../ui.js';
 
 const UI = lembrar('head', { lid: null, mes: null, calc: '', calcN: '' }, ['lid', 'mes']);
 const brl = (v) => (v == null ? '—' : 'R$ ' + (+v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
@@ -82,6 +82,11 @@ export async function paginaHead(ctx) {
     const vivos = (pr.data || []).filter((x) => !['recusada', 'cancelada'].includes(x.status));
     PRm = vivos.filter((x) => x.lideranca_id === P.id);
     PReq = vivos.filter((x) => x.agente_id && (ags.data || []).some((a) => a.id === x.agente_id)).map((x) => ({ ...x, nome: (ags.data || []).find((a) => a.id === x.agente_id)?.nome || '' }));
+  } else if (P.tipo === 'closer') {
+    // closer: campanhas de closers (contas em que entrou como auxílio) somam ao salário quando validadas
+    await sb.rpc('gerar_promocoes', { p_mes: `${UI.mes}-01` });
+    const { data: pr } = await sb.from('promo_registros').select('*, promocoes(nome)').eq('mes_pagamento', `${UI.mes}-01`).eq('agente_id', P.id).order('referencia');
+    PRm = (pr || []).filter((x) => !['recusada', 'cancelada'].includes(x.status));
   }
   const promoOk = PRm.filter((x) => x.status === 'validada').reduce((s2, x) => s2 + +x.valor, 0), promoParc = PRm.filter((x) => x.status !== 'validada').reduce((s2, x) => s2 + +x.valor, 0);
   R.total += promoOk;
@@ -126,6 +131,8 @@ export async function paginaHead(ctx) {
     <div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(11em,1fr))">
     ${kpi('Salário fixo', P.sal == null ? '—' : brl(P.sal), P.sal == null ? 'ainda não definido' : '')}${kpi('Comissão', brl(R.comissao), nComissao + (extT ? ` · inclui ${EXT.map((x) => esc(x.nome) + ' ' + brl0(x.valor)).join(', ')}` : ''))}${PRm.length ? kpi('Promoções', brl(promoOk), promoParc ? `+ ${brl0(promoParc)} em validação` : 'validadas') : ''}${kpi('Valor total', brl(R.total), P.sal == null ? 'só a comissão, sem o salário' : 'salário + comissão' + (promoOk ? ' + promoções' : ''), 'hl')}</div>`;
   const STp = { andamento: ['em andamento', 'ln'], carencia: ['validação em andamento', 'yl'], validacao: ['validação em andamento', 'yl'], revisao: ['em revisão', 'co'], validada: ['validada', 'ok'] };
+  const minhasPromos = P.tipo === 'closer' && PRm.length ? `<div class="card mb"><div class="row mb"><h2 style="margin:0">Promoções de ${nomeMes(UI.mes)}</h2><span class="sp"></span><span class="sm"><b>${brl0(promoOk)}</b> validadas${promoParc ? ` · <span class="mut">${brl0(promoParc)} em validação</span>` : ''}</span></div>
+    ${PRm.map((x) => `<div class="prow"><div class="prt"><b>${esc(x.promocoes?.nome || '')}</b><span class="sm mut">${esc(x.detalhe || '')}${x.status === 'carencia' && x.libera_em ? ` · entra no salário em ${fdy(x.libera_em)}` : ''}</span></div><div class="prv"><b>${brl0(x.valor)}</b><span class="tag ${STp[x.status][1]}">${STp[x.status][0]}</span></div></div>`).join('')}</div>` : '';
   const eqPromos = P.tipo === 'head' && PReq.length ? `<div class="card mb"><div class="row mb"><h2 style="margin:0">Promoções da equipe</h2><span class="sp"></span><span class="sm"><b>${brl0(PReq.filter((x) => x.status === 'validada').reduce((s2, x) => s2 + +x.valor, 0))}</b> validadas · <span class="mut">${brl0(PReq.filter((x) => x.status !== 'validada').reduce((s2, x) => s2 + +x.valor, 0))} em validação</span></span></div>
     ${PReq.map((x) => `<div class="prow"><div class="prt"><b>${esc(x.nome)}</b><span class="sm">${esc(x.promocoes?.nome || '')}</span><span class="sm mut">${esc(x.detalhe || '')}</span></div><div class="prv"><b>${brl0(x.valor)}</b><span class="tag ${STp[x.status][1]}">${STp[x.status][0]}</span></div></div>`).join('')}</div>` : '';
 
@@ -157,7 +164,7 @@ export async function paginaHead(ctx) {
 
   const pag = P.tipo === 'sto' || perfil !== 'admin' ? await blocoPagamento(ctx) : '';
   const evo = P.tipo === 'head' ? await cardEvolucao({ modo: 'head', equipeId: P.equipe_id, equipeNome: P.escopo }) : '';
-  return `${top}${pag}${cab}${prodCl}${blocos}${metasCard}${evo}${eqPromos}<div class="grid g2">${calc}${hist}</div>`;
+  return `${top}${pag}${cab}${prodCl}${blocos}${metasCard}${minhasPromos}${evo}${eqPromos}<div class="grid g2">${calc}${hist}</div>`;
 }
 
 function linhasCalc() {
