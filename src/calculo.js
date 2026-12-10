@@ -83,10 +83,13 @@ export async function calcularMes(mes, opcoes = {}) {
   // salário próprio de cada agente (Financeiro); sem ele, vale o salário padrão da regra dos agentes
   const { data: RA } = await sb.from('remuneracao_agente').select('agente_id, salario');
   // salário da ficha (Funcionários, cadastrado pelo suporte): vale quando não há salário definido no Financeiro
-  const { data: FS } = await sb.from('funcionarios').select('agente_id, perfil_id, salario, status').not('salario', 'is', null).neq('status', 'desligado');
+  const { data: FS } = await sb.from('funcionarios').select('agente_id, perfil_id, nome, avatar, salario, status').not('salario', 'is', null).neq('status', 'desligado');
+  const Nk = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
   const { data: PFL } = await sb.from('perfis').select('id, lideranca_id').not('lideranca_id', 'is', null);
   const fichaAg = (id) => { const f = (FS || []).find((x) => x.agente_id === id); return f ? +f.salario : null; };
-  const fichaLid = (lid) => { const ps = (PFL || []).filter((x) => x.lideranca_id === lid).map((x) => x.id); const f = (FS || []).find((x) => x.perfil_id && ps.includes(x.perfil_id)); return f ? +f.salario : null; };
+  // head: ficha ligada à conta do head, ou ficha cujo nome no sistema (ou nome) é o nome do head
+  const fichaLid = (lid) => { const ps = (PFL || []).filter((x) => x.lideranca_id === lid).map((x) => x.id), nm = Nk((ld.data || []).find((l) => l.id === lid)?.nome);
+    const f = (FS || []).find((x) => x.perfil_id && ps.includes(x.perfil_id)) || (FS || []).find((x) => !x.agente_id && nm && [Nk(x.avatar), Nk(x.nome)].includes(nm)); return f ? +f.salario : null; };
   // agente: salário próprio (Financeiro) → salário da ficha → salário padrão da regra dos agentes
   const salDe = (id) => { const r = (RA || []).find((x) => x.agente_id === id); return r?.salario != null ? +r.salario : fichaAg(id) ?? salA; };
   // banco ainda sem as colunas da regra do closer: busca o básico para a folha não perder agentes e closers
@@ -171,6 +174,8 @@ export async function calcularMes(mes, opcoes = {}) {
       if (f.agente_id || FORA.includes(f.cargo)) continue;
       const conta = (pf2.data || []).find((p) => p.id === f.perfil_id);
       if (conta && ['admin', 'lider', 'agente', 'closer'].includes(conta.perfil)) continue;
+      // ficha de head que ainda não está ligada à conta: o nome no sistema é o nome do head → já está na equipe dele
+      if ((ld.data || []).some((l) => [Nk(f.avatar), Nk(f.nome)].includes(Nk(l.nome)))) continue;
       const ativo = f.status === 'ativo' || (f.status === 'desligado' && f.desligamento && f.desligamento >= ini2);
       if (!ativo || (f.admissao && f.admissao > fimMes)) continue;
       // nome real só em Funcionários: aqui vale o nome no sistema (avatar ou conta); sem nenhum, o código da ficha
