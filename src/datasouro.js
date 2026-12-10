@@ -12,12 +12,11 @@ export function datasDeOuro(contas, n = 4) {
 }
 
 export function cardDatasOuro(contas, { sub = '', classe = 'mb' } = {}) {
-  const { top, comData, total } = datasDeOuro(contas), mx = Math.max(1, ...top.map((x) => x.n));
+  const { top, comData } = datasDeOuro(contas), mx = Math.max(1, ...top.map((x) => x.n));
   const corpo = !comData
     ? '<div class="empty" style="padding:12px 0">Sem dados</div>'
     : `<div class="dour">${top.map((x, i) => `<div class="dourl${i === 0 ? ' top' : ''}"><span class="dourp">${i + 1}º</span>
         <div class="dourt"><b>${fdy(x.d)} <span class="mut">(${WD[new Date(x.d + 'T12:00:00').getDay()]})</span></b><i style="width:${Math.round(x.n / mx * 100)}%"></i></div>
-        <span class="dourv"><b>${x.n} conta${x.n === 1 ? '' : 's'}</b></span></div>`).join('')}</div>
-      <p class="sm mut" style="margin:8px 0 0">Data em que o lead entrou no CRM · ${comData} de ${total} contas com a data de criação preenchida.</p>`;
+        <span class="dourv"><b>${x.n} conta${x.n === 1 ? '' : 's'}</b></span></div>`).join('')}</div>`;
   return `<div class="card ${classe} dourc"><div class="row" style="gap:8px"><h2 style="margin:0">★ Datas de ouro</h2><span class="sp"></span><span class="sm mut">${esc(sub)}</span></div><div style="margin-top:10px">${corpo}</div></div>`;
 }
