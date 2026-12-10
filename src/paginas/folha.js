@@ -5,13 +5,14 @@ import { sb } from '../sb.js';
 import { $, esc, MES, today, toast, modal, closeM, fdt, lembrar } from '../ui.js';
 import { calcularMes } from '../calculo.js';
 
-const UI = lembrar('folha', { mes: null }, ['mes']);
+const UI = lembrar('folha', { mes: null, vis: 'mes', sem: null }, ['mes', 'vis', 'sem']);
 const brl = (v) => 'R$ ' + (+v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const nomeMes = (m) => `${MES[+m.slice(5) - 1]} de ${m.slice(0, 4)}`;
 const MOTIVOS = { desconto: ['Multa', 'Falta', 'Adiantamento', 'Outro'], acrescimo: ['Valor faltante', 'Bônus', 'Outro'] };
 const ORDEM = { STO: 0, Head: 1, Closer: 2, Agente: 3 };
 let F = null, ITENS = [];
 
+const descDe = (c) => (c.descontos || []).reduce((s, d) => s + (+d.valor || 0), 0);
 const somaAj = (aj) => (aj || []).reduce((s, a) => s + (a.tipo === 'desconto' ? -a.valor : a.valor), 0);
 const totalDe = (calc, aj) => Math.round(((calc.total || 0) + somaAj(aj)) * 100) / 100;
 const situacao = (i) => i.status === 'previa' ? (i.perfil_id ? ['prévia', 'ln'] : ['sem conta no sistema', 'ln'])
@@ -24,14 +25,59 @@ function fotoDe(x) {
     total: Math.round(x.total * 100) / 100, regraOk: x.regraOk };
 }
 
-export async function paginaFolha() {
+/* ---------- folha semanal: promoções pagas na semana (fora do salário) ---------- */
+const segDe = (iso) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.toLocaleDateString('sv'); };
+const somaD = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv'); };
+const dm = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+// data do fato de cada registro: "a..b" → b; "aaaa-mm-dd" ou "aaaa-mm-dd#k" → a data
+const dataRef = (r) => { const s = String(r.referencia || ''); return s.includes('..') ? s.split('..')[1] : s.slice(0, 10); };
+const STATP = { andamento: ['em andamento', 'ln'], carencia: ['em carência', 'yl'], validacao: ['em validação', 'yl'], revisao: ['em revisão', 'co'], validada: ['validada', 'ok'] };
+let SEM = [];
+
+async function folhaSemanal(ctx, abas) {
+  const hoje = today(); UI.sem ||= segDe(somaD(hoje, -7));
+  const semanas = [...Array(10)].map((_, i) => somaD(segDe(hoje), -7 * i));
+  const pagar = ['financeiro', 'diretoria'].includes(ctx.perfil.perfil);
+  const meses = [-1, 0, 1].map((k) => { const d = new Date(+UI.sem.slice(0, 4), +UI.sem.slice(5, 7) - 1 + k, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`; });
+  const [pr, ag, ld, po] = await Promise.all([
+    sb.from('promo_registros').select('*, promocoes(nome, tipo, pagamento)').in('mes_pagamento', meses),
+    sb.from('agentes').select('id, nome, papel, equipe_id'), sb.from('liderancas').select('id, nome, equipe_id'),
+    UI.sem <= somaD(hoje, -7) ? sb.rpc('pote_semana', { p_seg: UI.sem }) : Promise.resolve({ data: null }),
+  ]);
+  if (pr.error) return `<div class="card">Não foi possível carregar: ${esc(pr.error.message)}</div>`;
+  SEM = (pr.data || []).filter((r) => r.promocoes?.pagamento === 'semanal' && !['recusada', 'cancelada'].includes(r.status) && segDe(dataRef(r)) === UI.sem);
+  const quem = (r) => (r.agente_id ? (ag.data || []).find((a) => a.id === r.agente_id) : null) || (r.lideranca_id ? { ...(ld.data || []).find((l) => l.id === r.lideranca_id), papel: 'head' } : null) || { nome: '—' };
+  const grupos = {}; for (const r of SEM) { const q = quem(r), k = r.benef; (grupos[k] ??= { q, itens: [] }).itens.push(r); }
+  const G = Object.values(grupos).sort((a, b) => a.q.nome.localeCompare(b.q.nome));
+  const soma = (L, f) => L.filter(f).reduce((s, r) => s + +r.valor, 0);
+  const val = (r) => r.status === 'validada', pago = (r) => !!r.pago_em;
+  const kpi = (l, v, n, cls = '') => `<div class="kpi ${cls}"><div class="l">${l}</div><div class="v">${v}</div>${n ? `<div class="n">${n}</div>` : ''}</div>`;
+  const P = po.data, venc = P?.vencedor, happy = venc && P.happy_hour != null ? +P.happy_hour : null;
+  const top = `<div class="top"><div><h1>Folha</h1><div class="sub">Promoções semanais: pagas na semana, fora da folha de salário.</div></div>
+    <div class="ctrls">${abas}<select id="fosem" aria-label="Semana">${semanas.map((s) => `<option value="${s}" ${s === UI.sem ? 'selected' : ''}>${dm(s)} a ${dm(somaD(s, 6))}${s === segDe(hoje) ? ' (esta semana)' : ''}</option>`).join('')}</select></div></div>`;
+  const lista = G.length ? G.map(({ q, itens }) => { const aPagar = itens.filter((r) => val(r) && !pago(r)), pagos = itens.filter(pago);
+    return `<div class="card mb"><div class="row" style="gap:8px;flex-wrap:wrap"><h2 style="margin:0">${esc(q.nome)}</h2><span class="sm mut">${q.papel === 'closer' ? 'Closer' : q.papel === 'head' ? 'Head' : 'Agente'}</span><span class="sp"></span>
+      <span class="sm">a pagar <b>${brl(soma(aPagar, () => true))}</b>${pagos.length ? ` · pago ${brl(soma(pagos, () => true))}` : ''}</span>
+      ${pagar && aPagar.length ? `<button class="btn s p" data-fspaga="${aPagar.map((r) => r.id).join(',')}">Marcar como pago</button>` : ''}${pagar && pagos.length ? `<button class="btn s" data-fsdesf="${pagos.map((r) => r.id).join(',')}">Desfazer pago</button>` : ''}</div>
+      ${itens.sort((a, b) => dataRef(a).localeCompare(dataRef(b))).map((r) => `<div class="prow"><div class="prt"><b>${esc(r.promocoes?.nome || '')}</b><span class="sm mut">${esc(r.detalhe || '')}</span></div>
+        <div class="prv"><b>${brl(r.valor)}</b>${pago(r) ? `<span class="tag ok">pago ${dm(new Date(r.pago_em).toLocaleDateString('sv'))}</span>` : `<span class="tag ${STATP[r.status]?.[1] || 'ln'}">${STATP[r.status]?.[0] || r.status}</span>`}</div></div>`).join('')}</div>`; }).join('')
+    : '<div class="card mb"><div class="empty">Nenhuma promoção semanal nesta semana.</div></div>';
+  return `${top}<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">
+      ${kpi('A pagar', brl(soma(SEM, (r) => val(r) && !pago(r))), 'validadas e ainda não pagas', 'hl')}${kpi('Já pago', brl(soma(SEM, pago)))}${kpi('Em validação', brl(soma(SEM, (r) => !val(r))), 'entram quando forem validadas')}
+      ${happy != null ? kpi('Happy hour do pote', brl(happy), `${esc(venc.nome)} · fora das pessoas`) : ''}</div>${lista}
+    <p class="sm mut">Entram aqui as promoções marcadas como "folha semanal" (agente imparável, perfil alto/altíssimo, pote de ouro, rei da semana e campanhas diárias de closers). A semana é a do fato (a conta, o dia ou a semana da promoção).</p>`;
+}
+
+export async function paginaFolha(ctx) {
+  const abas = `<div class="seg"><button class="${UI.vis !== 'semana' ? 'on' : ''}" data-fovis="mes">Mensal</button><button class="${UI.vis === 'semana' ? 'on' : ''}" data-fovis="semana">Semanal</button></div>`;
+  if (UI.vis === 'semana') return folhaSemanal(ctx, abas);
   const hoje = today();
   if (!UI.mes) { const d = new Date(+hoje.slice(0, 4), +hoje.slice(5, 7) - 2, 1); UI.mes = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; }
   const meses = [...Array(7)].map((_, i) => { const d = new Date(+hoje.slice(0, 4), +hoje.slice(5, 7) - 1 - i, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; });
   const [fm, fi] = await Promise.all([sb.from('folha_meses').select('*').eq('mes', `${UI.mes}-01`).maybeSingle(), sb.from('folha_itens').select('*').eq('mes', `${UI.mes}-01`)]);
   F = fm.data; ITENS = (fi.data || []).sort((a, b) => (ORDEM[a.papel] ?? 9) - (ORDEM[b.papel] ?? 9) || (a.equipe || '').localeCompare(b.equipe || '') || a.nome.localeCompare(b.nome));
   const top = `<div class="top"><div><h1>Folha</h1><div class="sub">Prévia, ajustes e confirmação do salário de cada pessoa.</div></div>
-    <div class="ctrls"><select id="fomes" aria-label="Mês">${meses.map((m) => `<option value="${m}" ${m === UI.mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select></div></div>`;
+    <div class="ctrls">${abas}<select id="fomes" aria-label="Mês">${meses.map((m) => `<option value="${m}" ${m === UI.mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select></div></div>`;
   if (!F) return `${top}<div class="card"><div class="empty" style="padding:30px 0">A folha de ${nomeMes(UI.mes)} ainda não foi preparada.<br><br><button class="btn p" id="foprep">Preparar a folha</button></div><p class="sm mut">O sistema monta a prévia com o cálculo de cada pessoa (fixo, comissão e promoções validadas). Depois você ajusta e dispara a confirmação.</p></div>`;
 
   const previa = F.status === 'aberta', n = (f) => ITENS.filter(f).length;
@@ -42,11 +88,12 @@ export async function paginaFolha() {
     : `${kpi('Confirmaram', n((i) => i.status === 'confirmada'))}${kpi('Contestaram', n((i) => i.status === 'contestada'))}${kpi('Aguardando', n((i) => i.status === 'enviada'), `${n((i) => i.status === 'enviada' && new Date(i.prazo) < new Date())} sem resposta no prazo`)}${kpi('Total da folha', brl(tot), F.status === 'fechada' ? 'fechada' : 'disparada em ' + fdt(new Date(F.disparada_em).toLocaleString('sv').replace(' ', 'T')), 'hl')}`;
   const linhas = ITENS.map((i) => { const s = situacao(i), aj = somaAj(i.ajustes);
     return `<button class="folr" data-foit="${i.id}"><span class="fot"><b>${esc(i.nome)}</b><small>${i.papel}${i.equipe ? ' · ' + esc(i.equipe) : ''}</small></span>
-      <span class="fon">${brl(i.calculo.total)}</span><span class="fon ${aj < 0 ? 'neg' : aj > 0 ? 'pos' : ''}">${aj ? (aj > 0 ? '+ ' : '− ') + brl(Math.abs(aj)) : '—'}</span><span class="fon"><b>${brl(i.total)}</b></span><span class="fos"><span class="tag ${s[1]}">${s[0]}</span></span></button>`; }).join('');
+      <span class="fon">${i.calculo.fixo != null ? brl(i.calculo.fixo) : '—'}</span><span class="fon">${brl(i.calculo.comissao || 0)}</span><span class="fon">${i.calculo.promoValidada ? brl(i.calculo.promoValidada) : '—'}</span>
+      <span class="fon ${descDe(i.calculo) ? 'neg' : ''}">${descDe(i.calculo) ? '− ' + brl(descDe(i.calculo)) : '—'}</span><span class="fon ${aj < 0 ? 'neg' : aj > 0 ? 'pos' : ''}">${aj ? (aj > 0 ? '+ ' : '− ') + brl(Math.abs(aj)) : '—'}</span><span class="fon"><b>${brl(i.total)}</b></span><span class="fos"><span class="tag ${s[1]}">${s[0]}</span></span></button>`; }).join('');
   const acoes = previa ? `<button class="btn s" id="forecalc">Atualizar a prévia</button><button class="btn p" id="fodisp">Disparar confirmação</button>` : '';
   return `${top}<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">${resumo}</div>
     <div class="card"><div class="row mb" style="gap:8px;flex-wrap:wrap"><h2 style="margin:0">${previa ? 'Prévia' : 'Respostas'}</h2><span class="sp"></span>${acoes}</div>
-    <div class="folh"><span>Pessoa</span><span>Cálculo</span><span>Ajustes</span><span>Total</span><span>Situação</span></div>${linhas}</div>
+    <div class="folh"><span>Pessoa</span><span>Fixo</span><span>Comissão</span><span>Promoções</span><span>Ocorrências</span><span>Ajustes</span><span>Total</span><span>Situação</span></div>${linhas}</div>
     ${previa ? `<p class="sm mut">Clique numa pessoa para ver o cálculo e lançar descontos ou acréscimos. "Atualizar a prévia" refaz o cálculo com os resultados e promoções de agora e mantém os ajustes.</p>` : `<p class="sm mut">Prazo de resposta: ${F.prazo_dias} dias. Quem contestou aparece com o motivo; corrija e reenvie só para essa pessoa.</p>`}`;
 }
 
@@ -118,6 +165,14 @@ async function disparar(render) {
 export async function acoesFolha(e, ctx, render) {
   if (ctx.rota !== 'folha') return;
   if (e.type === 'change' && e.target.id === 'fomes') { UI.mes = e.target.value; return render(); }
+  if (e.type === 'change' && e.target.id === 'fosem') { UI.sem = e.target.value; return render(); }
+  if (e.type === 'click' && e.target.closest('[data-fovis]')) { UI.vis = e.target.closest('[data-fovis]').dataset.fovis; return render(); }
+  if (e.type === 'click' && e.target.closest('[data-fspaga],[data-fsdesf]')) {
+    const b = e.target.closest('[data-fspaga],[data-fsdesf]'), paga = !!b.dataset.fspaga, ids = (b.dataset.fspaga || b.dataset.fsdesf).split(',');
+    if (!paga && !confirm('Desfazer o pagamento destas promoções?')) return;
+    const { error } = await sb.rpc('marcar_promos_pagas', { p_ids: ids, p_pago: paga }); if (error) return toast(error.message);
+    toast(paga ? 'Marcado como pago.' : 'Pagamento desfeito.'); return render();
+  }
   if (e.type !== 'click') return;
   const b = e.target.closest('button'); if (!b) return;
   if (b.id === 'foprep') return preparar(render, false);

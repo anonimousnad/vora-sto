@@ -76,7 +76,7 @@ export async function calcularMes(mes, opcoes = {}) {
     Promise.resolve({ data: [] }),
     opcoes.sto ? sb.from('remuneracao_conta').select('*') : Promise.resolve({ data: [] }),
     opcoes.contas ? sb.from('perfis').select('id, nome, perfil, lideranca_id, agente_id, ativo') : Promise.resolve({ data: [] }),
-    sb.from('promo_registros').select('*, promocoes(nome, tipo)').eq('mes_pagamento', ini),
+    sb.from('promo_registros').select('*, promocoes(nome, tipo, pagamento)').eq('mes_pagamento', ini),
     sb.from('promocoes').select('id, nome'),
     sb.from('comissoes_regras').select('*'),
   ]);
@@ -94,7 +94,8 @@ export async function calcularMes(mes, opcoes = {}) {
   const eqN = (id) => (eq.data || []).find((e) => e.id === id)?.nome || '';
   const contaDe = (f) => (pf.data || []).find((p) => p.ativo && f(p))?.id || null;
   // closer: as promoções dele ficam gravadas pelo id de agente (ag:), as campanhas de closers também
-  const promosDe = (benef) => (pr.data || []).filter((r) => (r.benef === benef || (benef.startsWith('clo:') && r.benef === 'ag:' + benef.slice(4))) && r.status !== 'recusada' && r.status !== 'cancelada')
+  // só as promoções pagas no salário; as semanais (imparável, alto, pote, rei, diárias de closers) vão na folha semanal
+  const promosDe = (benef) => (pr.data || []).filter((r) => r.promocoes?.pagamento !== 'semanal' && (r.benef === benef || (benef.startsWith('clo:') && r.benef === 'ag:' + benef.slice(4))) && r.status !== 'recusada' && r.status !== 'cancelada')
     .map((r) => ({ id: r.id, nome: r.promocoes?.nome || '', tipo: r.promocoes?.tipo, valor: +r.valor, status: r.status, detalhe: r.detalhe }));
   const alvoDe = { 'lid:': 'heads', 'clo:': 'closers', 'ag:': 'agentes' };
   const comPromos = (x, benef) => {

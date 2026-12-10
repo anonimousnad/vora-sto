@@ -60,6 +60,7 @@ export async function paginaPromocoes(ctx) {
       : (p.tipo === 'percentual' ? `${String(p.parametros.pct).replace('.', ',')}% sobre o valor de cada conta do período`
         : p.tipo === 'goal' ? `${brl0(p.parametros.valor)} a cada ${p.parametros.a_cada} contas (acumula)`
         : (p.parametros.faixas || []).map((f) => `${f.min} contas: ${brl0(f.valor)}`).join(' · ')) + (p.alvo === 'heads' ? ' (para os heads, contas da equipe)' : p.alvo === 'closers' ? ' (para os closers, contas em que entrou como auxílio)' : '') + (p.apuracao === 'semana' ? ' · por semana' : p.apuracao === 'dia' ? ' · por dia' : '')
+        + (p.pagamento === 'semanal' ? ' · folha semanal' : ' · no salário')
         + (p.pessoas?.length ? ` · só ${p.pessoas.map((id) => (PESS[p.alvo] || []).find((x) => x.id === id)?.nome).filter(Boolean).join(', ')}` : '');
     corpo = `<div class="card">${CAN.cria ? '<div class="row mb"><span class="sp"></span><button class="btn p s" id="pnova">Nova campanha do mês</button></div>' : ''}
       ${PROMOS.map((p) => `<div class="prow"><div class="prt"><b>${esc(p.nome)}</b>${p.ativo ? '' : ' <span class="tag ln">encerrada</span>'}<span class="sm">${esc(desc(p))}</span>
@@ -131,11 +132,12 @@ function formPromo(render, p) {
     : `<div class="fr"><label class="f">Depois das<input id="pp_apos" type="time" value="${p.parametros.apos}"></label><label class="f">Prêmio (R$)<input id="pp_valor" inputmode="decimal" value="${p.parametros.valor}"></label></div>`;
   modal(`<h2>${p ? 'Editar promoção' : 'Nova campanha do mês'}</h2><p class="sm mut" style="margin-top:0">${p ? '' : 'Promoção com período definido, só para este mês. Comissões fixas ficam em Financeiro → Comissões.'}</p><form class="form" id="fpr">
     <label class="f">Nome<input id="ppn" required maxlength="80" value="${esc(p?.nome || '')}" placeholder="Ex.: Campanha de Natal"></label>
-    ${fixa ? campos : `<div class="fr"><label class="f">De<input type="date" id="ppi" required value="${p?.inicio || ''}"></label><label class="f">Até<input type="date" id="ppf" required value="${p?.fim || ''}"></label></div>
+    ${fixa ? campos + `<label class="f">Pagamento<select id="pppag"><option value="salario" ${p.pagamento !== 'semanal' ? 'selected' : ''}>No salário (folha do mês)</option><option value="semanal" ${p.pagamento === 'semanal' ? 'selected' : ''}>Na folha semanal</option></select></label>` : `<div class="fr"><label class="f">De<input type="date" id="ppi" required value="${p?.inicio || ''}"></label><label class="f">Até<input type="date" id="ppf" required value="${p?.fim || ''}"></label></div>
     <div class="f"><span>Para</span><div class="row" style="gap:16px;margin-top:6px"><label class="row" style="gap:6px"><input type="radio" name="ppa" value="agentes" ${!p?.alvo || p.alvo === 'agentes' ? 'checked' : ''} style="width:auto"> Agentes</label><label class="row" style="gap:6px"><input type="radio" name="ppa" value="heads" ${p?.alvo === 'heads' ? 'checked' : ''} style="width:auto"> Heads (contas da equipe)</label><label class="row" style="gap:6px"><input type="radio" name="ppa" value="closers" ${p?.alvo === 'closers' ? 'checked' : ''} style="width:auto"> Closers (contas em que entrou como auxílio)</label></div></div>
     <label class="f">Apuração<select id="ppap"><option value="periodo" ${(p?.apuracao || 'periodo') === 'periodo' ? 'selected' : ''}>No período inteiro</option><option value="semana" ${p?.apuracao === 'semana' ? 'selected' : ''}>Por semana (segunda a domingo)</option><option value="dia" ${p?.apuracao === 'dia' ? 'selected' : ''}>Por dia</option></select></label>
     <div class="f"><span>Quem participa</span><div class="row" style="gap:8px;margin-top:4px"><button type="button" class="lgh" id="pptodos">Marcar todos</button><button type="button" class="lgh" id="ppnenhum">Desmarcar todos</button></div><div class="chips" id="pppes" style="margin-top:6px"></div></div>
     <p class="sm mut" style="margin:-4px 0 0">Por semana ou por dia, a pessoa pode ganhar a promoção em cada semana ou em cada dia do período.</p>
+    <label class="f">Pagamento<select id="pppag"><option value="salario" ${(p?.pagamento || 'salario') === 'salario' ? 'selected' : ''}>No salário (folha do mês)</option><option value="semanal" ${p?.pagamento === 'semanal' ? 'selected' : ''}>Na folha semanal</option></select></label>
     <div class="f"><span>Equipes</span><div class="chips" style="margin-top:6px">${EQS.map((e) => `<label class="chip nb" style="cursor:pointer"><input type="checkbox" name="ppe" value="${e.id}" ${!p?.equipes || p.equipes.includes(e.id) ? 'checked' : ''} style="margin:0 6px 0 0">${esc(e.nome)}</label>`).join('')}</div></div>
     <div class="f ppk" data-k="faixas"><span>Faixas (vale a mais alta que a pessoa alcançar)</span><div id="ppfx">${faixas.map((f) => `<div class="row ppf" style="gap:8px;margin-top:6px"><input class="fmin" inputmode="numeric" placeholder="contas" value="${f.min}" style="width:110px"><span class="sm mut">contas =</span><input class="fval" inputmode="decimal" placeholder="R$" value="${f.valor}" style="width:140px"></div>`).join('')}</div><button type="button" class="lgh" id="ppmais" style="margin-top:6px">+ faixa</button></div>`}
     <p class="sm mut" style="margin:0">${fixa ? 'A mudança vale para o cálculo a partir de agora; o que já foi validado não muda.' : 'Entra no mês em que o período termina, depois de 3 dias úteis de carência.'}</p>
@@ -149,6 +151,10 @@ function formPromo(render, p) {
   const pessoasHtml = () => { const al = alvoAtual(), L = (PESS[al] || []).filter((x) => x.ativo !== false || p?.pessoas?.includes(x.id));
     const marcado = (id) => (al === alvoIni && p?.pessoas ? p.pessoas.includes(id) : true);
     $('#pppes').innerHTML = L.map((x) => `<label class="chip nb" style="cursor:pointer"><input type="checkbox" name="ppp" value="${x.id}" ${marcado(x.id) ? 'checked' : ''} style="margin:0 6px 0 0">${esc(x.nome)}${al === 'heads' ? ` <span class="mut">· ${esc(EQS.find((e) => e.id === x.equipe_id)?.nome || '')}</span>` : ''}</label>`).join('') || '<span class="sm mut">Ninguém cadastrado.</span>'; };
+  if (!fixa && !p) {   // campanha nova: diária de closers vai para a folha semanal, as outras para o salário
+    const sug = () => { $('#pppag').value = alvoAtual() === 'closers' && $('#ppap').value === 'dia' ? 'semanal' : 'salario'; };
+    document.querySelectorAll('[name=ppa]').forEach((r) => r.addEventListener('change', sug)); $('#ppap').addEventListener('change', sug);
+  }
   if (!fixa) {
     pessoasHtml();
     document.querySelectorAll('[name=ppa]').forEach((r) => r.addEventListener('change', () => { alvoIni = null; pessoasHtml(); }));
@@ -165,7 +171,7 @@ function formPromo(render, p) {
       for (const k of ['valor', 'minimo', 'dois', 'tres', 'ponto_meta', 'ponto_alto', 'cofre_meta', 'cofre_alto', 'dias_uteis', 'pct_agente', 'pct_escritorio', 'pct_time']) if ($('#pp_' + k)) { const v = num($('#pp_' + k).value); if (isNaN(v) || v < 0) return (err.textContent = 'Confira os valores.'); par[k] = v; }
       if ($('#pp_apos')) par.apos = $('#pp_apos').value || '19:00';
       if (p.tipo === 'pote' && Math.abs(par.pct_agente + par.pct_escritorio + par.pct_time - 100) > 0.01) return (err.textContent = 'Os percentuais precisam somar 100%.');
-      dados = { nome, parametros: par };
+      dados = { nome, parametros: par, pagamento: $('#pppag').value };
     } else {
       const ini = $('#ppi').value, fim = $('#ppf').value; if (!ini || !fim || fim < ini) return (err.textContent = 'Confira o período.');
       const eqs = [...document.querySelectorAll('[name=ppe]:checked')].map((x) => x.value); if (!eqs.length) return (err.textContent = 'Escolha ao menos uma equipe.');
@@ -179,7 +185,7 @@ function formPromo(render, p) {
       }
       const todasP = [...document.querySelectorAll('[name=ppp]')], escolhidas = todasP.filter((c) => c.checked).map((c) => c.value);
       if (!escolhidas.length) return (err.textContent = 'Escolha quem participa.');
-      dados = { nome, tipo: tp, inicio: ini, fim, alvo: document.querySelector('[name=ppa]:checked').value, apuracao: $('#ppap').value, pessoas: escolhidas.length === todasP.length ? null : escolhidas, equipes: eqs.length === EQS.length ? null : eqs, parametros: par };
+      dados = { nome, tipo: tp, inicio: ini, fim, alvo: document.querySelector('[name=ppa]:checked').value, apuracao: $('#ppap').value, pagamento: $('#pppag').value, pessoas: escolhidas.length === todasP.length ? null : escolhidas, equipes: eqs.length === EQS.length ? null : eqs, parametros: par };
     }
     const r = p ? await sb.from('promocoes').update(dados).eq('id', p.id) : await sb.from('promocoes').insert(dados);
     if (r.error) return (err.textContent = r.error.message);

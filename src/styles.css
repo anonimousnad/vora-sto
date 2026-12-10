@@ -627,10 +627,10 @@ button.efb .dot{margin-top:6px}
 .fnv{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
 .fnv small{font-size:11.5px;font-weight:500;color:#7a5a00}
 /* folha */
-.folh,.folr{display:grid;grid-template-columns:minmax(0,1.6fr) 1fr 1fr 1fr 150px;gap:10px;align-items:center}
+.folh,.folr{display:grid;grid-template-columns:minmax(0,1.5fr) repeat(6,minmax(0,1fr)) 130px;gap:10px;align-items:center}
 .folh{font-size:11.5px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;padding:0 6px 8px;border-bottom:1px solid var(--ln)}
 .folh span:not(:first-child),.fon{text-align:right}
-.folr{all:unset;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1.6fr) 1fr 1fr 1fr 150px;gap:10px;align-items:center;width:100%;padding:10px 6px;border-bottom:1px solid var(--ln);cursor:pointer}
+.folr{all:unset;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1.5fr) repeat(6,minmax(0,1fr)) 130px;gap:10px;align-items:center;width:100%;padding:10px 6px;border-bottom:1px solid var(--ln);cursor:pointer}
 .folr:hover{background:var(--bg)}
 .fot{display:flex;flex-direction:column;min-width:0}
 .fot b{font-size:14px}
@@ -640,7 +640,7 @@ button.efb .dot{margin-top:6px}
 .fon.pos{color:#1f7a4a}
 .fos{text-align:right}
 .hcal small{font-weight:400}
-@media(max-width:800px){.folh{display:none}.folr{grid-template-columns:minmax(0,1fr) auto}.folr .fon:not(:nth-child(4)){display:none}.fos{grid-column:1/-1;text-align:left}}
+@media(max-width:800px){.folh{display:none}.folr{grid-template-columns:minmax(0,1fr) auto}.folr .fon:not(:nth-child(7)){display:none}.fos{grid-column:1/-1;text-align:left}}
 /* pote de ouro */
 .pote{width:150px;height:auto;display:block;margin:10px auto 4px}
 .pote.g{width:170px;margin:0}

@@ -85,17 +85,18 @@ export async function paginaHead(ctx) {
   let PRm = [], PReq = [];
   if (P.tipo === 'head') {
     await sb.rpc('gerar_promocoes', { p_mes: `${UI.mes}-01` });
-    const [pr, ags] = await Promise.all([sb.from('promo_registros').select('*, promocoes(nome)').eq('mes_pagamento', `${UI.mes}-01`).order('referencia'), sb.from('agentes').select('id, nome, equipe_id').eq('equipe_id', P.equipe_id)]);
+    const [pr, ags] = await Promise.all([sb.from('promo_registros').select('*, promocoes(nome, pagamento)').eq('mes_pagamento', `${UI.mes}-01`).order('referencia'), sb.from('agentes').select('id, nome, equipe_id').eq('equipe_id', P.equipe_id)]);
     const vivos = (pr.data || []).filter((x) => !['recusada', 'cancelada'].includes(x.status));
     PRm = vivos.filter((x) => x.lideranca_id === P.id);
     PReq = vivos.filter((x) => x.agente_id && (ags.data || []).some((a) => a.id === x.agente_id)).map((x) => ({ ...x, nome: (ags.data || []).find((a) => a.id === x.agente_id)?.nome || '' }));
   } else if (P.tipo === 'closer') {
     // closer: campanhas de closers (contas em que entrou como auxílio) somam ao salário quando validadas
     await sb.rpc('gerar_promocoes', { p_mes: `${UI.mes}-01` });
-    const { data: pr } = await sb.from('promo_registros').select('*, promocoes(nome)').eq('mes_pagamento', `${UI.mes}-01`).eq('agente_id', P.id).order('referencia');
+    const { data: pr } = await sb.from('promo_registros').select('*, promocoes(nome, pagamento)').eq('mes_pagamento', `${UI.mes}-01`).eq('agente_id', P.id).order('referencia');
     PRm = (pr || []).filter((x) => !['recusada', 'cancelada'].includes(x.status));
   }
-  const promoOk = PRm.filter((x) => x.status === 'validada').reduce((s2, x) => s2 + +x.valor, 0), promoParc = PRm.filter((x) => x.status !== 'validada').reduce((s2, x) => s2 + +x.valor, 0);
+  const noSal = (x) => x.promocoes?.pagamento !== 'semanal';   // as da folha semanal são pagas na semana, fora do salário
+  const promoOk = PRm.filter((x) => noSal(x) && x.status === 'validada').reduce((s2, x) => s2 + +x.valor, 0), promoParc = PRm.filter((x) => noSal(x) && x.status !== 'validada').reduce((s2, x) => s2 + +x.valor, 0);
   R.total += promoOk;
   const { data: CRG } = await sb.from('comissoes_regras').select('*');
   const EXT = P.tipo === 'sto' ? [] : comissoesExtras(vigentes(CRG, UI.mes, P.tipo === 'head' ? 'heads' : 'closers', P.equipe_id), M.n, M.fat);
@@ -138,8 +139,8 @@ export async function paginaHead(ctx) {
     <div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(11em,1fr))">
     ${kpi('Salário fixo', P.sal == null ? '—' : brl(P.sal), P.sal == null ? 'ainda não definido' : '')}${kpi('Comissão', brl(R.comissao), nComissao + (extT ? ` · inclui ${EXT.map((x) => esc(x.nome) + ' ' + brl0(x.valor)).join(', ')}` : ''))}${PRm.length ? kpi('Promoções', brl(promoOk), promoParc ? `+ ${brl0(promoParc)} em validação` : 'validadas') : ''}${kpi('Valor total', brl(R.total), P.sal == null ? 'só a comissão, sem o salário' : 'salário + comissão' + (promoOk ? ' + promoções' : ''), 'hl')}</div>`;
   const STp = { andamento: ['em andamento', 'ln'], carencia: ['validação em andamento', 'yl'], validacao: ['validação em andamento', 'yl'], revisao: ['em revisão', 'co'], validada: ['validada', 'ok'] };
-  const minhasPromos = P.tipo === 'closer' && PRm.length ? `<div class="card mb"><div class="row mb"><h2 style="margin:0">Promoções de ${nomeMes(UI.mes)}</h2><span class="sp"></span><span class="sm"><b>${brl0(promoOk)}</b> validadas${promoParc ? ` · <span class="mut">${brl0(promoParc)} em validação</span>` : ''}</span></div>
-    ${PRm.map((x) => `<div class="prow"><div class="prt"><b>${esc(x.promocoes?.nome || '')}</b><span class="sm mut">${esc(x.detalhe || '')}${x.status === 'carencia' && x.libera_em ? ` · entra no salário em ${fdy(x.libera_em)}` : ''}</span></div><div class="prv"><b>${brl0(x.valor)}</b><span class="tag ${STp[x.status][1]}">${STp[x.status][0]}</span></div></div>`).join('')}</div>` : '';
+  const minhasPromos = P.tipo === 'closer' && PRm.length ? `<div class="card mb"><div class="row mb"><h2 style="margin:0">Promoções de ${nomeMes(UI.mes)}</h2><span class="sp"></span><span class="sm"><b>${brl0(promoOk)}</b> no salário${promoParc ? ` · <span class="mut">${brl0(promoParc)} em validação</span>` : ''}</span></div>
+    ${PRm.map((x) => `<div class="prow"><div class="prt"><b>${esc(x.promocoes?.nome || '')}</b><span class="sm mut">${esc(x.detalhe || '')}${x.promocoes?.pagamento === 'semanal' ? ` · folha semanal${x.pago_em ? ' · paga' : ''}` : x.status === 'carencia' && x.libera_em ? ` · entra no salário em ${fdy(x.libera_em)}` : ''}</span></div><div class="prv"><b>${brl0(x.valor)}</b><span class="tag ${STp[x.status][1]}">${STp[x.status][0]}</span></div></div>`).join('')}</div>` : '';
   const eqPromos = P.tipo === 'head' && PReq.length ? `<div class="card mb"><div class="row mb"><h2 style="margin:0">Promoções da equipe</h2><span class="sp"></span><span class="sm"><b>${brl0(PReq.filter((x) => x.status === 'validada').reduce((s2, x) => s2 + +x.valor, 0))}</b> validadas · <span class="mut">${brl0(PReq.filter((x) => x.status !== 'validada').reduce((s2, x) => s2 + +x.valor, 0))} em validação</span></span></div>
     ${PReq.map((x) => `<div class="prow"><div class="prt"><b>${esc(x.nome)}</b><span class="sm">${esc(x.promocoes?.nome || '')}</span><span class="sm mut">${esc(x.detalhe || '')}</span></div><div class="prv"><b>${brl0(x.valor)}</b><span class="tag ${STp[x.status][1]}">${STp[x.status][0]}</span></div></div>`).join('')}</div>` : '';
 

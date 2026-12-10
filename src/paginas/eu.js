@@ -49,12 +49,14 @@ export async function paginaEu(ctx) {
     sb.from('resultados_contas').select('mes, faturamento').eq('agente_id', a.id).gte('mes', desde).order('id').range(0, 4999),
     sb.from('produtividade_dia').select('tempo').eq('agente_id', a.id).gte('data', `${UI.mes}-01`).lte('data', fim),
     sb.from('feedbacks').select('*').eq('agente_id', a.id).eq('status', 'aplicado').order('aplicado_em', { ascending: false }).limit(10),
-    sb.from('promo_registros').select('*, promocoes(nome)').eq('agente_id', a.id).eq('mes_pagamento', `${UI.mes}-01`).order('referencia'),
+    sb.from('promo_registros').select('*, promocoes(nome, pagamento)').eq('agente_id', a.id).eq('mes_pagamento', `${UI.mes}-01`).order('referencia'),
     sb.from('ocorrencias').select('id, data_auditoria, desconto, providencia').eq('agente_id', a.id).gt('desconto', 0).gte('data_auditoria', `${UI.mes}-01`).lte('data_auditoria', new Date(+UI.mes.slice(0, 4), +UI.mes.slice(5, 7), 0).toLocaleDateString('sv')),
   ]);
   const OCD = ocd.data || [], descOc = OCD.reduce((s, o) => s + +o.desconto, 0);
   const PR = (pr.data || []).filter((x) => !['recusada', 'cancelada'].includes(x.status));
-  const promoOk = PR.filter((x) => x.status === 'validada').reduce((s, x) => s + +x.valor, 0), promoParc = PR.filter((x) => x.status !== 'validada').reduce((s, x) => s + +x.valor, 0);
+  // promoções da folha semanal são pagas na semana: aparecem na lista, mas não somam no salário
+  const noSal = (x) => x.promocoes?.pagamento !== 'semanal';
+  const promoOk = PR.filter((x) => noSal(x) && x.status === 'validada').reduce((s, x) => s + +x.valor, 0), promoParc = PR.filter((x) => noSal(x) && x.status !== 'validada').reduce((s, x) => s + +x.valor, 0);
   const porMes = Object.fromEntries(meses.map((m) => [m, { fat: 0, n: 0 }]));
   for (const r of rc.data || []) { const m = String(r.mes).slice(0, 7); if (porMes[m]) { porMes[m].fat += +r.faturamento || 0; porMes[m].n++; } }
   const M = porMes[UI.mes] || { fat: 0, n: 0 }, liqMes = M.fat * (1 - desc / 100), R = calcular(liqMes, regra, M.n);
@@ -84,8 +86,8 @@ export async function paginaEu(ctx) {
     <div class="pld">${PL.faixas.map((f, i) => { const ate = PL.faixas[i + 1]?.min ?? Infinity, gs = PL.goalsTodos.filter((x) => x.contas >= f.min && x.contas < ate), on = f === PL.atual, ok = M.n >= f.min;
       return `<div class="pli ${on ? 'on' : ok ? 'ok' : ''}"><b>${pct(f.pct)}</b><span>${rotuloFaixa(PL.faixas, f)}</span>${gs.map((g) => `<span class="plg ${M.n >= g.contas ? 'ok' : ''}">GOAL ${g.contas === f.min ? '' : `${g.contas} contas `}${brl0(g.valor)}${M.n >= g.contas ? ' ✓' : ''}</span>`).join('')}</div>`; }).join('')}</div></div>` : '';
   const ST = { andamento: ['em andamento', 'ln'], carencia: ['validação em andamento', 'yl'], validacao: ['validação em andamento', 'yl'], revisao: ['em revisão', 'co'], validada: ['validada', 'ok'] };
-  const promos = PR.length ? `<div class="card mb"><div class="row mb"><h2 style="margin:0">Promoções de ${nomeMes(UI.mes)}</h2><span class="sp"></span><span class="sm"><b>${brl(promoOk)}</b> validadas${promoParc ? ` · <span class="mut">${brl(promoParc)} em validação (parcial)</span>` : ''}</span></div>
-    ${PR.map((x) => `<div class="prow"><div class="prt"><b>${esc(x.promocoes?.nome || '')}</b><span class="sm mut">${esc(x.detalhe || '')}${x.status === 'carencia' && x.libera_em ? ` · entra no salário em ${fdy(x.libera_em)}` : ''}</span></div><div class="prv"><b>${brl0(x.valor)}</b><span class="tag ${ST[x.status][1]}">${ST[x.status][0]}</span></div></div>`).join('')}</div>` : '';
+  const promos = PR.length ? `<div class="card mb"><div class="row mb"><h2 style="margin:0">Promoções de ${nomeMes(UI.mes)}</h2><span class="sp"></span><span class="sm"><b>${brl(promoOk)}</b> no salário${promoParc ? ` · <span class="mut">${brl(promoParc)} em validação (parcial)</span>` : ''}</span></div>
+    ${PR.map((x) => `<div class="prow"><div class="prt"><b>${esc(x.promocoes?.nome || '')}</b><span class="sm mut">${esc(x.detalhe || '')}${x.promocoes?.pagamento === 'semanal' ? ` · folha semanal${x.pago_em ? ' · paga' : ''}` : x.status === 'carencia' && x.libera_em ? ` · entra no salário em ${fdy(x.libera_em)}` : ''}</span></div><div class="prv"><b>${brl0(x.valor)}</b><span class="tag ${ST[x.status][1]}">${ST[x.status][0]}</span></div></div>`).join('')}</div>` : '';
   CALCH = regra ? () => `<h2>Calculadora de salário</h2><p class="sm mut" style="margin-top:0">Digite um faturamento líquido${regra.faixas ? ' e as contas' : ''} para ver quanto fica.</p>
     <div class="form" style="max-width:420px"><div class="fr"><label class="f">Faturamento líquido (R$)<input id="ecalc" class="hin" inputmode="numeric" value="${esc((+UI.calc || 0) ? (+UI.calc).toLocaleString('pt-BR') : '')}" placeholder="Ex.: 10.000"></label>${regra.faixas ? `<label class="f">Contas<input id="ecalcn" class="hin" inputmode="numeric" value="${esc(UI.calcN)}"></label>` : ''}</div></div>
     <div class="hcal" id="eres">${linhas()}</div><div class="foot"><button class="btn" data-close>Fechar</button></div>` : null;
