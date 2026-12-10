@@ -55,7 +55,8 @@ export async function conferirAvisos(ctx, contarPagamentos) {
     const { data: ad } = await sb.from('funcionarios').select('avatar').eq('origem', 'formulario').gt('criado_em', E.desde).then((r) => r, () => ({ data: [] }));
     for (const f of (ad || []).slice(0, 3)) aviso('Formulário de admissão recebido', `${f.avatar ? f.avatar + ' enviou' : 'Chegou um formulário com'} os dados. Confira em Funcionários.`, 'funcionarios');
   }
-  if (['suporte', 'lider', 'diretoria'].includes(p.perfil)) await voltaDeFerias(p);
+  if (['suporte', 'lider', 'diretoria', 'admin'].includes(p.perfil)) { await feriasDoDia(p); await aniversariosDoDia(p); }
+  if (['admin', 'diretoria'].includes(p.perfil)) await promocoesNovas(p);
   E.desde = agora;
   for (const t of tar.slice(0, 3)) aviso('Tarefa nova para você', t.titulo + (t.prazo ? ` · prazo ${t.prazo.slice(8, 10)}/${t.prazo.slice(5, 7)}` : ''), 'tarefas');
   if (tar.length > 3) aviso(`Mais ${tar.length - 3} tarefas novas`, '', 'tarefas');
@@ -75,21 +76,51 @@ export async function conferirAvisos(ctx, contarPagamentos) {
   }
 }
 
-/* volta de férias: um dia antes (no último dia de férias), uma vez por dia, para suporte, heads (só a equipe) e diretoria.
-   Sem nome real fora de Colaboradores: usa o agente, a conta ou o avatar. */
-async function voltaDeFerias(p) {
-  const hoje = new Date().toLocaleDateString('sv'), k = `sto.voltaferias.${p.id}`;
-  try { if (localStorage.getItem(k) === hoje) return; } catch { /* segue */ }
-  const { data, error } = await sb.from('ferias').select('fim, funcionarios!inner(avatar, status, agentes(nome), perfis(nome, avatar))')
-    .eq('tipo', 'gozo').eq('status', 'confirmada').eq('fim', hoje).then((r) => r, () => ({ data: null, error: true }));
-  if (error) return;
-  try { localStorage.setItem(k, hoje); } catch { /* ok */ }
-  const nomes = (data || []).filter((x) => x.funcionarios?.status === 'ativo')
-    .map((x) => x.funcionarios.agentes?.nome || x.funcionarios.perfis?.avatar || x.funcionarios.perfis?.nome || x.funcionarios.avatar).filter(Boolean);
-  const sem = (data || []).length - nomes.length;
-  if (!data?.length) return;
-  const quem = nomes.length ? nomes.slice(0, 4).join(', ') + (nomes.length > 4 ? ` e mais ${nomes.length - 4}` : '') + (sem > 0 ? ` e mais ${sem}` : '') : `${data.length} ${data.length === 1 ? 'pessoa' : 'pessoas'}`;
-  aviso(data.length === 1 ? 'Volta de férias amanhã' : `${data.length} voltam de férias amanhã`, `${quem} ${data.length === 1 ? 'volta' : 'voltam'} amanhã.`, 'funcionarios');
+/* nome no sistema (sem nome real fora de Colaboradores): agente, conta ou avatar */
+const nomeSisF = (f) => f?.agentes?.nome || f?.perfis?.avatar || f?.perfis?.nome || (f?.avatar || '').trim();
+const listaNomes = (L, total) => (L.length ? L.slice(0, 4).join(', ') + (total > Math.min(L.length, 4) ? ` e mais ${total - Math.min(L.length, 4)}` : '') : `${total} ${total === 1 ? 'pessoa' : 'pessoas'}`);
+const umaVezHoje = (k) => { const hoje = new Date().toLocaleDateString('sv'); try { if (localStorage.getItem(k) === hoje) return false; localStorage.setItem(k, hoje); } catch { /* segue */ } return true; };
+
+/* férias: quem sai hoje e quem volta amanhã (no último dia de férias). Uma vez por dia, para suporte, heads (só a equipe),
+   diretoria e STO. */
+async function feriasDoDia(p) {
+  if (!umaVezHoje(`sto.feriasdia.${p.id}`)) return;
+  const hoje = new Date().toLocaleDateString('sv'), sel = 'inicio, fim, funcionarios!inner(avatar, status, agentes(nome), perfis(nome, avatar))';
+  const [sai, volta] = await Promise.all([
+    sb.from('ferias').select(sel).eq('tipo', 'gozo').eq('status', 'confirmada').eq('inicio', hoje).then((r) => r.data || [], () => []),
+    sb.from('ferias').select(sel).eq('tipo', 'gozo').eq('status', 'confirmada').eq('fim', hoje).then((r) => r.data || [], () => []),
+  ]);
+  const at = (L) => L.filter((x) => x.funcionarios?.status === 'ativo');
+  const S = at(sai), V = at(volta);
+  if (S.length) aviso(S.length === 1 ? 'Sai de férias hoje' : `${S.length} saem de férias hoje`, `${listaNomes(S.map((x) => nomeSisF(x.funcionarios)).filter(Boolean), S.length)} · volta${S.length === 1 ? '' : 'm'} em ${S.map((x) => { const d = new Date(x.fim + 'T12:00:00'); d.setDate(d.getDate() + 1); return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }); }).filter((v, i, a) => a.indexOf(v) === i).join(', ')}.`, 'funcionarios');
+  if (V.length) aviso(V.length === 1 ? 'Volta de férias amanhã' : `${V.length} voltam de férias amanhã`, `${listaNomes(V.map((x) => nomeSisF(x.funcionarios)).filter(Boolean), V.length)} ${V.length === 1 ? 'volta' : 'voltam'} amanhã.`, 'funcionarios');
+}
+
+/* aniversários do dia: uma vez por dia (STO, suporte, diretoria e heads da equipe) */
+async function aniversariosDoDia(p) {
+  if (!umaVezHoje(`sto.niverdia.${p.id}`)) return;
+  const { data } = await sb.from('funcionarios').select('nascimento, avatar, agentes(nome), perfis(nome, avatar)').eq('status', 'ativo').not('nascimento', 'is', null).then((r) => r, () => ({ data: [] }));
+  const md = new Date().toLocaleDateString('sv').slice(5);
+  const L = (data || []).filter((f) => String(f.nascimento).slice(5, 10) === md);
+  if (L.length) aviso(L.length === 1 ? 'Aniversário hoje' : `${L.length} aniversariantes hoje`, `${listaNomes(L.map(nomeSisF).filter(Boolean), L.length)}. Dê os parabéns!`, 'funcionarios');
+}
+
+/* promoções do mês: avisa as conquistas novas (cada uma uma vez) e, no primeiro uso, quantas aguardam validação */
+async function promocoesNovas(p) {
+  const mes = new Date().toLocaleDateString('sv').slice(0, 7) + '-01', k = `sto.promovistas.${p.id}`;
+  const { data, error } = await sb.from('promo_registros').select('id, status, valor, promocoes(nome), agentes(nome), liderancas(nome)').eq('mes_pagamento', mes).then((r) => r, () => ({ error: true }));
+  if (error || !data) return;
+  let vistos = null; try { vistos = JSON.parse(localStorage.getItem(k) || 'null'); } catch { /* ok */ }
+  const ids = data.map((x) => x.id);
+  try { localStorage.setItem(k, JSON.stringify({ mes, ids })); } catch { /* ok */ }
+  if (!vistos || vistos.mes !== mes) {
+    const pend = data.filter((x) => x.status === 'pendente').length;
+    if (pend) aviso(`${pend} ${pend === 1 ? 'promoção aguardando' : 'promoções aguardando'} validação`, 'Confira em Promoções.', 'promocoes', 'venda');
+    return;
+  }
+  const novas = data.filter((x) => !vistos.ids.includes(x.id));
+  for (const x of novas.slice(0, 3)) aviso('Promoção conquistada', `${x.agentes?.nome || x.liderancas?.nome || 'Alguém'} · ${x.promocoes?.nome || 'promoção'}${+x.valor ? ' · ' + brl(x.valor) : ''}`, 'promocoes', 'venda');
+  if (novas.length > 3) aviso(`Mais ${novas.length - 3} promoções conquistadas`, 'Confira em Promoções.', 'promocoes', 'venda');
 }
 
 /* som de dinheiro (sintetizado no navegador, sem arquivo): moedas caindo + "plim" */
