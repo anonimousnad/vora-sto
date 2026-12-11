@@ -138,7 +138,7 @@ function formPromo(render, p) {
     <div class="f"><span>Quem participa</span><div class="row" style="gap:8px;margin-top:4px"><button type="button" class="lgh" id="pptodos">Marcar todos</button><button type="button" class="lgh" id="ppnenhum">Desmarcar todos</button></div><div class="chips" id="pppes" style="margin-top:6px"></div></div>
     <p class="sm mut" style="margin:-4px 0 0">Por semana ou por dia, a pessoa pode ganhar a promoção em cada semana ou em cada dia do período.</p>
     <label class="f">Pagamento<select id="pppag"><option value="salario" ${(p?.pagamento || 'salario') === 'salario' ? 'selected' : ''}>No salário (folha do mês)</option><option value="semanal" ${p?.pagamento === 'semanal' ? 'selected' : ''}>Na folha semanal</option></select></label>
-    <div class="f"><span>Equipes</span><div class="chips" style="margin-top:6px">${EQS.map((e) => `<label class="chip nb" style="cursor:pointer"><input type="checkbox" name="ppe" value="${e.id}" ${!p?.equipes || p.equipes.includes(e.id) ? 'checked' : ''} style="margin:0 6px 0 0">${esc(e.nome)}</label>`).join('')}</div></div>
+    <div class="f" id="ppeqw"><span>Equipes</span><div class="chips" style="margin-top:6px">${EQS.map((e) => `<label class="chip nb" style="cursor:pointer"><input type="checkbox" name="ppe" value="${e.id}" ${!p?.equipes || p.equipes.includes(e.id) ? 'checked' : ''} style="margin:0 6px 0 0">${esc(e.nome)}</label>`).join('')}</div></div>
     <div class="f ppk" data-k="faixas"><span>Faixas (vale a mais alta que a pessoa alcançar)</span><div id="ppfx">${faixas.map((f) => `<div class="row ppf" style="gap:8px;margin-top:6px"><input class="fmin" inputmode="numeric" placeholder="contas" value="${f.min}" style="width:110px"><span class="sm mut">contas =</span><input class="fval" inputmode="decimal" placeholder="R$" value="${f.valor}" style="width:140px"></div>`).join('')}</div><button type="button" class="lgh" id="ppmais" style="margin-top:6px">+ faixa</button></div>`}
     <p class="sm mut" style="margin:0">${fixa ? 'A mudança vale para o cálculo a partir de agora; o que já foi validado não muda.' : 'Entra no mês em que o período termina, depois de 3 dias úteis de carência.'}</p>
     <div class="err" id="pperr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
@@ -151,6 +151,9 @@ function formPromo(render, p) {
   const pessoasHtml = () => { const al = alvoAtual(), L = (PESS[al] || []).filter((x) => x.ativo !== false || p?.pessoas?.includes(x.id));
     const marcado = (id) => (al === alvoIni && p?.pessoas ? p.pessoas.includes(id) : true);
     $('#pppes').innerHTML = L.map((x) => `<label class="chip nb" style="cursor:pointer"><input type="checkbox" name="ppp" value="${x.id}" ${marcado(x.id) ? 'checked' : ''} style="margin:0 6px 0 0">${esc(x.nome)}${al === 'heads' ? ` <span class="mut">· ${esc(EQS.find((e) => e.id === x.equipe_id)?.nome || '')}</span>` : ''}</label>`).join('') || '<span class="sm mut">Ninguém cadastrado.</span>'; };
+  // equipes não se aplicam a campanha de closers (vale quem participa)
+  const eqVis = () => { const w = $('#ppeqw'); if (w) w.style.display = alvoAtual() === 'closers' ? 'none' : ''; };
+  if (!fixa) { document.querySelectorAll('[name=ppa]').forEach((r) => r.addEventListener('change', eqVis)); eqVis(); }
   if (!fixa && !p) {   // campanha nova: diária de closers vai para a folha semanal, as outras para o salário
     const sug = () => { $('#pppag').value = alvoAtual() === 'closers' && $('#ppap').value === 'dia' ? 'semanal' : 'salario'; };
     document.querySelectorAll('[name=ppa]').forEach((r) => r.addEventListener('change', sug)); $('#ppap').addEventListener('change', sug);
@@ -174,7 +177,9 @@ function formPromo(render, p) {
       dados = { nome, parametros: par, pagamento: $('#pppag').value };
     } else {
       const ini = $('#ppi').value, fim = $('#ppf').value; if (!ini || !fim || fim < ini) return (err.textContent = 'Confira o período.');
-      const eqs = [...document.querySelectorAll('[name=ppe]:checked')].map((x) => x.value); if (!eqs.length) return (err.textContent = 'Escolha ao menos uma equipe.');
+      // closers: vale quem foi escolhido em "Quem participa", sem filtro de equipe
+      const paraClo = document.querySelector('[name=ppa]:checked')?.value === 'closers';
+      const eqs = paraClo ? EQS.map((e) => e.id) : [...document.querySelectorAll('[name=ppe]:checked')].map((x) => x.value); if (!eqs.length) return (err.textContent = 'Escolha ao menos uma equipe.');
       const tp = tipoAtual(); let par;
       if (tp === 'percentual') { const v = num($('#pp_pct').value); if (!(v > 0 && v <= 100)) return (err.textContent = 'Informe o percentual.'); par = { pct: v }; }
       else if (tp === 'goal') { const a = Math.round(num($('#pp_a_cada').value)), v = num($('#pp_gval').value); if (!(a >= 1) || !(v > 0)) return (err.textContent = 'Informe a quantidade de contas e o bônus.'); par = { a_cada: a, valor: v }; }
