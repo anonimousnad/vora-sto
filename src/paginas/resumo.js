@@ -57,17 +57,17 @@ export async function paginaResumo(ctx) {
     tudo(() => sb.from('avaliacoes_habilidade').select('agente_id, habilidade_id, nota, origem, data, criado_em').order('data').order('criado_em').order('id')),
     tudo(() => sb.from('resultados_contas').select('agente_id, data').gte('data', desde90).not('agente_id', 'is', null).order('data', { ascending: false }).order('id')),
   ]);
-  // contas do dia escolhido: quantas, de quem e de que equipe
-  const { data: CD } = await sb.from('resultados_contas').select('agente_id, equipe_id, hora').eq('data', d).not('agente_id', 'is', null);
+  // contas de hoje (sempre o dia atual, não o dia da produtividade): quantas, de quem e de que equipe
+  const hojeC = today(), { data: CD } = await sb.from('resultados_contas').select('agente_id, equipe_id, hora').eq('data', hojeC).not('agente_id', 'is', null);
   const contasDia = (() => {
     const L = CD || [], eqN = (id) => eq.data.find((e) => e.id === id)?.nome || 'Sem equipe', agN = (id) => ag.data.find((a) => a.id === id)?.nome || '—';
     const porEq = eq.data.map((e) => ({ e, n: L.filter((r) => r.equipe_id === e.id).length })).filter((x) => x.n);
     const meus = L.filter((r) => { const a = ag.data.find((x) => x.id === r.agente_id); return !escopo || (a && vis(a)) || r.equipe_id === escopo; });
     const porAg = {}; for (const r of meus) { (porAg[r.agente_id] ??= { id: r.agente_id, eq: r.equipe_id, n: 0, h: [] }).n++; if (r.hora) porAg[r.agente_id].h.push(String(r.hora).slice(0, 5)); }
     const lista = Object.values(porAg).sort((a, b) => b.n - a.n || agN(a.id).localeCompare(agN(b.id)));
-    return `<div class="card mb"><div class="row" style="gap:10px;flex-wrap:wrap"><h2 style="margin:0">Contas em ${fdy(d)}</h2><span class="tag ${L.length ? 'ok' : 'ln'}" style="font-size:13px">${L.length} conta${L.length === 1 ? '' : 's'}</span><span class="sp"></span>
+    return `<div class="card mb"><div class="row" style="gap:10px;flex-wrap:wrap"><h2 style="margin:0">Contas de hoje</h2><span class="tag ${L.length ? 'ok' : 'ln'}" style="font-size:13px">${L.length} conta${L.length === 1 ? '' : 's'}</span><span class="sp"></span>
       ${porEq.map((x) => `<span class="sm"><b>${esc(x.e.nome)}</b> ${x.n}</span>`).join('<span class="mut">·</span>')}</div>
-      ${lista.length ? `<div class="list" style="margin-top:8px">${lista.map((x) => `<div class="li"><span class="av sm">${esc(agN(x.id).slice(0, 2).toUpperCase())}</span><div class="tx"><b class="sm">${esc(agN(x.id))}</b> <span class="sm mut">· ${esc(eqN(x.eq))}${x.h.length ? ' · ' + x.h.sort().join(', ') : ''}</span></div><b>${x.n}</b></div>`).join('')}</div>` : `<p class="sm mut" style="margin:8px 0 0">Nenhuma conta registrada neste dia${escopo ? ' na sua equipe' : ''}.</p>`}</div>`;
+      ${lista.length ? `<div class="list" style="margin-top:8px">${lista.map((x) => `<div class="li"><span class="av sm">${esc(agN(x.id).slice(0, 2).toUpperCase())}</span><div class="tx"><b class="sm">${esc(agN(x.id))}</b> <span class="sm mut">· ${esc(eqN(x.eq))}${x.h.length ? ' · ' + x.h.sort().join(', ') : ''}</span></div><b>${x.n}</b></div>`).join('')}</div>` : `<p class="sm mut" style="margin:8px 0 0">Nenhuma conta hoje${escopo ? ' na sua equipe' : ''} até agora.</p>`}</div>`;
   })();
   const RC = rcR.data || [], RES = Object.fromEntries((rrR.data || []).map((x) => [x.chave, x.valor])), OC = ocR.data || [];
   const metaEq = (e) => { const k = Object.keys(RES).find((k) => k.startsWith('meta_equipe:') && N(k.slice(12)).split(' ')[0] === N(e.nome).split(' ')[0]); return k ? +RES[k] : null; };
