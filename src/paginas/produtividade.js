@@ -12,7 +12,7 @@ let R = { M: {}, conf: {}, datas: [] };                                // apura�
 let MK = {};                                                           // marcações (folga, falta…)
 let OBS = {};                                                          // observações do dia por equipe
 
-const MOTIVOS = ['Falta', 'Folga', 'Feriado', 'Afastamento', 'Férias', 'Desligamento', 'Não escalado', 'Outro'];
+const MOTIVOS = ['Falta', 'Atestado', 'Folga', 'Feriado', 'Afastamento', 'Férias', 'Desligamento', 'Não escalado', 'Outro'];
 const agentes = () => C.agentes.filter((a) => a.papel === 'agente');
 const closers = () => C.agentes.filter((a) => a.papel === 'closer');
 const AG = (id) => C.agentes.find((a) => a.id === id);
