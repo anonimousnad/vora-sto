@@ -3,6 +3,11 @@
 import { sb } from './sb.js';
 import { esc, today } from './ui.js';
 import { pareceMulher } from './titulo.js';
+import { demoAtivo } from './demo.js';
+// na demonstração a festa aparece de novo a cada perfil escolhido (não fica marcada como vista no navegador)
+const VISTO = new Set();
+const jaViu = (k) => (demoAtivo() ? VISTO.has(demoAtivo() + k) : localStorage.getItem(k));
+const marcar = (k) => (demoAtivo() ? VISTO.add(demoAtivo() + k) : localStorage.setItem(k, '1'));
 const dm = (d) => String(d).slice(8, 10) + '/' + String(d).slice(5, 7);
 
 export async function conferirAniversario(ctx) {
@@ -40,10 +45,10 @@ const trofeu = `<svg viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradi
   <rect x="53" y="71" width="14" height="16" fill="#E0A52E"/><rect x="38" y="86" width="44" height="12" rx="3" fill="#2A2A33"/><rect x="32" y="97" width="56" height="10" rx="3" fill="#3A3A45"/>
   <path d="M60 26l4 9 10 1-7.5 7 2 10L60 48l-8.5 5 2-10-7.5-7 10-1z" fill="#fff" opacity=".9"/><path d="M42 20c-1 10 1 20 7 27" stroke="#fff" stroke-width="3" opacity=".45" fill="none" stroke-linecap="round"/></svg>`;
 export function comemorarLider(chave, titulo, nome, contas, voce = false, semana = '') {
-  try { if (localStorage.getItem('sto.lider.' + chave)) return; } catch { return; }
+  try { if (jaViu('sto.lider.' + chave)) return; } catch { return; }
   // outra festa na tela (aniversário): espera ela fechar
-  if (document.getElementById('festa')) return setTimeout(() => comemorarLider(chave, titulo, nome, contas, voce, semana), 3000);
-  try { localStorage.setItem('sto.lider.' + chave, '1'); } catch { return; }
+  if (document.getElementById('festa')) return setTimeout(() => comemorarLider(chave, titulo, nome, contas, voce, semana), 400);
+  try { marcar('sto.lider.' + chave); } catch { return; }
   const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const el = document.createElement('div'); el.id = 'festa'; el.className = 'trof';
   const n = quieto ? 40 : 90;   // com "reduzir animações" ligado no computador: menos confete, caindo mais devagar
@@ -72,9 +77,9 @@ const pote = `<svg viewBox="0 0 140 120" aria-hidden="true"><ellipse cx="70" cy=
   <path d="M26 42c-6 0-10 4-10 9s4 9 10 9h4c-2 6-3 12-3 18 0 22 19 34 43 34s43-12 43-34c0-6-1-12-3-18h4c6 0 10-4 10-9s-4-9-10-9z" fill="#2A2A33"/><path d="M30 60h80" stroke="#3A3A45" stroke-width="4"/>
   <path d="M40 76c2 12 10 22 22 26" stroke="#fff" stroke-width="3" opacity=".18" fill="none" stroke-linecap="round"/></svg>`;
 export function comemorarPote(chave, equipe, cofre, semana, minha = true) {
-  try { if (localStorage.getItem('sto.pote.' + chave)) return; } catch { return; }
-  if (document.getElementById('festa')) return setTimeout(() => comemorarPote(chave, equipe, cofre, semana, minha), 3000);
-  try { localStorage.setItem('sto.pote.' + chave, '1'); } catch { return; }
+  try { if (jaViu('sto.pote.' + chave)) return; } catch { return; }
+  if (document.getElementById('festa')) return setTimeout(() => comemorarPote(chave, equipe, cofre, semana, minha), 400);
+  try { marcar('sto.pote.' + chave); } catch { return; }
   const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const el = document.createElement('div'); el.id = 'festa'; el.className = 'fpote';
   el.innerHTML = Array.from({ length: quieto ? 30 : 60 }, () => {
