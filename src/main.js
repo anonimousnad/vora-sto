@@ -299,7 +299,7 @@ document.addEventListener('click', async (e) => {
   acoesPote(e, ctx, render);
   acoesRecrutamento(e, ctx, render);
   acoesFuncionarios(e, ctx, render);
-  acoesMeus(e, ctx);
+  acoesMeus(e, ctx, render);
   acoesMinhaProd(e, ctx, render);
   acoesInventario(e, ctx, render);
   acoesMeuPonto(e, ctx, render); acoesPonto(e, ctx, render);

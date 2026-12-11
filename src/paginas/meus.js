@@ -23,25 +23,37 @@ export async function paginaMeusFeedbacks(ctx) {
       : '<div class="card"><div class="empty">Você ainda não tem feedbacks aplicados.</div></div>'}`;
 }
 
+let ABA_OC = 'minhas';
+const gtagM = (g) => `<span class="tag ${g === 'LEVE' ? '' : g === 'GRAVE' ? 'co' : 'dk'}">${g === 'MUITO GRAVE' ? 'Muito grave' : g ? g[0] + g.slice(1).toLowerCase() : ''}</span>`;
+const capM = (s) => (s ? s[0] + s.slice(1).toLowerCase() : '');
+/* catálogo de erros técnicos das ligações: o que é avaliado na auditoria e a gravidade de cada erro */
+function catalogoErros() {
+  return `<div class="card"><p class="sm mut" style="margin-top:0">O que é avaliado nas auditorias das ligações e a gravidade de cada erro.</p><div class="scroll"><table class="t stack"><thead><tr><th>Categoria</th><th>Erro</th><th>Gravidade</th></tr></thead><tbody>
+    ${ER.map((e) => `<tr><td>${esc(capM(e.categoria))}</td><td><b>${esc(e.curto)}</b>${e.texto ? `<div class="sm mut">${esc(e.texto)}</div>` : ''}</td><td>${gtagM(e.gravidade)}</td></tr>`).join('') || '<tr><td colspan="3" class="sr">Catálogo vazio.</td></tr>'}</tbody></table></div></div>`;
+}
 export async function paginaMinhasOcorrencias(ctx) {
-  const ag = ctx.perfil.agente_id; if (!ag) return semAgente;
+  const ag = ctx.perfil.agente_id;
   const [o, e] = await Promise.all([
-    sb.from('ocorrencias').select('id, tipo, motivo, erro_id, data_auditoria, data_ligacao, providencia, desconto, descricao, aplicada_em').eq('agente_id', ag).order('data_auditoria', { ascending: false }),
-    sb.from('erros_catalogo').select('id, curto, gravidade'),
+    ag ? sb.from('ocorrencias').select('id, tipo, motivo, erro_id, data_auditoria, data_ligacao, providencia, desconto, descricao, aplicada_em').eq('agente_id', ag).order('data_auditoria', { ascending: false }) : Promise.resolve({ data: [] }),
+    sb.from('erros_catalogo').select('*').order('id'),
   ]);
+  ER = e.data || [];
+  const abas = `<div class="tabs" id="tmoc">${[['minhas', 'Minhas ocorrências'], ['erros', 'Erros técnicos']].map(([k, n]) => `<button data-mocab="${k}" class="${ABA_OC === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+  if (!ag || ABA_OC === 'erros') return `<div class="top"><div><h1>${ag ? 'Minhas ocorrências' : 'Erros técnicos'}</h1><div class="sub">Catálogo de erros técnicos avaliados nas ligações.</div></div></div>${ag ? abas : ''}${catalogoErros()}`;
   if (o.error) return `<div class="card">Não foi possível carregar: ${esc(o.error.message)}</div>`;
-  OC = o.data || []; ER = e.data || [];
+  OC = o.data || [];
   const mes = new Date().toLocaleDateString('sv').slice(0, 7), doMes = OC.filter((x) => x.data_auditoria.slice(0, 7) === mes);
   const multas = doMes.reduce((s, x) => s + (+x.desconto || 0), 0);
-  return `<div class="top"><div><h1>Minhas ocorrências</h1><div class="sub">Advertências, multas e outras providências registradas com você. Multas são descontadas do salário do mês.</div></div></div>
+  return `<div class="top"><div><h1>Minhas ocorrências</h1><div class="sub">Advertências, multas e outras providências registradas com você. Multas são descontadas do salário do mês.</div></div></div>${abas}
     <div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))"><div class="kpi ${doMes.length ? 'hl' : ''}"><div class="l">No mês</div><div class="v">${doMes.length}</div></div><div class="kpi"><div class="l">Multas no mês</div><div class="v">${multas ? '− ' + brl(multas) : 'R$ 0,00'}</div></div><div class="kpi"><div class="l">Total registrado</div><div class="v">${OC.length}</div></div></div>
     ${OC.length ? porMes(OC, (x) => x.data_auditoria).map(([m, l]) => `<div class="card mb"><h2>${nomeMes(m)}</h2><div class="list">${l.map((x) => `<button class="li" data-moc="${x.id}" style="width:100%;text-align:left;background:none;border:0;font:inherit;color:inherit;cursor:pointer"><span class="dot ${+x.desconto ? '' : 'g'}"></span><span class="tx"><b class="sm">${esc(titulo(x))}</b><span class="sm mut"> · ${fdy(x.data_auditoria)} · ${x.tipo === 'administrativa' ? 'administrativa' : 'ligação'}</span><div class="sm">${esc(x.providencia || '')}</div></span>${+x.desconto ? `<span class="tag co">multa ${brl(x.desconto)}</span>` : ''}</button>`).join('')}</div></div>`).join('')
       : '<div class="card"><div class="empty">Nenhuma ocorrência registrada com você. Continue assim!</div></div>'}`;
 }
 const titulo = (x) => x.tipo === 'administrativa' ? (x.motivo || 'Ocorrência administrativa') : (ER.find((e) => e.id === x.erro_id)?.curto || 'Erro na ligação');
 
-export function acoesMeus(e, ctx) {
+export function acoesMeus(e, ctx, render) {
   if (e.type !== 'click' || !['meusfeedbacks', 'minhasocorrencias'].includes(ctx.rota)) return;
+  const ab = e.target.closest('[data-mocab]'); if (ab) { ABA_OC = ab.dataset.mocab; return render?.(); }
   const f = e.target.closest('[data-mfb]'); if (f) { const x = FB.find((y) => y.id === f.dataset.mfb); if (x) mostrarFeedback(x); return; }
   const b = e.target.closest('[data-moc]'); if (!b) return;
   const x = OC.find((y) => y.id === b.dataset.moc); if (!x) return;
