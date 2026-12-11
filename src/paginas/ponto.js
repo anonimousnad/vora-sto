@@ -268,6 +268,7 @@ export function acoesMeuPonto(e, ctx, render) {
 let G = null;
 export async function paginaPonto(ctx) {
   const ativo = await pontoAtivo(), souSto = ctx.perfil.perfil === 'admin';
+  if (!ativo && souSto) return paginaPrePonto(ctx);
   if (!ativo) return `<div class="top"><div><h1>Ponto</h1><div class="sub">Desativado: faltas, atrasos e alertas não são contados.</div></div></div>
     <div class="card"><div class="empty" style="padding:18px 0">O ponto ainda não está ativo.${souSto ? '<br><br>Ative quando todos estiverem batendo o ponto. A contagem começa no dia da ativação.<br><br><button class="btn p" id="pgativar">Ativar o ponto</button>' : ''}</div></div>`;
   const gere = ['suporte', 'admin'].includes(ctx.perfil.perfil), mes = UI.mes || mesAtual(), ini = `${mes}-01`, fim = fimMes(mes), hoje = today();
@@ -425,6 +426,7 @@ export function acoesPonto(e, ctx, render) {
   if (e.type === 'click' && e.target.closest('#pgativar')) return ligarPonto(true, render);
   if (e.type === 'click' && e.target.closest('#pgdesativar')) return ligarPonto(false, render);
   if (ctx.rota !== 'pontogestao') return;
+  if (!ctx.pontoAtivo && ctx.perfil.perfil === 'admin') return acoesPrePonto(e, render);
   if (e.type === 'change' && e.target.id === 'pgmes') { UI.mes = e.target.value; return render(); }
   if (e.type === 'change' && e.target.id === 'pgpes') { UI.pessoa = e.target.value; return render(); }
   if (e.type !== 'click') return;
@@ -450,6 +452,154 @@ export function acoesPonto(e, ctx, render) {
       if (error) return toast(error.message);
       closeM(); toast(aprovar ? 'Correção aprovada.' : 'Correção recusada.'); render();
     };
+  }
+}
+
+/* =====================================================================================
+   PONTO ANTES DA ATIVAÇÃO (só o STO vê): os agentes ainda não batem ponto.
+   Cada dia de segunda a sábado conta como trabalhado, com a jornada paga normalmente, menos os dias com
+   falta, atestado ou outro motivo. Os motivos vêm do Ponto (Justificativas) e da Produtividade (motivo do dia
+   e justificativa de improdutividade): um registro só, visto nas duas telas.
+   ===================================================================================== */
+const UIp = lembrar('preponto', { mes: null, aba: 'resumo', pessoa: '' }, ['mes', 'aba', 'pessoa']);
+const SEM_DIA = ['Não escalado', 'Desligamento'];                 // dia que não entra na conta
+const NAO_PAGO = ['Falta'];                                       // dia sem pagamento
+let PRE = null;
+function diaPre(p, d, X) {
+  const just = justDe(X.J, p.id, d, p.agente_id), mk = p.agente_id ? X.MK[d]?.[p.agente_id] : null, jp = p.agente_id ? X.JP[d]?.[p.agente_id] : null;
+  if (mk && SEM_DIA.includes(mk)) return null;
+  if (dow(d) === 0 && !just && !mk) return null;
+  const mot = just || mk;
+  if (mot) {
+    const falta = NAO_PAGO.includes(mot);
+    return { dia: d, st: mot, cls: falta ? 'co' : mot === 'Atestado' ? 'yl' : 'ln', falta, atestado: mot === 'Atestado', abono: !falta && mot !== 'Atestado', min: 0, onde: just ? 'Ponto' : 'Produtividade', jp };
+  }
+  return { dia: d, st: 'Horas pagas', cls: 'ok', trab: true, min: X.cfg.jornada_min, jp };
+}
+function periodoPre(p, ini, fim, X) {
+  const dias = [], tot = { trab: 0, min: 0, faltas: 0, atestados: 0, abonos: 0, justs: 0 };
+  const inicio = p.desde && p.desde > ini ? p.desde : ini;
+  for (let d = inicio; d <= fim && d <= today(); d = addD(d, 1)) {
+    const r = diaPre(p, d, X); if (!r) continue;
+    dias.push(r);
+    if (r.trab) { tot.trab++; tot.min += r.min; }
+    if (r.falta) tot.faltas++; if (r.atestado) tot.atestados++; if (r.abono) tot.abonos++; if (r.jp) tot.justs++;
+  }
+  return { dias, tot };
+}
+const jpTxt = (j) => j ? `${j.motivo}${j.de ? ` ${String(j.de).slice(0, 5)}${j.ate ? '–' + String(j.ate).slice(0, 5) : ''}` : ''}${j.obs ? ' · ' + j.obs : ''}` : '';
+
+async function paginaPrePonto(ctx) {
+  const mes = UIp.mes || mesAtual(), ini = `${mes}-01`, fim = fimMes(mes);
+  const cfg = await config();
+  let ps, j, mk, jp, ag;
+  try {
+    [ps, j, mk, jp, ag] = await Promise.all([sb.rpc('ponto_pessoas'),
+      sb.from('ponto_justificativas').select('*').lte('inicio', fim).gte('fim', ini).order('inicio', { ascending: false }),
+      sb.from('marcacoes_dia').select('data, agente_id, status').gte('data', ini).lte('data', fim),
+      sb.from('justificativas_prod').select('*').gte('data', ini).lte('data', fim),
+      sb.from('agentes').select('id, agente_ramais(desde)')]);
+    const er = [ps, j, mk].find((r) => r.error)?.error; if (er) throw er;
+  } catch (e) { return `<div class="card">Não foi possível carregar o ponto: ${esc(e.message)}</div>`; }
+  const MK = {}; for (const x of mk.data || []) (MK[x.data] ??= {})[x.agente_id] = x.status;
+  const JP = {}; for (const x of jp.data || []) (JP[x.data] ??= {})[x.agente_id] = x;
+  // começa a contar no primeiro ramal do agente (quem entrou no meio do mês não ganha dias antes de entrar)
+  const desde = Object.fromEntries((ag.data || []).map((a) => [a.id, (a.agente_ramais || []).map((r) => r.desde).filter(Boolean).sort()[0] || null]));
+  const P = (ps.data || []).filter((p) => ['agente', 'closer'].includes(p.perfil)).map((p) => ({ ...p, desde: p.agente_id ? desde[p.agente_id] : null }));
+  const X = { J: j.data || [], MK, JP, cfg };
+  const AN = Object.fromEntries(P.map((p) => [p.id, periodoPre(p, ini, fim, X)]));
+  PRE = { ctx, mes, ini, fim, P, X, AN, cfg };
+  const abas = [['resumo', 'Horas pagas'], ['espelho', 'Espelho'], ['justificativas', 'Faltas e atestados']];
+  const top = `<div class="top"><div><h1>Ponto</h1><div class="sub">Os agentes ainda não batem ponto. Todo dia de segunda a sábado conta como trabalhado (${fmtMin(cfg.jornada_min)} pagas), menos os dias com falta, atestado ou outro motivo. · ${nomeMes(mes)}</div></div>
+    <div class="ctrls"><button class="btn s" id="pgativar">Ativar o ponto para todos</button><select id="ppmes2">${meses().map((m) => `<option value="${m}" ${m === mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select></div></div>
+    <div class="segm mb" style="flex-wrap:wrap">${abas.map(([k, n]) => `<button data-ppa="${k}" class="${UIp.aba === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+  if (!P.length) return top + '<div class="card"><div class="empty">Nenhum agente ou closer ativo.</div></div>';
+  return top + ({ resumo: preResumo, espelho: preEspelho, justificativas: preJust }[UIp.aba] || preResumo)();
+}
+
+function preResumo() {
+  const { P, AN, cfg, fim } = PRE, ate = fim < today() ? fim : today();
+  return `<div class="card"><h2>Horas pagas até ${curta(ate)}</h2><div class="scroll"><table class="t fut"><thead><tr><th>Pessoa</th><th class="n">Dias trabalhados</th><th class="n">Horas pagas</th><th class="n">Faltas</th><th class="n">Atestados</th><th class="n">Outros motivos</th><th></th></tr></thead><tbody>
+    ${P.map((p) => { const t = AN[p.id].tot; return `<tr class="clk" data-ppver="${p.id}"><td>${pessoaCel(p)}</td><td class="n">${t.trab}</td><td class="n"><b>${fmtMin(t.min)}</b></td>
+      <td class="n">${t.faltas ? `<span class="tag co">${t.faltas}</span>` : 0}</td><td class="n">${t.atestados ? `<span class="tag yl">${t.atestados}</span>` : 0}</td><td class="n">${t.abonos}</td>
+      <td><button class="btn s" data-ppjust="${p.id}">Lançar falta ou atestado</button></td></tr>`; }).join('')}</tbody></table></div>
+    <p class="sm mut">Dia trabalhado = ${fmtMin(cfg.jornada_min)} pagas. Faltas e atestados lançados aqui ou na Produtividade (motivo do dia) aparecem nas duas telas. Clique numa pessoa para ver o espelho.</p></div>`;
+}
+
+function tabelaPre(A) {
+  return `<div class="scroll"><table class="t fut"><thead><tr><th>Dia</th><th>Situação</th><th class="n">Horas pagas</th><th>Justificativa</th></tr></thead><tbody>
+    ${A.dias.map((d) => `<tr${d.falta ? ' class="patrl"' : ''}><td style="white-space:nowrap">${WD[dow(d.dia)]} ${curta(d.dia).slice(0, 5)}</td><td><span class="tag ${d.cls}">${esc(d.st)}</span>${d.onde ? ` <span class="sm mut">lançado em ${d.onde}</span>` : ''}</td>
+      <td class="n">${d.trab ? fmtMin(d.min) : '—'}</td><td class="sm">${esc(jpTxt(d.jp))}</td></tr>`).join('') || '<tr><td colspan="4" class="mut">Nenhum dia no período.</td></tr>'}</tbody></table></div>`;
+}
+
+function preEspelho() {
+  const { P, AN } = PRE; if (!UIp.pessoa || !P.some((p) => p.id === UIp.pessoa)) UIp.pessoa = P[0].id;
+  const p = P.find((x) => x.id === UIp.pessoa), A = AN[p.id], t = A.tot;
+  const k = (l, v, n = '', cls = '') => `<div class="kpi ${cls}"><div class="l">${l}</div><div class="v">${v}</div>${n ? `<div class="n">${n}</div>` : ''}</div>`;
+  return `<div class="card"><div class="row mb" style="gap:8px;flex-wrap:wrap"><select id="pppes">${P.map((x) => `<option value="${x.id}" ${x.id === p.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select><span class="sp"></span>
+    <button class="btn s" data-ppjust="${p.id}">Lançar falta ou atestado</button><button class="btn s" id="ppimp2">Imprimir</button></div>
+    <div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(9em,1fr))">${k('Horas pagas', fmtMin(t.min), `${pl(t.trab, 'dia trabalhado', 'dias trabalhados')}`, 'hl')}${k('Faltas', t.faltas, '', t.faltas ? 'al' : '')}${k('Atestados', t.atestados)}${k('Outros motivos', t.abonos, 'folga, férias, feriado…')}</div>
+    ${tabelaPre(A)}</div>`;
+}
+
+function preJust() {
+  const { X, P, ini, fim } = PRE, nome = (j) => j.perfil_id ? P.find((p) => p.id === j.perfil_id)?.nome : j.agente_id ? P.find((p) => p.agente_id === j.agente_id)?.nome : 'Todos';
+  const doPonto = X.J.map((j) => ({ de: j.inicio, txt: `<b class="sm">${esc(nome(j) || '—')} · ${esc(j.tipo)}</b><div class="sm mut">${curta(j.inicio)}${j.fim !== j.inicio ? ' a ' + curta(j.fim) : ''}${j.obs ? ' · ' + esc(j.obs) : ''}${j.por ? ' · ' + esc(j.por) : ''} · lançado no Ponto</div>`, del: j.id }));
+  const daProd = [];
+  for (const [d, m] of Object.entries(X.MK)) for (const [ag, st] of Object.entries(m)) { const p = P.find((x) => x.agente_id === ag); if (p && d >= ini && d <= fim) daProd.push({ de: d, txt: `<b class="sm">${esc(p.nome)} · ${esc(st)}</b><div class="sm mut">${curta(d)} · motivo do dia na Produtividade</div>` }); }
+  for (const [d, m] of Object.entries(X.JP)) for (const [ag, j] of Object.entries(m)) { const p = P.find((x) => x.agente_id === ag); if (p) daProd.push({ de: d, txt: `<b class="sm">${esc(p.nome)} · ${esc(j.motivo)}</b><div class="sm mut">${curta(d)}${j.de ? ' · ' + esc(jpTxt(j).slice(j.motivo.length).trim()) : j.obs ? ' · ' + esc(j.obs) : ''} · justificativa na Produtividade (dia pago)</div>` }); }
+  const L = [...doPonto, ...daProd].sort((a, b) => (a.de < b.de ? 1 : -1));
+  return `<div class="card"><div class="row mb"><h2 style="margin:0">Faltas, atestados e justificativas do mês</h2><span class="sp"></span><button class="btn p" data-ppjust="">Lançar</button></div>
+    ${L.length ? `<div class="list">${L.map((x) => `<div class="li"><div class="tx">${x.txt}</div>${x.del ? `<button class="btn s" data-ppjdel="${x.del}">Excluir</button>` : ''}</div>`).join('')}</div>` : '<div class="empty">Nada lançado no mês.</div>'}
+    <p class="sm mut">Os motivos lançados na Produtividade só podem ser alterados lá.</p></div>`;
+}
+
+function formJustPre(pid, render) {
+  const { P } = PRE;
+  modal(`<h2>Lançar falta ou atestado</h2><form class="form" id="fpj2">
+    <label class="f">Quem<select id="pjp2"><option value="">Todos (feriado, folga geral)</option>${P.map((p) => `<option value="${p.id}" ${p.id === pid ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></label>
+    <label class="f">Tipo<select id="pjt2">${JUST.map((t) => `<option>${t}</option>`).join('')}</select></label>
+    <div class="fr"><label class="f">De<input type="date" id="pji2" required value="${today()}"></label><label class="f">Até<input type="date" id="pjf2" required value="${today()}"></label></div>
+    <label class="f">Observação<input type="text" id="pjo2" maxlength="200" placeholder="Ex.: atestado de 2 dias"></label>
+    <div class="err" id="pjerr2"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
+  $('#fpj2').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const quem = P.find((p) => p.id === $('#pjp2').value);
+    const o = { perfil_id: quem && quem.conta !== false ? quem.id : null, agente_id: quem && quem.conta === false ? quem.agente_id : null, tipo: $('#pjt2').value, inicio: $('#pji2').value, fim: $('#pjf2').value, obs: $('#pjo2').value.trim() || null, por: PRE.ctx.perfil.nome };
+    if (!o.inicio || !o.fim || o.fim < o.inicio) return ($('#pjerr2').textContent = 'Confira as datas.');
+    // aviso de duplicado: mesma pessoa com lançamento que cobre algum desses dias
+    const rep = PRE.X.J.filter((j) => j.inicio <= o.fim && j.fim >= o.inicio && (quem ? (j.perfil_id && j.perfil_id === o.perfil_id) || (j.agente_id && j.agente_id === (o.agente_id || quem.agente_id)) : !j.perfil_id && !j.agente_id));
+    if (rep.length && !confirm(`Já existe lançamento nesse período: ${rep.map((j) => `${j.tipo} de ${curta(j.inicio)}${j.fim !== j.inicio ? ' a ' + curta(j.fim) : ''}`).join('; ')}.\nLançar de novo?`)) return;
+    const { error } = await sb.from('ponto_justificativas').insert(o);
+    if (error) return ($('#pjerr2').textContent = error.message);
+    closeM(); toast('Lançado.'); render();
+  };
+}
+
+function imprimirPre(p, A) {
+  const w = window.open('', '_blank'); if (!w) return toast('Libere as janelas do navegador para imprimir.');
+  const t = A.tot;
+  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Espelho de ponto · ${esc(p.nome)} · ${nomeMes(PRE.mes)}</title>
+  <style>body{font:12px/1.4 system-ui,sans-serif;margin:24px;color:#111}h1{font-size:18px;margin:0}p{margin:4px 0 14px;color:#555}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:4px 6px;text-align:left}th{background:#f2f2f2}.n{text-align:right}.tot{margin-top:12px}.ass{margin-top:48px;display:flex;gap:60px}.ass div{flex:1;border-top:1px solid #111;padding-top:4px;text-align:center}</style></head><body>
+  <h1>Espelho de ponto</h1><p>${esc(p.nome)} · ${nomeMes(PRE.mes)} · dia trabalhado = ${fmtMin(PRE.cfg.jornada_min)} pagas</p>
+  <table><thead><tr><th>Dia</th><th>Situação</th><th class="n">Horas pagas</th><th>Justificativa</th></tr></thead><tbody>
+  ${A.dias.map((d) => `<tr><td>${WD[dow(d.dia)]} ${curta(d.dia)}</td><td>${esc(d.st)}</td><td class="n">${d.trab ? fmtMin(d.min) : '—'}</td><td>${esc(jpTxt(d.jp))}</td></tr>`).join('')}
+  </tbody></table><div class="tot">Dias trabalhados: <b>${t.trab}</b> · Horas pagas: <b>${fmtMin(t.min)}</b> · Faltas: <b>${t.faltas}</b> · Atestados: <b>${t.atestados}</b> · Outros motivos: <b>${t.abonos}</b></div>
+  <div class="ass"><div>${esc(p.nome)}</div><div>VORA · STO</div></div><script>window.onload=()=>window.print()<\/script></body></html>`);
+  w.document.close();
+}
+
+function acoesPrePonto(e, render) {
+  if (e.type === 'change' && e.target.id === 'ppmes2') { UIp.mes = e.target.value; return render(); }
+  if (e.type === 'change' && e.target.id === 'pppes') { UIp.pessoa = e.target.value; return render(); }
+  if (e.type !== 'click' || !PRE) return;
+  const a = e.target.closest('[data-ppa]'); if (a) { UIp.aba = a.dataset.ppa; return render(); }
+  const j = e.target.closest('[data-ppjust]'); if (j) return formJustPre(j.dataset.ppjust, render);
+  const v = e.target.closest('[data-ppver]'); if (v) { UIp.pessoa = v.dataset.ppver; UIp.aba = 'espelho'; return render(); }
+  if (e.target.closest('#ppimp2')) { const p = PRE.P.find((x) => x.id === UIp.pessoa); return imprimirPre(p, PRE.AN[p.id]); }
+  const jd = e.target.closest('[data-ppjdel]'); if (jd) {
+    if (!confirm('Excluir este lançamento?')) return;
+    sb.from('ponto_justificativas').delete().eq('id', jd.dataset.ppjdel).then(({ error }) => { if (error) return toast(error.message); toast('Lançamento excluído.'); render(); });
   }
 }
 

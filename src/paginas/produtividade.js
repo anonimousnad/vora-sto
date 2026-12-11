@@ -10,6 +10,7 @@ const UI = lembrar('produtividade', { dia: null, vis: 'dia', modo: 'total', eq: 
 const C = { equipes: [], agentes: [], cfg: {}, just: {}, vinc: {}, deslig: {} };   // cadastros (deslig: data do desligamento)
 let R = { M: {}, conf: {}, datas: [] };                                // apuração lida do banco
 let MK = {};                                                           // marcações (folga, falta…)
+let PJ = [];                                                           // justificativas do Ponto (falta, atestado…)
 let JUS = {};                                                          // justificativas de improdutividade (dia → agente → registro)
 const MOT_JUS = ['Saída no meio do expediente', 'Saída antecipada', 'Chegada atrasada', 'Atestado', 'Problema técnico (sistema, telefone, internet)', 'Treinamento ou reunião', 'Pausa autorizada', 'Outro'];
 let OBS = {};                                                          // observações do dia por equipe
@@ -60,7 +61,10 @@ async function carregarPeriodo(a, b) {
     sb.from('apuracao_dia').select('data, conf').gte('data', a).lte('data', b),
     sb.from('marcacoes_dia').select('*').gte('data', a).lte('data', b),
   ]);
-  const [ob, js] = await Promise.all([sb.from('observacoes_dia').select('*').gte('data', a).lte('data', b), sb.from('justificativas_prod').select('*').gte('data', a).lte('data', b)]);
+  const [ob, js, pj] = await Promise.all([sb.from('observacoes_dia').select('*').gte('data', a).lte('data', b), sb.from('justificativas_prod').select('*').gte('data', a).lte('data', b),
+    sb.from('ponto_justificativas').select('tipo, inicio, fim, agente_id, perfil_id, perfis(agente_id)').lte('inicio', b).gte('fim', a)]);
+  // faltas e atestados lançados no Ponto valem aqui também (agente_id direto, pela conta, ou para todos)
+  PJ = (pj.data || []).map((x) => ({ tipo: x.tipo, inicio: x.inicio, fim: x.fim, ag: x.agente_id || x.perfis?.agente_id || null, todos: !x.agente_id && !x.perfil_id }));
   JUS = {}; for (const x of js.data || []) (JUS[x.data] ??= {})[x.agente_id] = x;
   OBS = {}; for (const x of ob.data || []) (OBS[x.data] ??= {})[x.equipe_id] = x.texto;
   R.M = {}; R.conf = {}; MK = {};
@@ -235,6 +239,7 @@ function dayStatus(date, a) {
   const m = R.M[date]?.[a.id]; if (m) return { m };
   if (!R.conf[date]) return { s: 'sem importação' };
   const mk = MK[date]?.[a.id]; if (mk) return { s: mk, mk: true };
+  const pj = PJ.find((x) => (x.todos || x.ag === a.id) && x.inicio <= date && x.fim >= date); if (pj) return { s: `${pj.tipo} (lançado no Ponto)` };
   if (dow(date) === 0) return { s: 'domingo' };
   if (a.papel === 'closer') return { s: 'Sem registros' };
   return { s: 'Sem registros', pend: true };
