@@ -109,17 +109,24 @@ export async function paginaHead(ctx) {
   let prodCl = '';
   if (P.tipo === 'closer') {
     const ini = `${UI.mes}-01`, fim = new Date(+UI.mes.slice(0, 4), +UI.mes.slice(5, 7), 0).toLocaleDateString('sv');
-    let qa = sb.from('resultados_contas').select('auxiliar_id, faturamento').eq('mes', ini); if (P.equipe_id) qa = qa.eq('equipe_id', P.equipe_id);
+    let qa = sb.from('resultados_contas').select('auxiliar_id, faturamento, data, agente_id, agente_nome, equipe_id, equipe_nome').eq('mes', ini); if (P.equipe_id) qa = qa.eq('equipe_id', P.equipe_id);
     const [ra, cp] = await Promise.all([qa, sb.from('closers_produtividade').select('assumidas, espelhadas').eq('closer_id', P.id).gte('data', ini).lte('data', fim)]);
     const todas = ra.data || [], minhas = todas.filter((r) => r.auxiliar_id === P.id);
+    const idsAg = [...new Set(minhas.map((r) => r.agente_id).filter(Boolean))];
+    const [nAg, nEq] = await Promise.all([idsAg.length ? sb.from('agentes').select('id, nome').in('id', idsAg) : { data: [] }, sb.from('equipes').select('id, nome')]);
+    const nomeAg = (r) => (nAg.data || []).find((a2) => a2.id === r.agente_id)?.nome || r.agente_nome || '—', nomeEq = (r) => (nEq.data || []).find((e) => e.id === r.equipe_id)?.nome || r.equipe_nome || '—';
     const fatAux = minhas.reduce((s2, r) => s2 + (+r.faturamento || 0), 0), fatEq = todas.reduce((s2, r) => s2 + (+r.faturamento || 0), 0);
     const ass = (cp.data || []).reduce((s2, r) => s2 + (+r.assumidas || 0), 0), esp = (cp.data || []).reduce((s2, r) => s2 + (+r.espelhadas || 0), 0);
     const pc1 = (a2, b2) => (b2 ? Math.round(a2 / b2 * 1000) / 10 : null), f1 = (v) => (v == null ? '—' : String(v).replace('.', ',') + '%');
     prodCl = `<div class="card mb"><h2>Meus auxílios no mês</h2><div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">
-      ${kpi('Auxílios', minhas.length, `${brl0(fatAux)} em faturamento`, 'hl')}
+      ${kpi('Auxílios', minhas.length, `${brl0(fatAux * (1 - desc / 100))} em faturamento líquido`, 'hl')}
       ${kpi('Impacto na equipe', f1(pc1(minhas.length, todas.length)), `das contas · ${f1(pc1(fatAux, fatEq))} do faturamento`)}
       ${kpi('Ligações assumidas', ass, esp ? `${esp} espelhada${esp > 1 ? 's' : ''}` : 'no mês')}
-      ${kpi('Efetividade', f1(pc1(minhas.length, ass + esp)), ass + esp ? 'auxílios ÷ ligações assumidas e espelhadas' : 'sem ligações assumidas no mês')}</div></div>`;
+      ${kpi('Efetividade', f1(pc1(minhas.length, ass + esp)), ass + esp ? 'auxílios ÷ ligações assumidas e espelhadas' : 'sem ligações assumidas no mês')}</div>
+      ${minhas.length ? `<details style="margin-top:14px"><summary style="cursor:pointer"><b>Ver as contas em que participei (${minhas.length})</b></summary>
+        <div class="scroll" style="margin-top:8px"><table class="t"><thead><tr><th>Data</th><th>Agente</th><th>Equipe</th><th class="n">Faturamento líquido</th></tr></thead><tbody>
+        ${[...minhas].sort((a2, b2) => String(b2.data || '').localeCompare(String(a2.data || ''))).map((r) => `<tr><td>${r.data ? fdy(r.data) : '—'}</td><td>${esc(nomeAg(r))}</td><td>${esc(nomeEq(r))}</td><td class="n">${r.faturamento != null ? brl0(+r.faturamento * (1 - desc / 100)) : '—'}</td></tr>`).join('')}
+        </tbody></table></div></details>` : ''}</div>`;
   }
   // closer só vê o líquido: a calculadora recebe o líquido e o bruto fica só no cálculo (para a meta em faturamento)
   const soLiq = P.tipo === 'closer';
