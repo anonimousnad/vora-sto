@@ -278,6 +278,7 @@ function formFerias(f, render, fr) {
     if (d <= 0) return ($('#fferr2').textContent = 'O fim precisa ser depois do início.');
     if (d < 5) return ($('#fferr2').textContent = 'Pela CLT, nenhum período de férias pode ter menos de 5 dias.');
     if (d > fr.saldo && !confirm(`São ${d} dias e o saldo é ${fr.saldo}. Registrar mesmo assim?`)) return;
+    if (!confirmaRepetida(f, fi(), ff())) return;
     const { error } = await sb.from('ferias').insert({ funcionario_id: f.id, tipo: 'gozo', inicio: fi(), fim: ff(), dias: d, obs: $('#ffo').value.trim() || null });
     if (error) return ($('#fferr2').textContent = error.message);
     closeM(); toast('Férias registradas.'); render();
@@ -418,6 +419,12 @@ function calendario(mes) {
       <button class="btn s" data-cal="${prev}" aria-label="Mês anterior">‹</button><b style="min-width:130px;text-align:center">${MES[m - 1]} ${y}</b><button class="btn s" data-cal="${next}" aria-label="Próximo mês">›</button></div>
     <div class="calp"><div class="cw">dom</div><div class="cw">seg</div><div class="cw">ter</div><div class="cw">qua</div><div class="cw">qui</div><div class="cw">sex</div><div class="cw">sáb</div>${cel.join('')}</div></div>`;
 }
+/* férias já lançadas para a mesma pessoa no mesmo período: avisa antes de lançar de novo */
+function confirmaRepetida(f, ini, fim, exceto) {
+  const r = FER.filter((x) => x.tipo === 'gozo' && x.funcionario_id === f.id && x.id !== exceto && x.inicio <= fim && x.fim >= ini);
+  if (!r.length) return true;
+  return confirm(`Já existe férias lançada para ${nomeSis(f, true) || f.nome} nesse período: ${r.map((x) => `${fdy(x.inicio)} a ${fdy(x.fim)} (${x.dias} dias${x.status ? ', ' + x.status : ''})`).join('; ')}.\nLançar de novo? Se for corrigir as datas, edite o lançamento que já existe.`);
+}
 const diaDe2 = (iso, y, m) => Math.min(+iso.slice(8, 10), new Date(y, m, 0).getDate());   // 29/02 cai no 28 em ano comum
 
 /* ---------- aba Férias: calendário do mês para programar sem choque de datas ----------
@@ -518,6 +525,7 @@ function formProgramar(render, fid = '', per = null) {
     if (!(v.d >= 5 && v.d <= 30)) return ($('#fperr').textContent = 'Pela CLT, cada período tem de 5 a 30 dias.');
     const r = calcFerias(v.f, lancDe(v.f.id).filter((x) => x.id !== per?.id));
     if (r && v.d > r.saldo && !confirm(`São ${v.d} dias e o saldo é ${r.saldo}. Programar mesmo assim?`)) return;
+    if (!confirmaRepetida(v.f, v.i, v.fim, per?.id)) return;
     if (conflitos(v).length && !confirm('Essas férias chocam com outra pessoa da mesma equipe ou setor. Programar mesmo assim?')) return;
     const o = { inicio: v.i, fim: v.fim, dias: v.d, status: $('#fps').value };
     const q = per ? await sb.from('ferias').update(o).eq('id', per.id) : await sb.from('ferias').insert({ ...o, funcionario_id: v.f.id, tipo: 'gozo' });
