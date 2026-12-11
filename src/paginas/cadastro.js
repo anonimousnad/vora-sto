@@ -1,5 +1,5 @@
 /* Configurações · Agentes, ramais e nomes alternativos (avatares do CSV) */
-import { carregarTitulos } from '../titulo.js';
+import { carregarTitulos, pareceMulher } from '../titulo.js';
 import { sb } from '../sb.js';
 import { $, esc, fdy, ini, today, toast, modal, closeM } from '../ui.js';
 import { recalcularTudo } from './produtividade.js';
@@ -165,22 +165,22 @@ export async function acoesCadastro(e, render) {
     const a = AG(t.dataset.edag);
     modal(`<h2>Editar ${esc(a.nome)}</h2><form class="form" id="fed"><label class="f">Nome<input type="text" id="edn" value="${esc(a.nome)}" required></label>
     ${a.papel === 'agente' ? `<label class="f">Equipe<select id="ede">${D.equipes.map((e) => `<option value="${e.id}" ${a.equipe_id === e.id ? 'selected' : ''}>${esc(e.nome)}</option>`).join('')}</select></label>` : ''}
-    <label class="f">Título no ranking<select id="edf"><option value="0" ${a.feminino ? '' : 'selected'}>Rei da semana</option><option value="1" ${a.feminino ? 'selected' : ''}>Rainha da semana</option></select></label>
+    <label class="f">Título no ranking<select id="edf"><option value="" ${a.feminino == null ? 'selected' : ''}>Automático pelo nome (${pareceMulher(a.nome) ? 'Rainha' : 'Rei'})</option><option value="0" ${a.feminino === false ? 'selected' : ''}>Sempre Rei da semana</option><option value="1" ${a.feminino === true ? 'selected' : ''}>Sempre Rainha da semana</option></select></label>
     <label class="f">Posição na lista<input type="number" id="edo" value="${a.ordem}" min="0"></label><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
     $('#fed').addEventListener('submit', async (ev) => {
       ev.preventDefault();
-      const up = { nome: $('#edn').value.trim(), ordem: +$('#edo').value || 0, feminino: $('#edf').value === '1' }; if (a.papel === 'agente') up.equipe_id = $('#ede').value;
+      const up = { nome: $('#edn').value.trim(), ordem: +$('#edo').value || 0, feminino: $('#edf').value === '' ? null : $('#edf').value === '1' }; if (a.papel === 'agente') up.equipe_id = $('#ede').value;
       const { error } = await sb.from('agentes').update(up).eq('id', a.id); closeM(); if (error) return toast(error.message); marcar(render, 'Cadastro atualizado.');
     });
     return;
   }
   if (t.dataset.novoag) {
     const eq = t.dataset.novoag;
-    modal(`<h2>Novo agente · ${esc(D.equipes.find((e) => e.id === eq)?.nome || '')}</h2><form class="form" id="fna"><div class="fr"><label class="f">Nome<input type="text" id="nan" required></label><label class="f">Ramal<input type="text" id="nar" inputmode="numeric"></label><label class="f">Vale desde<input type="date" id="nad" value="${today()}"></label></div><label class="f">Título no ranking<select id="naf"><option value="0">Rei da semana</option><option value="1">Rainha da semana</option></select></label><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Adicionar</button></div></form>`);
+    modal(`<h2>Novo agente · ${esc(D.equipes.find((e) => e.id === eq)?.nome || '')}</h2><form class="form" id="fna"><div class="fr"><label class="f">Nome<input type="text" id="nan" required></label><label class="f">Ramal<input type="text" id="nar" inputmode="numeric"></label><label class="f">Vale desde<input type="date" id="nad" value="${today()}"></label></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Adicionar</button></div></form>`);
     $('#fna').addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const ordem = Math.max(0, ...D.agentes.map((x) => x.ordem || 0)) + 1;
-      const { data, error } = await sb.from('agentes').insert({ nome: $('#nan').value.trim(), papel: 'agente', equipe_id: eq, ordem, entrada: $('#nad').value, ...($('#naf').value === '1' ? { feminino: true } : {}) }).select('id').single();
+      const { data, error } = await sb.from('agentes').insert({ nome: $('#nan').value.trim(), papel: 'agente', equipe_id: eq, ordem, entrada: $('#nad').value }).select('id').single();
       if (error) return toast(error.message);
       const ramal = $('#nar').value.replace(/\D/g, '');
       if (ramal) await sb.from('agente_ramais').insert({ agente_id: data.id, ramal, desde: $('#nad').value });
