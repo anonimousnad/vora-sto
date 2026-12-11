@@ -10,6 +10,8 @@ const UI = lembrar('produtividade', { dia: null, vis: 'dia', modo: 'total', eq: 
 const C = { equipes: [], agentes: [], cfg: {}, just: {}, vinc: {}, deslig: {} };   // cadastros (deslig: data do desligamento)
 let R = { M: {}, conf: {}, datas: [] };                                // apuração lida do banco
 let MK = {};                                                           // marcações (folga, falta…)
+let JUS = {};                                                          // justificativas de improdutividade (dia → agente → registro)
+const MOT_JUS = ['Saída no meio do expediente', 'Saída antecipada', 'Chegada atrasada', 'Atestado', 'Problema técnico (sistema, telefone, internet)', 'Treinamento ou reunião', 'Pausa autorizada', 'Outro'];
 let OBS = {};                                                          // observações do dia por equipe
 
 const MOTIVOS = ['Falta', 'Atestado', 'Folga', 'Feriado', 'Afastamento', 'Férias', 'Desligamento', 'Não escalado', 'Outro'];
@@ -58,7 +60,8 @@ async function carregarPeriodo(a, b) {
     sb.from('apuracao_dia').select('data, conf').gte('data', a).lte('data', b),
     sb.from('marcacoes_dia').select('*').gte('data', a).lte('data', b),
   ]);
-  const ob = await sb.from('observacoes_dia').select('*').gte('data', a).lte('data', b);
+  const [ob, js] = await Promise.all([sb.from('observacoes_dia').select('*').gte('data', a).lte('data', b), sb.from('justificativas_prod').select('*').gte('data', a).lte('data', b)]);
+  JUS = {}; for (const x of js.data || []) (JUS[x.data] ??= {})[x.agente_id] = x;
   OBS = {}; for (const x of ob.data || []) (OBS[x.data] ??= {})[x.equipe_id] = x.texto;
   R.M = {}; R.conf = {}; MK = {};
   for (const x of pd) (R.M[x.data] ??= {})[x.agente_id] = { t: x.tempo, c: x.contatos, a: x.atendidas, d: x.discagens, h: x.horas };
@@ -196,6 +199,38 @@ export async function recalcularTudo() {
 }
 
 /* ---------------- telas ---------------- */
+/* justificativa do dia: tag com o motivo (e o horário de saída); o admin clica para justificar ou editar */
+function jusTag(d, id, admin) {
+  const j = JUS[d]?.[id], hr = j && j.de ? ` ${j.de.slice(0, 5)}${j.ate ? '–' + j.ate.slice(0, 5) : ''}` : '';
+  const tip = j ? esc([j.motivo + hr, j.obs].filter(Boolean).join(' · ')) : '';
+  if (!admin) return j ? ` <span class="tag yl" title="${tip}">${esc(j.motivo.split(' (')[0])}${hr}</span>` : '';
+  return j ? ` <button class="tag yl" data-jus="${d}|${id}" title="${tip} · clique para editar" style="border:0;cursor:pointer">${esc(j.motivo.split(' (')[0])}${hr}</button>`
+    : ` <button class="btn s" data-jus="${d}|${id}" style="min-height:26px;font-size:12px;padding:2px 8px">Justificar</button>`;
+}
+function formJus(d, id, render) {
+  const j = JUS[d]?.[id] || {}, outro = j.motivo && !MOT_JUS.includes(j.motivo);
+  modal(`<h2>Justificar produtividade</h2><div class="sub">${esc(AG(id)?.nome || '')} · ${WD[dow(d)]} ${fdy(d)}</div>
+    <form class="form" id="fjus">
+      <label class="f">Motivo<select name="m" required><option value="">Escolher</option>${MOT_JUS.map((x) => `<option ${j.motivo === x || (x === 'Outro' && outro) ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+      <div class="fr"><label class="f">Saiu às (opcional)<input type="time" name="de" value="${j.de ? j.de.slice(0, 5) : ''}"></label><label class="f">Voltou às (opcional)<input type="time" name="ate" value="${j.ate ? j.ate.slice(0, 5) : ''}"></label></div>
+      <label class="f">Observação (opcional)<textarea name="o" rows="2" placeholder="Ex.: saiu para consulta médica e não voltou.">${esc(outro ? [j.motivo, j.obs].filter(Boolean).join(' · ') : j.obs || '')}</textarea></label>
+      <div class="err" id="fjerr"></div>
+      <div class="foot">${j.motivo ? '<button type="button" class="btn" id="fjdel">Remover justificativa</button>' : ''}<span class="sp"></span><button class="btn p">Salvar</button></div>
+    </form>`);
+  $('#fjus').onsubmit = async (ev) => {
+    ev.preventDefault(); const f = ev.target;
+    if (f.de.value && f.ate.value && f.ate.value <= f.de.value) return ($('#fjerr').textContent = 'A volta precisa ser depois da saída.');
+    const { error } = await sb.from('justificativas_prod').upsert({ data: d, agente_id: id, motivo: f.m.value, de: f.de.value || null, ate: f.ate.value || null, obs: f.o.value.trim() || null, em: new Date().toISOString() });
+    if (error) return ($('#fjerr').textContent = error.message);
+    closeM(); toast('Justificativa salva.'); render();
+  };
+  $('#fjdel')?.addEventListener('click', async () => {
+    if (!confirm('Remover esta justificativa?')) return;
+    const { error } = await sb.from('justificativas_prod').delete().eq('data', d).eq('agente_id', id);
+    if (error) return toast(error.message);
+    closeM(); toast('Justificativa removida.'); render();
+  });
+}
 function dayStatus(date, a) {
   const m = R.M[date]?.[a.id]; if (m) return { m };
   if (!R.conf[date]) return { s: 'sem importação' };
@@ -243,9 +278,11 @@ export async function paginaProdutividade(ctx) {
         const st = dayStatus(d, a);
         if (!st.m) return st.pend && admin
           ? `<tr><td>${agCell(a)}</td><td colspan="6" class="sr">Sem registros · <select data-mk="${d}|${a.id}" aria-label="Motivo" style="min-height:30px;font-size:13px"><option value="">registrar motivo…</option>${MOTIVOS.map((x) => `<option>${x}</option>`).join('')}</select></td></tr>`
-          : `<tr class="click" data-pag="${a.id}"><td>${agCell(a)}</td><td colspan="6" class="sr">${esc(st.s)}</td></tr>`;
+          : st.mk && admin && st.s !== 'Desligamento'
+            ? `<tr><td>${agCell(a)}</td><td colspan="6" class="sr">Motivo · <select data-mk="${d}|${a.id}" aria-label="Motivo" style="min-height:30px;font-size:13px">${[...new Set([st.s, ...MOTIVOS])].map((x) => `<option ${x === st.s ? 'selected' : ''}>${esc(x)}</option>`).join('')}<option value="__del">Remover motivo</option></select></td></tr>`
+            : `<tr class="click" data-pag="${a.id}"><td>${agCell(a)}</td><td colspan="6" class="sr">${esc(st.s)}</td></tr>`;
         const m = st.m; tot.t += m.t; tot.c += m.c; tot.a += m.a; tot.d += m.d; tot.n++;
-        return `<tr class="click" data-pag="${a.id}"><td>${agCell(a)}</td><td class="n">${hm(m.t)}</td><td class="n">${nf(m.c)}</td><td class="n">${nf(m.a)}</td><td class="n">${nf(m.d)}</td><td class="n">${m.c ? n1(m.d / m.c) : '—'}</td><td>${g.cl ? '' : ftag(faixa(m.t))}</td></tr>`;
+        return `<tr class="click" data-pag="${a.id}"><td>${agCell(a)}</td><td class="n">${hm(m.t)}</td><td class="n">${nf(m.c)}</td><td class="n">${nf(m.a)}</td><td class="n">${nf(m.d)}</td><td class="n">${m.c ? n1(m.d / m.c) : '—'}</td><td>${g.cl ? '' : ftag(faixa(m.t))}${jusTag(d, a.id, admin)}</td></tr>`;
       }).join('');
       return `<div class="card mb"><div class="row"><h2 style="margin:0">${esc(g.nome)}</h2>${g.cl ? '<span class="sm mut">registros separados das equipes</span>' : ''}<span class="sp"></span><span class="sm mut">${tot.n} de ${g.ags.length} com atividade</span></div><div class="scroll"><table class="t stack" style="margin-top:8px"><thead><tr><th>${g.cl ? 'Closer' : 'Agente'}</th><th class="n">Tempo falado</th><th class="n">Contatos reais</th><th class="n">Atendidas</th><th class="n">Discagens</th><th class="n">Disc./contato</th><th>${g.cl ? '' : 'Faixa'}</th></tr></thead><tbody>${rows}</tbody>
       ${g.cl ? '' : `<tfoot><tr><td>Equipe</td><td class="n">${hm(tot.t)}</td><td class="n">${nf(tot.c)}</td><td class="n">${nf(tot.a)}</td><td class="n">${nf(tot.d)}</td><td class="n">${tot.c ? n1(tot.d / tot.c) : '—'}</td><td class="sm mut">média ${hm(tot.n ? tot.t / tot.n : null)}</td></tr></tfoot>`}</table></div>
@@ -395,6 +432,13 @@ export async function acoesProdutividade(e, ctx, render) {
       if (t.value === 'Desligamento') for (const id of ids) await desligar(id, d);
       toast(`${fdy(d)}: "${t.value}" registrado para ${ids.length} agente${ids.length > 1 ? 's' : ''}.`); return render();
     }
+    if (t.dataset.mk && t.value === '__del') {
+      const [d, id] = t.dataset.mk.split('|');
+      if (!confirm(`Remover o motivo de ${AG(id)?.nome} em ${fdy(d)}?`)) return render();
+      limparAfastados(); const { error } = await sb.from('marcacoes_dia').delete().eq('data', d).eq('agente_id', id);
+      if (error) return toast(error.message);
+      toast('Motivo removido.'); return render();
+    }
     if (t.dataset.mk && t.value) {
       const [d, id] = t.dataset.mk.split('|');
       limparAfastados(); const { error } = await sb.from('marcacoes_dia').upsert({ data: d, agente_id: id, status: t.value });
@@ -416,6 +460,7 @@ export async function acoesProdutividade(e, ctx, render) {
   if (e.type === 'click') {
     const b = t.closest('button,[data-pag]');
     if (!b) return;
+    if (b.dataset.jus && admin) { const [d, id] = b.dataset.jus.split('|'); return formJus(d, id, render); }
     const seg = b.closest('.seg');
     if (seg && b.dataset.v) { if (seg.id === 'svis') UI.vis = b.dataset.v; else if (seg.id === 'smodo') UI.modo = b.dataset.v; else return; return render(); }
     if (b.dataset.pd) { UI.dia = passo(UI.dia, b.dataset.step, +b.dataset.pd); return render(); }
