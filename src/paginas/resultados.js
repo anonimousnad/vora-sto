@@ -1,5 +1,6 @@
 /* Resultados: desempenho geral e conversão de leads, com os dados reais da planilha */
 import { rei as titRei } from '../titulo.js';
+import { comemorarLider } from '../festa.js';
 import { sb, tudo } from '../sb.js';
 import { leadsPorAgente } from './leads.js';
 import { $, esc, fd, fdy, MES, dow, addD, nf, n1, today, ic, lembrar } from '../ui.js';
@@ -221,6 +222,8 @@ export async function paginaResultados(ctx) {
   if (!meses.length || !D.rows.some((r) => mesIso(r.mes) === UI.mes)) return cab + `<div class="card"><div class="empty">${ic('star', 28)}<br>Sem resultados para ${nomeMes(UI.mes)}. Os dados entram quando a planilha enviar os resultados.</div></div>`;
 
   const F = calcular(UI.mes);
+  // novo rei ou rainha da semana (chegou às 4 contas e está em 1º): troféu na tela, uma vez por líder
+  if (F.rei?.id && !UI.eq) setTimeout(() => comemorarLider(`${F.rei.sem}.${F.rei.id}`, `${titRei(F.rei.id)} da semana`, String(F.rei.nome || '').trim().split(/\s+/)[0], F.rei.contas), 700);
   // closer: o próprio card completo; dos outros closers, só a quantidade de auxílios (card abaixo)
   const ehCloser = ctx.perfil?.perfil === 'closer';
   if (ehCloser) F.closers = F.closers.filter((c) => c.a.id === ctx.perfil.agente_id);
@@ -254,7 +257,7 @@ export async function paginaResultados(ctx) {
       <div class="grid ${SO ? '' : 'g2'} mb"><div class="card"><h2>Equipes</h2><div class="scroll"><table class="t"><thead><tr><th>Equipe</th><th class="n">Contas</th><th class="n">Valor</th><th class="n">Média 2 meses</th></tr></thead><tbody>${F.eqs.map((e) => `<tr><td style="white-space:nowrap"><b>${esc(e.nome)}</b></td><td class="n">${e.contas}</td><td class="n">${brl(e.valor)}</td><td class="n">${bimTxt(e)}</td></tr>`).join('')}${F.eqs.length > 1 ? `<tr style="border-top:2px solid var(--ln)"><td><b>Empresa</b></td><td class="n"><b>${F.empresa.contas}</b></td><td class="n"><b>${brl(F.empresa.valor)}</b></td><td class="n"><b>${bimTxt(F.empresa)}</b></td></tr>` : ''}</tbody></table></div>
       <h3 style="margin-top:18px">Meta por equipe (contas)</h3>${F.eqs.some((e) => e.meta) ? metaBars(F.eqs.filter((e) => e.meta)) : '<p class="sm mut">Meta da equipe não encontrada na planilha.</p>'}</div>
       ${SO ? '' : `<div class="card"><h2>Potencial das contas</h2>${donut(F.pot, nf(F.contas), 'contas no mês')}</div>`}</div>
-      ${F.rei && F.top.length ? `<div class="card mb"><h2>Destaques do mês</h2><div class="grid g3" style="gap:8px">${F.top.map((x, i) => `<div class="li" style="align-items:center;border:0"><span class="av"${i === 0 ? ' style="background:var(--co);color:#fff"' : ''}>${i + 1}º</span><div class="tx"><b>${esc(x.a.nome)}</b><div class="sm mut">${esc(F.EQ(x.a.equipe_id)?.nome || '')}</div></div><div style="text-align:right"><div><span class="sora" style="font-size:20px;font-weight:600">${x.contas}</span> <span class="sm mut">contas</span></div><div class="sm">${brl(x.valor)}</div></div></div>`).join('') || '<div class="empty">Sem contas no mês.</div>'}</div></div>` : ''}
+      ${F.rei && F.top.length ? `<div class="card mb"><h2>Destaques do mês</h2><div class="grid g3" style="gap:12px">${F.top.map((x, i) => `<div style="display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--ln);border-radius:12px"><span class="av"${i === 0 ? ' style="background:var(--co);color:#fff"' : ''}>${i + 1}º</span><b style="flex:1;font-size:15px">${esc(String(x.a.nome || '').trim().split(/\s+/)[0])}</b><div style="text-align:right;line-height:1.2"><div><span class="sora" style="font-size:20px;font-weight:600">${x.contas}</span> <span class="sm mut">contas</span></div><div class="sm mut">${brl(x.valor)}</div></div></div>`).join('')}</div></div>` : ''}
       ${F.closers.length ? `<div class="card"><h2>Closers</h2><div class="cl2">${F.closers.map((c) => { const imp = c.base ? c.fech / c.base * 100 : 0, pr = c.ae ? c.fech / c.ae * 100 : null; return `<div class="clc"><div class="h"><b>${esc(c.a.nome)}</b><span>${esc(String(c.rot).toUpperCase())}</span></div>
       <div class="clm"><span>Impacto ${c.ger ? 'no geral' : 'na equipe'}</span><b>${n1(imp)}%</b><span class="tr"><i style="width:${Math.min(imp, 100)}%"></i></span><span class="sm mut" style="grid-column:1/-1">participou de ${c.fech} das ${c.base} contas ${c.ger ? 'das equipes' : 'da equipe'}</span></div>
       ${SO ? '' : `<div class="clm"><span>Efetividade</span><b>${pr == null ? '—' : n1(pr) + '%'}</b><span class="tr"><i style="width:${Math.min(pr || 0, 100)}%"></i></span><span class="sm mut" style="grid-column:1/-1">${pr == null ? 'sem assumidas e espelhadas registradas no mês' : `${c.fech} fechadas de ${c.ae} assumidas e espelhadas`}</span></div>`}${c.pros ? blocoProspectos(c) : ''}</div>`; }).join('')}</div></div>` : ''}`;

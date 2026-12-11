@@ -30,3 +30,25 @@ export function baloes(nome) {
   el.querySelector('#festaok').addEventListener('click', fechar);
   setTimeout(() => el.querySelectorAll('.bl').forEach((b) => b.remove()), 14000);
 }
+
+/* Rei ou Rainha da semana: quando alguém chega às contas do prêmio e assume o 1º lugar, troféu e confete na tela.
+   Aparece uma vez por pessoa que vê a tela, para cada líder da semana. */
+const trofeu = `<svg viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="tg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE08A"/><stop offset=".5" stop-color="#F2B544"/><stop offset="1" stop-color="#C98A12"/></linearGradient></defs>
+  <path d="M34 14h52v22c0 19-11 33-26 36-15-3-26-17-26-36z" fill="url(#tg)"/><path d="M34 22H18c0 16 8 26 20 28M86 22h16c0 16-8 26-20 28" stroke="#E0A52E" stroke-width="6" fill="none" stroke-linecap="round"/>
+  <rect x="53" y="71" width="14" height="16" fill="#E0A52E"/><rect x="38" y="86" width="44" height="12" rx="3" fill="#2A2A33"/><rect x="32" y="97" width="56" height="10" rx="3" fill="#3A3A45"/>
+  <path d="M60 26l4 9 10 1-7.5 7 2 10L60 48l-8.5 5 2-10-7.5-7 10-1z" fill="#fff" opacity=".9"/><path d="M42 20c-1 10 1 20 7 27" stroke="#fff" stroke-width="3" opacity=".45" fill="none" stroke-linecap="round"/></svg>`;
+export function comemorarLider(chave, titulo, nome, contas) {
+  try { const k = 'sto.lider.' + chave; if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch { return; }
+  document.getElementById('festa')?.remove();
+  const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const el = document.createElement('div'); el.id = 'festa'; el.className = 'trof';
+  const n = quieto ? 0 : 90;
+  el.innerHTML = Array.from({ length: n }, (_, i) => {
+    const x = (Math.random() * 100).toFixed(1), t = (2.6 + Math.random() * 2.4).toFixed(2), d = (Math.random() * 1.6).toFixed(2), w = Math.round(6 + Math.random() * 7), r = Math.round(Math.random() * 360);
+    return `<i class="cf" style="left:${x}%;width:${w}px;height:${Math.round(w * 1.6)}px;background:${CORES[i % CORES.length]};animation-duration:${t}s;animation-delay:${d}s;--r:${r}deg"></i>`;
+  }).join('') + `<div class="fcard" role="dialog" aria-label="${esc(titulo)}"><div class="tro">${trofeu}</div><h2>${esc(titulo)}!</h2><p><b>${esc(nome)}</b> chegou a ${contas} contas e assumiu o 1º lugar da semana.</p><button class="btn p" id="festaok">Comemorar!</button></div>`;
+  document.body.appendChild(el);
+  const fechar = () => { el.classList.add('sai'); setTimeout(() => el.remove(), 600); };
+  el.querySelector('#festaok').addEventListener('click', fechar);
+  setTimeout(() => el.querySelectorAll('.cf').forEach((b) => b.remove()), 7000);
+}
