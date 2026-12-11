@@ -56,6 +56,9 @@ export async function paginaHead(ctx) {
   const opcoes = admin ? sto : [...heads, ...closers];
   if (!opcoes.length) return `<div class="card"><div class="empty">Sua conta não está vinculada a ${perfil === 'closer' ? 'um closer' : 'um head'}.</div></div>`;
   const P = opcoes.find((x) => x.id === UI.lid) || opcoes[0]; UI.lid = P.id;
+  // a própria pessoa sem salário definido no Financeiro: vale o salário da ficha dela em Funcionários
+  const proprio = (P.tipo === 'closer' && P.id === ctx.perfil.agente_id) || (P.tipo === 'head' && P.id === ctx.perfil.lideranca_id) || P.tipo === 'sto';
+  if (P.sal == null && proprio) { const sf = await sb.rpc('meu_salario_ficha').then((r) => r.data, () => null); if (sf != null) P.sal = +sf; }
   let metas = [], RRall = [];
   if (P.tipo === 'closer') RRall = (await sb.from('resultados_resumo').select('mes, chave, valor').like('chave', 'meta_equipe:%')).data || [];
   if (P.tipo === 'head') {   // meta de contas da equipe (planilha), no mesmo formato das metas do closer

@@ -41,7 +41,10 @@ export async function paginaEu(ctx) {
   const temFx = Array.isArray(rg.data?.faixas) && rg.data.faixas.length > 0;
   // salário próprio do agente (Financeiro) vale sobre o padrão da regra
   const { data: RAp } = await sb.from('remuneracao_agente').select('salario').eq('agente_id', a.id).maybeSingle();
+  // salário: próprio (Financeiro) → da ficha em Funcionários → padrão da regra dos agentes
+  const sFicha = RAp?.salario != null ? null : (await sb.rpc('meu_salario_ficha').then((r) => r.data, () => null));
   if (RAp?.salario != null) rg.data = { ...(rg.data || {}), salario: +RAp.salario };
+  else if (sFicha != null) rg.data = { ...(rg.data || {}), salario: +sFicha };
   const regra = rg.data && (rg.data.salario != null || rg.data.comissao_pct != null || temFx) ? { salario: rg.data.salario, comissao_pct: rg.data.comissao_pct != null ? +rg.data.comissao_pct : null, faixas: temFx ? rg.data.faixas : null, goals: rg.data.goals || [] } : null;
   const eqNome = (eq.data || []).find((e) => e.id === a.equipe_id)?.nome || '';
   const head = (ld.data || []).find((l) => l.equipe_id === a.equipe_id)?.nome;

@@ -110,6 +110,7 @@ function rpc(nome, b) {
   const p = demoAtivo();
   switch (nome) {
     case 'agora': return new Date().toISOString();
+    case 'meu_salario_ficha': return null;
     case 'fin_gerar_mes': {   // previstos dos fixos e a entrada do faturamento (como no banco)
       const m0 = b.p_mes.slice(0, 7), fim = new Date(+m0.slice(0, 4), +m0.slice(5, 7), 0).toLocaleDateString('sv'), hoje = new Date().toLocaleDateString('sv');
       const fat = tab('resultados_contas').filter((r) => String(r.mes).startsWith(m0)).reduce((s, r) => s + (+r.faturamento || 0), 0);
