@@ -63,3 +63,31 @@ export async function conferirLider(ctx) {
   const l = (data || [])[0]; if (!l || l.agente_id !== ag) return;
   setTimeout(() => comemorarLider(`${l.semana}.${ag}`, `${rei(ag)} da semana`, '', l.contas, true), 1200);
 }
+
+/* Pote de ouro: a equipe que ganhou a semana que acabou de fechar vê moedas caindo e o pote, uma vez por semana. */
+const moeda = `<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="#F2B544" stroke="#C98A12" stroke-width="2.5"/><circle cx="20" cy="20" r="12.5" fill="none" stroke="#FFE08A" stroke-width="2"/><text x="20" y="25.5" text-anchor="middle" font-size="14" font-weight="800" font-family="system-ui,sans-serif" fill="#9A6A0C">$</text><path d="M9 14c2-4 6-6 10-6" stroke="#fff" stroke-width="2.4" opacity=".6" fill="none" stroke-linecap="round"/></svg>`;
+const pote = `<svg viewBox="0 0 140 120" aria-hidden="true"><ellipse cx="70" cy="38" rx="40" ry="9" fill="#F2B544"/>${[[48, 30], [62, 26], [78, 27], [92, 31], [56, 20], [72, 18], [86, 22], [66, 12]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="8" fill="#F2B544" stroke="#C98A12" stroke-width="1.6"/>`).join('')}
+  <path d="M26 42c-6 0-10 4-10 9s4 9 10 9h4c-2 6-3 12-3 18 0 22 19 34 43 34s43-12 43-34c0-6-1-12-3-18h4c6 0 10-4 10-9s-4-9-10-9z" fill="#2A2A33"/><path d="M30 60h80" stroke="#3A3A45" stroke-width="4"/>
+  <path d="M40 76c2 12 10 22 22 26" stroke="#fff" stroke-width="3" opacity=".18" fill="none" stroke-linecap="round"/></svg>`;
+export function comemorarPote(chave, equipe, cofre, semana) {
+  try { if (localStorage.getItem('sto.pote.' + chave)) return; } catch { return; }
+  if (document.getElementById('festa')) return setTimeout(() => comemorarPote(chave, equipe, cofre, semana), 3000);
+  try { localStorage.setItem('sto.pote.' + chave, '1'); } catch { return; }
+  const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const el = document.createElement('div'); el.id = 'festa'; el.className = 'fpote';
+  el.innerHTML = Array.from({ length: quieto ? 0 : 60 }, () => {
+    const x = (Math.random() * 100).toFixed(1), t = (2.4 + Math.random() * 2.2).toFixed(2), d = (Math.random() * 2.2).toFixed(2), s = Math.round(22 + Math.random() * 22), r = Math.round(Math.random() * 360);
+    return `<i class="mo" style="left:${x}%;width:${s}px;animation-duration:${t}s;animation-delay:${d}s;--r:${r}deg">${moeda}</i>`;
+  }).join('') + `<div class="fcard" role="dialog" aria-label="Pote de ouro"><div class="tro">${pote}</div><h2>Sua equipe ganhou o pote de ouro!</h2><p><b>${esc(equipe)}</b> foi a equipe com mais pontos na semana de ${esc(semana)}.${+cofre ? ` <b>${(+cofre).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })}</b> no cofre.` : ''}</p><button class="btn p" id="festaok">Comemorar!</button></div>`;
+  document.body.appendChild(el);
+  const fechar = () => { el.classList.add('sai'); setTimeout(() => el.remove(), 600); };
+  el.querySelector('#festaok').addEventListener('click', fechar);
+  setTimeout(() => el.querySelectorAll('.mo').forEach((b) => b.remove()), 8000);
+}
+export async function conferirPote(ctx) {
+  if (!['agente', 'closer', 'lider'].includes(ctx.perfil?.perfil)) return;
+  const { data, error } = await sb.rpc('pote_ganho'); if (error) return;
+  const g = (data || [])[0]; if (!g) return;
+  const dm = String(g.semana).slice(8, 10) + '/' + String(g.semana).slice(5, 7);
+  setTimeout(() => comemorarPote(`${g.semana}.${ctx.perfil.id}`, g.equipe, g.cofre, dm), 1500);
+}

@@ -110,6 +110,7 @@ function rpc(nome, b) {
   const p = demoAtivo();
   switch (nome) {
     case 'agora': return new Date().toISOString();
+    case 'pote_ganho': { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7); return [{ semana: d.toLocaleDateString('sv'), equipe: 'ALFA', cofre: 350 }]; }
     case 'lider_semana': return [{ agente_id: 'a0', contas: 5, semana: new Date().toLocaleDateString('sv') }];
     case 'meu_salario_ficha': return null;
     case 'fin_gerar_mes': {   // previstos dos fixos e a entrada do faturamento (como no banco)

@@ -1017,3 +1017,6 @@ table.fut tr.clk:hover td{background:var(--sf2)}
 #festa .tro svg{width:100%;height:auto;display:block;filter:drop-shadow(0 10px 18px rgba(201,138,18,.35))}
 @keyframes trof{0%{transform:scale(.2) rotate(-25deg);opacity:0}60%{transform:scale(1.12) rotate(6deg);opacity:1}100%{transform:scale(1) rotate(0)}}
 @media (prefers-reduced-motion: reduce){#festa .tro{animation:none}}
+#festa .mo{position:absolute;top:-50px;display:block;animation-name:caiconf;animation-timing-function:cubic-bezier(.35,.3,.6,1);animation-fill-mode:both}
+#festa .mo svg{width:100%;height:auto;display:block;filter:drop-shadow(0 4px 6px rgba(150,100,10,.3))}
+#festa.fpote .tro{width:140px}
