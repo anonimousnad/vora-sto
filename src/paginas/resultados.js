@@ -135,7 +135,7 @@ function calcular(mes) {
     rei = { sem: `${fd(ini)} a ${fd(fim)}`, nome: null, disputa: [] };
     if (best && best[1].contas >= 4) Object.assign(rei, { id: best[0], nome: agentes.find((a) => a.id === best[0])?.nome, ...best[1] });
     // quem ainda pode tomar o pódio até domingo: os próximos da semana (com o líder, ou rumo às 4 contas)
-    rei.top3 = ord.slice(0, 5).map(([id, c]) => ({ id, nome: agentes.find((a) => a.id === id)?.nome || '—', equipe_id: agentes.find((a) => a.id === id)?.equipe_id, ...c }));
+    rei.top3 = ord.slice(0, 3).map(([id, c]) => ({ id, nome: agentes.find((a) => a.id === id)?.nome || '—', equipe_id: agentes.find((a) => a.id === id)?.equipe_id, ...c }));
     rei.disputa = ord.filter(([id]) => id !== rei.id).slice(0, 5).map(([id, c]) => ({ id, nome: agentes.find((a) => a.id === id)?.nome || '—', ...c,
       falta: rei.id ? rei.contas - c.contas : Math.max(0, 4 - c.contas) }));
   } else if (top[0]) recordista = { nome: top[0].a.nome, contas: top[0].contas, valor: top[0].valor };
