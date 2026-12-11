@@ -1,6 +1,7 @@
 /* Avisos em pop-up: só o mais relevante para cada pessoa.
    Tarefa nova que alguém passou para você · ligação recebida · demonstrativo para confirmar ·
    vendas fechadas (head: da equipe; STO e diretoria: da empresa). Confere a cada minuto. */
+import { tituloPromo } from './titulo.js';
 import { sb } from './sb.js';
 import { esc } from './ui.js';
 
@@ -139,7 +140,7 @@ async function aniversariosDoDia(p) {
 /* promoções do mês: avisa as conquistas novas (cada uma uma vez) e, no primeiro uso, quantas aguardam validação */
 async function promocoesNovas(p) {
   const mes = new Date().toLocaleDateString('sv').slice(0, 7) + '-01', k = `sto.promovistas.${p.id}`;
-  const { data, error } = await sb.from('promo_registros').select('id, status, valor, promocoes(nome), agentes(nome), liderancas(nome)').eq('mes_pagamento', mes).then((r) => r, () => ({ error: true }));
+  const { data, error } = await sb.from('promo_registros').select('id, status, valor, agente_id, promocoes(nome), agentes(nome), liderancas(nome)').eq('mes_pagamento', mes).then((r) => r, () => ({ error: true }));
   if (error || !data) return;
   let vistos = null; try { vistos = JSON.parse(localStorage.getItem(k) || 'null'); } catch { /* ok */ }
   const ids = data.map((x) => x.id);
@@ -150,7 +151,7 @@ async function promocoesNovas(p) {
     return;
   }
   const novas = data.filter((x) => !vistos.ids.includes(x.id));
-  for (const x of novas.slice(0, 3)) aviso('Promoção conquistada', `${x.agentes?.nome || x.liderancas?.nome || 'Alguém'} · ${x.promocoes?.nome || 'promoção'}${+x.valor ? ' · ' + brl(x.valor) : ''}`, 'promocoes', 'venda');
+  for (const x of novas.slice(0, 3)) aviso('Promoção conquistada', `${x.agentes?.nome || x.liderancas?.nome || 'Alguém'} · ${x.promocoes?.nome ? tituloPromo(x.promocoes.nome, x.agente_id) : 'promoção'}${+x.valor ? ' · ' + brl(x.valor) : ''}`, 'promocoes', 'venda');
   if (novas.length > 3) aviso(`Mais ${novas.length - 3} promoções conquistadas`, 'Confira em Promoções.', 'promocoes', 'venda');
 }
 

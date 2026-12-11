@@ -1,6 +1,7 @@
 /* Folha do mês (setor financeiro e administração): prévia com o cálculo de cada pessoa, ajustes (descontos e acréscimos
    por motivo), disparo da confirmação e acompanhamento das respostas (confirmou, contestou, sem resposta).
    O que vai para cada pessoa é uma foto do cálculo no momento do disparo. */
+import { tituloPromo } from '../titulo.js';
 import { sb } from '../sb.js';
 import { $, esc, MES, today, toast, modal, closeM, fdt, lembrar } from '../ui.js';
 import { calcularMes } from '../calculo.js';
@@ -79,7 +80,7 @@ async function folhaSemanal(ctx, abas) {
     return `<div class="card mb"><div class="row" style="gap:8px;flex-wrap:wrap"><h2 style="margin:0">${esc(q.nome)}</h2><span class="sm mut">${q.papel === 'closer' ? 'Closer' : q.papel === 'head' ? 'Head' : 'Agente'}</span><span class="sp"></span>
       <span class="sm">a pagar <b>${brl(soma(aPagar, () => true))}</b>${pagos.length ? ` · pago ${brl(soma(pagos, () => true))}` : ''}</span>
       ${pagar && aPagar.length ? `<button class="btn s p" data-fspaga="${aPagar.map((r) => r.id).join(',')}">Marcar como pago</button>` : ''}${pagar && pagos.length ? `<button class="btn s" data-fsdesf="${pagos.map((r) => r.id).join(',')}">Desfazer pago</button>` : ''}</div>
-      ${itens.sort((a, b) => dataRef(a).localeCompare(dataRef(b))).map((r) => `<div class="prow"><div class="prt"><b>${esc(r.promocoes?.nome || '')}</b><span class="sm mut">${esc(r.detalhe || '')}${pend ? ` · semana de ${dm(segDe(dataRef(r)))} a ${dm(somaD(segDe(dataRef(r)), 6))}` : ''}</span></div>
+      ${itens.sort((a, b) => dataRef(a).localeCompare(dataRef(b))).map((r) => `<div class="prow"><div class="prt"><b>${esc(tituloPromo(r.promocoes?.nome, r.agente_id))}</b><span class="sm mut">${esc(r.detalhe || '')}${pend ? ` · semana de ${dm(segDe(dataRef(r)))} a ${dm(somaD(segDe(dataRef(r)), 6))}` : ''}</span></div>
         <div class="prv"><b>${brl(r.valor)}</b>${pago(r) ? `<span class="tag ok">pago ${dm(new Date(r.pago_em).toLocaleDateString('sv'))}</span>` : `<span class="tag ${STATP[r.status]?.[1] || 'ln'}">${STATP[r.status]?.[0] || r.status}</span>`}</div></div>`).join('')}</div>`; }).join('')
     : '<div class="card mb"><div class="empty">Nenhuma promoção semanal nesta semana.</div></div>';
   return `${top}${resumoMes}<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">

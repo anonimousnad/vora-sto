@@ -2,6 +2,7 @@
    - Diretoria: heads e agentes.  - Administração e setor financeiro: também closers e STO.
    - O setor financeiro (e a administração) mudam as regras: salários, percentuais e metas; tudo fica no histórico.
    Promoções em validação aparecem como parcial, fora do total. */
+import { tituloPromo } from '../titulo.js';
 import { sb } from '../sb.js';
 import { $, esc, ini, MES, today, toast, modal, closeM, fdt, fdy, lembrar } from '../ui.js';
 import { calcularMes } from '../calculo.js';
@@ -180,7 +181,7 @@ async function detalhePessoa(pessoa) {
     ${l('Total calculado', x.regraOk ? brl(x.total) : 'a definir', 'tot')}
     ${aj.map((a) => l(`${a.tipo === 'desconto' ? 'Desconto' : 'Acréscimo'} na folha · ${esc(a.motivo)} <small class="mut">${esc(a.descricao || '')}</small>`, (a.tipo === 'desconto' ? '− ' : '+ ') + brl(a.valor))).join('')}
     ${fi.data ? l('Total da folha', brl(fi.data.total), 'tot') : ''}</div>`;
-  const semH = semanais.length ? `<div class="lbl" style="margin:14px 0 4px">Folha semanal (paga na semana, fora do salário)</div><div class="hcal">${semanais.map((r) => l(`${esc(r.promocoes?.nome || '')} <small class="mut">${esc(r.detalhe || '')}${r.pago_em ? ' · paga' : r.status === 'validada' ? ' · a pagar' : ' · ' + (STAT[r.status] || r.status)}</small>`, brl(r.valor))).join('')}${l('Total semanal no mês', brl(semanais.reduce((s, r) => s + +r.valor, 0)), 'tot')}</div>` : '';
+  const semH = semanais.length ? `<div class="lbl" style="margin:14px 0 4px">Folha semanal (paga na semana, fora do salário)</div><div class="hcal">${semanais.map((r) => l(`${esc(tituloPromo(r.promocoes?.nome, r.agente_id))} <small class="mut">${esc(r.detalhe || '')}${r.pago_em ? ' · paga' : r.status === 'validada' ? ' · a pagar' : ' · ' + (STAT[r.status] || r.status)}</small>`, brl(r.valor))).join('')}${l('Total semanal no mês', brl(semanais.reduce((s, r) => s + +r.valor, 0)), 'tot')}</div>` : '';
   const C2 = ct.data;
   const contasH = C2 ? `<div class="lbl" style="margin:14px 0 4px">${tipo === 'clo' ? 'Contas em que entrou como auxílio' : 'Contas do mês'} · ${C2.length} · ${brl(C2.reduce((s, r) => s + (+r.faturamento || 0), 0))}</div>
     ${C2.length ? `<div class="scroll" style="max-height:260px"><table class="t"><thead><tr><th>Data</th><th>Marca</th><th>Potencial</th><th class="n">Faturamento</th></tr></thead><tbody>${C2.map((r) => `<tr><td>${r.data ? fdy(r.data) : '—'}</td><td>${esc(r.marca || '—')}</td><td>${esc(r.potencial || '—')}</td><td class="n">${brl(+r.faturamento || 0)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="sm mut">Nenhuma conta no mês.</p>'}` : '';

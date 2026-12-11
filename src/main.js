@@ -1,4 +1,5 @@
 /* VORA STO · entrada do sistema: login, primeiro acesso, menu por perfil e rotas */
+import { carregarTitulos } from './titulo.js';
 import './styles.css';
 import { sb, configurado, loginDe, emailDe, REGRAS, PERFIS } from './sb.js';
 import { $, esc, ic, LOGO, fixLogos, ini, toast, modal, closeM, esquecerTelas } from './ui.js';
@@ -194,6 +195,7 @@ export async function render() {
   if (rota === 'liderancas' || rota === 'equipes') { history.replaceState(null, '', '#feedbacks'); return render(); }
   // quem bate ponto e ainda tem batida pendente hoje entra direto em Meu ponto
   ctx.pontoAtivo = await pontoAtivo().catch(() => false);
+  await carregarTitulos().catch(() => {});
   const pb = await proximaBatida(ctx).catch(() => null);
   const rotaIni = !rota && pb?.prox && pode('ponto') ? 'ponto' : rota;
   ctx.rota = pode(rotaIni) ? rotaIni : (PERFIS[ctx.perfil?.perfil]?.rotas[0] || 'resultados');

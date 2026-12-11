@@ -2,6 +2,7 @@
    Líquido = faturamento − desconto. Head: fixo + % do líquido da equipe. Closer: fixo + % por meta batida sobre o líquido
    do escopo. Agente: fixo + % do líquido das próprias contas. STO: fixo + % do líquido de todas as equipes.
    Promoções: as validadas entram no total; as que ainda estão em validação aparecem à parte (parcial), sem somar. */
+import { tituloPromo } from './titulo.js';
 import { sb } from './sb.js';
 
 export const PENDENTES = ['andamento', 'carencia', 'validacao', 'revisao'];
@@ -110,7 +111,7 @@ export async function calcularMes(mes, opcoes = {}) {
   // closer: as promoções dele ficam gravadas pelo id de agente (ag:), as campanhas de closers também
   // só as promoções pagas no salário; as semanais (imparável, alto, pote, rei, diárias de closers) vão na folha semanal
   const promosDe = (benef) => (pr.data || []).filter((r) => r.promocoes?.pagamento !== 'semanal' && (r.benef === benef || (benef.startsWith('clo:') && r.benef === 'ag:' + benef.slice(4))) && r.status !== 'recusada' && r.status !== 'cancelada')
-    .map((r) => ({ id: r.id, nome: r.promocoes?.nome || '', tipo: r.promocoes?.tipo, valor: +r.valor, status: r.status, detalhe: r.detalhe }));
+    .map((r) => ({ id: r.id, nome: tituloPromo(r.promocoes?.nome, r.agente_id), tipo: r.promocoes?.tipo, valor: +r.valor, status: r.status, detalhe: r.detalhe }));
   const alvoDe = { 'lid:': 'heads', 'clo:': 'closers', 'ag:': 'agentes' };
   const comPromos = (x, benef) => {
     const alvo = alvoDe[benef.slice(0, benef.indexOf(':') + 1)];

@@ -1,5 +1,6 @@
 /* Perfil do agente: resultado do mês, salário (regra única dos agentes, a definir pela administração),
    calculadora e os últimos feedbacks já aplicados. O agente vê só o próprio; a administração escolhe o agente para conferir. */
+import { tituloPromo } from '../titulo.js';
 import { cardEvolucao } from '../evolucao.js';
 import { sb } from '../sb.js';
 import { vigentes, comissoesExtras, planoAgente, rotuloFaixa } from '../calculo.js';
@@ -93,7 +94,7 @@ export async function paginaEu(ctx) {
       return `<div class="pli ${on ? 'on' : ok ? 'ok' : ''}"><b>${pct(f.pct)}</b><span>${rotuloFaixa(PL.faixas, f)}</span>${gs.map((g) => `<span class="plg ${M.n >= g.contas ? 'ok' : ''}">GOAL ${g.contas === f.min ? '' : `${g.contas} contas `}${brl0(g.valor)}${M.n >= g.contas ? ' ✓' : ''}</span>`).join('')}</div>`; }).join('')}</div></div>` : '';
   const ST = { andamento: ['em andamento', 'ln'], carencia: ['validação em andamento', 'yl'], validacao: ['validação em andamento', 'yl'], revisao: ['em revisão', 'co'], validada: ['validada', 'ok'] };
   const promos = PR.length ? `<div class="card mb"><div class="row mb"><h2 style="margin:0">Promoções de ${nomeMes(UI.mes)}</h2><span class="sp"></span><span class="sm"><b>${brl(promoOk)}</b> no salário${promoParc ? ` · <span class="mut">${brl(promoParc)} em validação (parcial)</span>` : ''}</span></div>
-    ${PR.map((x) => `<div class="prow"><div class="prt"><b>${esc(x.promocoes?.nome || '')}</b><span class="sm mut">${esc(x.detalhe || '')}${x.promocoes?.pagamento === 'semanal' ? ` · folha semanal${x.pago_em ? ' · paga' : ''}` : x.status === 'carencia' && x.libera_em ? ` · entra no salário em ${fdy(x.libera_em)}` : ''}</span></div><div class="prv"><b>${brl0(x.valor)}</b><span class="tag ${ST[x.status][1]}">${ST[x.status][0]}</span></div></div>`).join('')}</div>` : '';
+    ${PR.map((x) => `<div class="prow"><div class="prt"><b>${esc(tituloPromo(x.promocoes?.nome, x.agente_id))}</b><span class="sm mut">${esc(x.detalhe || '')}${x.promocoes?.pagamento === 'semanal' ? ` · folha semanal${x.pago_em ? ' · paga' : ''}` : x.status === 'carencia' && x.libera_em ? ` · entra no salário em ${fdy(x.libera_em)}` : ''}</span></div><div class="prv"><b>${brl0(x.valor)}</b><span class="tag ${ST[x.status][1]}">${ST[x.status][0]}</span></div></div>`).join('')}</div>` : '';
   CALCH = regra ? () => `<h2>Calculadora de salário</h2><p class="sm mut" style="margin-top:0">Digite um faturamento líquido${regra.faixas ? ' e as contas' : ''} para ver quanto fica.</p>
     <div class="form" style="max-width:420px"><div class="fr"><label class="f">Faturamento líquido (R$)<input id="ecalc" class="hin" inputmode="numeric" value="${esc((+UI.calc || 0) ? (+UI.calc).toLocaleString('pt-BR') : '')}" placeholder="Ex.: 10.000"></label>${regra.faixas ? `<label class="f">Contas<input id="ecalcn" class="hin" inputmode="numeric" value="${esc(UI.calcN)}"></label>` : ''}</div></div>
     <div class="hcal" id="eres">${linhas()}</div><div class="foot"><button class="btn" data-close>Fechar</button></div>` : null;

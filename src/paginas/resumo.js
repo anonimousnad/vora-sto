@@ -1,4 +1,5 @@
 /* Resumo do dia: produtividade por equipe, faixas, discagens por hora, closers e pontos de atenção (alertas) */
+import { rei as titRei } from '../titulo.js';
 import { sb, tudo } from '../sb.js';
 import { afastados } from '../ausentes.js';
 import { $, esc, hm, fd, fdy, WDL, dow, addD, nf, today, pl, ic, MES, lembrar } from '../ui.js';
@@ -172,7 +173,7 @@ export async function paginaResumo(ctx) {
     if (rk.length) {
       const [lid, lv] = rk[0];
       const quase = rk.slice(1).filter(([id, v]) => visId.has(id) && v.n >= lv.n - 1 && v.n >= min - 1).slice(0, 5);
-      perto.push(`<div class="li"><span class="dot"></span><div class="tx"><b class="sm">Rei da semana</b><div class="sm">${lv.n >= min ? `Lidera <b>${esc(nomeAg(lid))}</b> com ${lv.n} contas.` : `Ninguém chegou às ${min} contas ainda; quem mais tem é <b>${esc(nomeAg(lid))}</b> (${lv.n}).`}${quase.length ? ` Na cola: ${quase.map(([id, v]) => `${esc(nomeAg(id))} (${v.n})`).join(', ')}.` : ''}</div></div></div>`);
+      perto.push(`<div class="li"><span class="dot"></span><div class="tx"><b class="sm">${lv.n >= min ? titRei(lid) : 'Rei ou rainha'} da semana</b><div class="sm">${lv.n >= min ? `Lidera <b>${esc(nomeAg(lid))}</b> com ${lv.n} contas.` : `Ninguém chegou às ${min} contas ainda; quem mais tem é <b>${esc(nomeAg(lid))}</b> (${lv.n}).`}${quase.length ? ` Na cola: ${quase.map(([id, v]) => `${esc(nomeAg(id))} (${v.n})`).join(', ')}.` : ''}</div></div></div>`);
     }
   }
   for (const k of camp) {
