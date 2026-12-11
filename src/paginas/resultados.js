@@ -1,6 +1,5 @@
 /* Resultados: desempenho geral e conversão de leads, com os dados reais da planilha */
 import { rei as titRei } from '../titulo.js';
-import { comemorarLider } from '../festa.js';
 import { sb, tudo } from '../sb.js';
 import { leadsPorAgente } from './leads.js';
 import { $, esc, fd, fdy, MES, dow, addD, nf, n1, today, ic, lembrar } from '../ui.js';
@@ -222,8 +221,6 @@ export async function paginaResultados(ctx) {
   if (!meses.length || !D.rows.some((r) => mesIso(r.mes) === UI.mes)) return cab + `<div class="card"><div class="empty">${ic('star', 28)}<br>Sem resultados para ${nomeMes(UI.mes)}. Os dados entram quando a planilha enviar os resultados.</div></div>`;
 
   const F = calcular(UI.mes);
-  // novo rei ou rainha da semana (chegou às 4 contas e está em 1º): troféu na tela, uma vez por líder
-  if (F.rei?.id && !UI.eq) setTimeout(() => comemorarLider(`${F.rei.sem}.${F.rei.id}`, `${titRei(F.rei.id)} da semana`, String(F.rei.nome || '').trim().split(/\s+/)[0], F.rei.contas), 700);
   // closer: o próprio card completo; dos outros closers, só a quantidade de auxílios (card abaixo)
   const ehCloser = ctx.perfil?.perfil === 'closer';
   if (ehCloser) F.closers = F.closers.filter((c) => c.a.id === ctx.perfil.agente_id);

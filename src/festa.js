@@ -2,7 +2,8 @@
    O servidor só responde se hoje é o aniversário (nenhum dado pessoal vem para a tela). */
 import { sb } from './sb.js';
 import { esc, today } from './ui.js';
-import { rei } from './titulo.js';
+import { pareceMulher } from './titulo.js';
+const dm = (d) => String(d).slice(8, 10) + '/' + String(d).slice(5, 7);
 
 export async function conferirAniversario(ctx) {
   const p = ctx.perfil; if (!p || p.perfil !== 'agente') return;
@@ -38,30 +39,31 @@ const trofeu = `<svg viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradi
   <path d="M34 14h52v22c0 19-11 33-26 36-15-3-26-17-26-36z" fill="url(#tg)"/><path d="M34 22H18c0 16 8 26 20 28M86 22h16c0 16-8 26-20 28" stroke="#E0A52E" stroke-width="6" fill="none" stroke-linecap="round"/>
   <rect x="53" y="71" width="14" height="16" fill="#E0A52E"/><rect x="38" y="86" width="44" height="12" rx="3" fill="#2A2A33"/><rect x="32" y="97" width="56" height="10" rx="3" fill="#3A3A45"/>
   <path d="M60 26l4 9 10 1-7.5 7 2 10L60 48l-8.5 5 2-10-7.5-7 10-1z" fill="#fff" opacity=".9"/><path d="M42 20c-1 10 1 20 7 27" stroke="#fff" stroke-width="3" opacity=".45" fill="none" stroke-linecap="round"/></svg>`;
-export function comemorarLider(chave, titulo, nome, contas, voce = false) {
+export function comemorarLider(chave, titulo, nome, contas, voce = false, semana = '') {
   try { if (localStorage.getItem('sto.lider.' + chave)) return; } catch { return; }
   // outra festa na tela (aniversário): espera ela fechar
-  if (document.getElementById('festa')) return setTimeout(() => comemorarLider(chave, titulo, nome, contas, voce), 3000);
+  if (document.getElementById('festa')) return setTimeout(() => comemorarLider(chave, titulo, nome, contas, voce, semana), 3000);
   try { localStorage.setItem('sto.lider.' + chave, '1'); } catch { return; }
   const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const el = document.createElement('div'); el.id = 'festa'; el.className = 'trof';
-  const n = quieto ? 0 : 90;
+  const n = quieto ? 40 : 90;   // com "reduzir animações" ligado no computador: menos confete, caindo mais devagar
   el.innerHTML = Array.from({ length: n }, (_, i) => {
-    const x = (Math.random() * 100).toFixed(1), t = (2.6 + Math.random() * 2.4).toFixed(2), d = (Math.random() * 1.6).toFixed(2), w = Math.round(6 + Math.random() * 7), r = Math.round(Math.random() * 360);
+    const x = (Math.random() * 100).toFixed(1), t = ((quieto ? 5 : 2.6) + Math.random() * 2.4).toFixed(2), d = (Math.random() * 1.6).toFixed(2), w = Math.round(6 + Math.random() * 7), r = Math.round(Math.random() * 360);
     return `<i class="cf" style="left:${x}%;width:${w}px;height:${Math.round(w * 1.6)}px;background:${CORES[i % CORES.length]};animation-duration:${t}s;animation-delay:${d}s;--r:${r}deg"></i>`;
-  }).join('') + `<div class="fcard" role="dialog" aria-label="${esc(titulo)}"><div class="tro">${trofeu}</div><h2>${voce ? `Você é ${titulo.startsWith('Rainha') ? 'a' : 'o'} ${esc(titulo)}!` : esc(titulo) + '!'}</h2><p>${voce ? `Você chegou a ${contas} contas e assumiu o 1º lugar da semana. Parabéns!` : `<b>${esc(nome)}</b> chegou a ${contas} contas e assumiu o 1º lugar da semana.`}</p><button class="btn p" id="festaok">Comemorar!</button></div>`;
+  }).join('') + `<div class="fcard" role="dialog" aria-label="${esc(titulo)}"><div class="tro">${trofeu}</div><h2>${voce ? `Você é ${titulo.startsWith('Rainha') ? 'a' : 'o'} ${esc(titulo)}!` : `${esc(nome)} é ${titulo.startsWith('Rainha') ? 'a' : 'o'} ${esc(titulo)}!`}</h2><p>${voce ? `Você fechou a semana${semana ? ' de ' + esc(semana) : ''} em 1º lugar, com ${contas} contas. Parabéns!` : `Fechou a semana${semana ? ' de ' + esc(semana) : ''} em 1º lugar, com ${contas} contas.`}</p><button class="btn p" id="festaok">Comemorar!</button></div>`;
   document.body.appendChild(el);
   const fechar = () => { el.classList.add('sai'); setTimeout(() => el.remove(), 600); };
   el.querySelector('#festaok').addEventListener('click', fechar);
-  setTimeout(() => el.querySelectorAll('.cf').forEach((b) => b.remove()), 7000);
+  setTimeout(() => el.querySelectorAll('.cf').forEach((b) => b.remove()), quieto ? 10000 : 7000);
 }
 
-/* o agente que lidera a semana com 4 contas ou mais vê a própria comemoração, em qualquer tela */
+/* Rei/Rainha da semana que fechou (a partir da segunda): quem ganhou vê "Você é..."; heads, STO, diretoria e suporte veem quem ganhou */
 export async function conferirLider(ctx) {
-  const ag = ctx.perfil?.agente_id; if (!ag || ctx.perfil.perfil !== 'agente') return;
+  if (!['agente', 'lider', 'admin', 'diretoria', 'suporte'].includes(ctx.perfil?.perfil)) return;
   const { data, error } = await sb.rpc('lider_semana'); if (error) return;
-  const l = (data || [])[0]; if (!l || l.agente_id !== ag) return;
-  setTimeout(() => comemorarLider(`${l.semana}.${ag}`, `${rei(ag)} da semana`, '', l.contas, true), 1200);
+  const l = (data || [])[0]; if (!l) return;
+  const tit = (l.feminino ?? pareceMulher(l.nome)) ? 'Rainha' : 'Rei';
+  setTimeout(() => comemorarLider(`${l.semana}.${l.agente_id}.${ctx.perfil.id}`, `${tit} da semana`, String(l.nome || '').trim().split(/\s+/)[0], l.contas, l.voce, dm(l.semana)), 1200);
 }
 
 /* Pote de ouro: a equipe que ganhou a semana que acabou de fechar vê moedas caindo e o pote, uma vez por semana. */
@@ -69,25 +71,24 @@ const moeda = `<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="2
 const pote = `<svg viewBox="0 0 140 120" aria-hidden="true"><ellipse cx="70" cy="38" rx="40" ry="9" fill="#F2B544"/>${[[48, 30], [62, 26], [78, 27], [92, 31], [56, 20], [72, 18], [86, 22], [66, 12]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="8" fill="#F2B544" stroke="#C98A12" stroke-width="1.6"/>`).join('')}
   <path d="M26 42c-6 0-10 4-10 9s4 9 10 9h4c-2 6-3 12-3 18 0 22 19 34 43 34s43-12 43-34c0-6-1-12-3-18h4c6 0 10-4 10-9s-4-9-10-9z" fill="#2A2A33"/><path d="M30 60h80" stroke="#3A3A45" stroke-width="4"/>
   <path d="M40 76c2 12 10 22 22 26" stroke="#fff" stroke-width="3" opacity=".18" fill="none" stroke-linecap="round"/></svg>`;
-export function comemorarPote(chave, equipe, cofre, semana) {
+export function comemorarPote(chave, equipe, cofre, semana, minha = true) {
   try { if (localStorage.getItem('sto.pote.' + chave)) return; } catch { return; }
-  if (document.getElementById('festa')) return setTimeout(() => comemorarPote(chave, equipe, cofre, semana), 3000);
+  if (document.getElementById('festa')) return setTimeout(() => comemorarPote(chave, equipe, cofre, semana, minha), 3000);
   try { localStorage.setItem('sto.pote.' + chave, '1'); } catch { return; }
   const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const el = document.createElement('div'); el.id = 'festa'; el.className = 'fpote';
-  el.innerHTML = Array.from({ length: quieto ? 0 : 60 }, () => {
-    const x = (Math.random() * 100).toFixed(1), t = (2.4 + Math.random() * 2.2).toFixed(2), d = (Math.random() * 2.2).toFixed(2), s = Math.round(22 + Math.random() * 22), r = Math.round(Math.random() * 360);
+  el.innerHTML = Array.from({ length: quieto ? 30 : 60 }, () => {
+    const x = (Math.random() * 100).toFixed(1), t = ((quieto ? 5 : 2.4) + Math.random() * 2.2).toFixed(2), d = (Math.random() * 2.2).toFixed(2), s = Math.round(22 + Math.random() * 22), r = Math.round(Math.random() * 360);
     return `<i class="mo" style="left:${x}%;width:${s}px;animation-duration:${t}s;animation-delay:${d}s;--r:${r}deg">${moeda}</i>`;
-  }).join('') + `<div class="fcard" role="dialog" aria-label="Pote de ouro"><div class="tro">${pote}</div><h2>Sua equipe ganhou o pote de ouro!</h2><p><b>${esc(equipe)}</b> foi a equipe com mais pontos na semana de ${esc(semana)}.${+cofre ? ` <b>${(+cofre).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })}</b> no cofre.` : ''}</p><button class="btn p" id="festaok">Comemorar!</button></div>`;
+  }).join('') + `<div class="fcard" role="dialog" aria-label="Pote de ouro"><div class="tro">${pote}</div><h2>${minha ? 'Sua equipe ganhou o pote de ouro!' : `${esc(equipe)} ganhou o pote de ouro!`}</h2><p>${minha ? `<b>${esc(equipe)}</b> foi` : 'Foi'} a equipe com mais pontos na semana de ${esc(semana)}.${+cofre ? ` <b>${(+cofre).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })}</b> no cofre.` : ''}</p><button class="btn p" id="festaok">Comemorar!</button></div>`;
   document.body.appendChild(el);
   const fechar = () => { el.classList.add('sai'); setTimeout(() => el.remove(), 600); };
   el.querySelector('#festaok').addEventListener('click', fechar);
-  setTimeout(() => el.querySelectorAll('.mo').forEach((b) => b.remove()), 8000);
+  setTimeout(() => el.querySelectorAll('.mo').forEach((b) => b.remove()), quieto ? 11000 : 8000);
 }
 export async function conferirPote(ctx) {
-  if (!['agente', 'closer', 'lider'].includes(ctx.perfil?.perfil)) return;
+  if (!['agente', 'closer', 'lider', 'admin', 'diretoria', 'suporte'].includes(ctx.perfil?.perfil)) return;
   const { data, error } = await sb.rpc('pote_ganho'); if (error) return;
   const g = (data || [])[0]; if (!g) return;
-  const dm = String(g.semana).slice(8, 10) + '/' + String(g.semana).slice(5, 7);
-  setTimeout(() => comemorarPote(`${g.semana}.${ctx.perfil.id}`, g.equipe, g.cofre, dm), 1500);
+  setTimeout(() => comemorarPote(`${g.semana}.${ctx.perfil.id}`, g.equipe, g.cofre, dm(g.semana), g.minha), 1500);
 }

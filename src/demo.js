@@ -110,8 +110,8 @@ function rpc(nome, b) {
   const p = demoAtivo();
   switch (nome) {
     case 'agora': return new Date().toISOString();
-    case 'pote_ganho': { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7); return [{ semana: d.toLocaleDateString('sv'), equipe: 'ALFA', cofre: 350 }]; }
-    case 'lider_semana': return [{ agente_id: 'a0', contas: 5, semana: new Date().toLocaleDateString('sv') }];
+    case 'pote_ganho': { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7); return [{ semana: d.toLocaleDateString('sv'), equipe: 'ALFA', cofre: 350, minha: !['admin', 'diretoria', 'suporte'].includes(DB.perfis[0].perfil) }]; }
+    case 'lider_semana': { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7); const eu = DB.perfis[0]; return [{ agente_id: 'a0', nome: (tab('agentes').find((x) => x.id === 'a0') || {}).nome || 'Bianca Prado', feminino: null, contas: 6, semana: d.toLocaleDateString('sv'), voce: eu.agente_id === 'a0' }]; }
     case 'meu_salario_ficha': return null;
     case 'fin_gerar_mes': {   // previstos dos fixos e a entrada do faturamento (como no banco)
       const m0 = b.p_mes.slice(0, 7), fim = new Date(+m0.slice(0, 4), +m0.slice(5, 7), 0).toLocaleDateString('sv'), hoje = new Date().toLocaleDateString('sv');
