@@ -16,7 +16,7 @@ const STAT = { andamento: 'em andamento', carencia: 'em carência', validacao: '
 let D = null;
 
 export async function paginaFinanceiro(ctx) {
-  const pf = ctx.perfil.perfil, edita = ['financeiro', 'diretoria'].includes(pf), tudo = pf !== 'diretoria';
+  const pf = ctx.perfil.perfil, edita = ['financeiro', 'diretoria', 'admin'].includes(pf), tudo = pf !== 'diretoria';
   const hoje = today(); UI.mes ||= hoje.slice(0, 7);
   const meses = [...Array(6)].map((_, i) => { const d = new Date(+hoje.slice(0, 4), +hoje.slice(5, 7) - 1 - i, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; });
   sb.rpc('gerar_promocoes', { p_mes: `${UI.mes}-01` }).then(() => {});

@@ -141,7 +141,7 @@ export function ligarAdmissao(token) {
 
 /* ---------- carregamento ---------- */
 async function carregar(ctx) {
-  if (ctx) { PF = ctx.perfil.perfil; GER = ['suporte', 'admin', 'financeiro'].includes(PF); SAL = PF !== 'admin'; }
+  if (ctx) { PF = ctx.perfil.perfil; GER = ['suporte', 'admin', 'financeiro'].includes(PF); SAL = true; }
   const [f, fe, s, eq, ag, ct] = await Promise.all([
     sb.from('funcionarios').select(SAL ? '*' : COLS_SEM_SALARIO).order('nome'),
     sb.from('ferias').select('*').order('inicio', { ascending: false }),
