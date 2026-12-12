@@ -41,7 +41,8 @@ function montar(eu) {
     if (x.para) it.dest.push({ nome: x.para_nome, agente: AGP.has(x.para), resp: x.resposta, em: x.respondida_em, nova: !!x.respondida_em && !x.resposta_vista });
     else { it.pasta = { id: x.id, pasta_id: x.pasta_id }; it.titulo = x.titulo; it.tipo = x.tipo; it.observacao = x.observacao; it.nome = x.titulo || semExt(x.nome_arquivo); }
   }
-  return { rec, env: meus.filter((x) => x.dest.length), bib: meus.filter((x) => x.pasta) };
+  // biblioteca: o que foi adicionado direto nela (nunca enviado) e o que tem pasta. Enviadas e recebidas ficam só nas suas caixas.
+  return { rec, env: meus.filter((x) => x.dest.length), bib: meus.filter((x) => x.pasta && (x.pasta.pasta_id || !x.dest.length)) };
 }
 
 export async function paginaLigacoes(ctx) {
@@ -105,7 +106,8 @@ function detalhe(x) {
     !rec ? `<button class="btn s" data-encam="${x.envio}">Enviar</button>` : '',
     SO_OUVE ? '' : `<button class="btn s" data-baixar="${x.chave}">Baixar</button>`,
     bib ? `<button class="btn s" data-editar="${x.pasta.id}">Editar</button>` : '',
-    bib ? `<label class="lmv">Pasta <select data-mover="${x.pasta.id}"><option value="">Sem pasta</option>${PASTAS.map((p) => `<option value="${p.id}" ${p.id === x.pasta.pasta_id ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></label>` : '',
+    env && !x.pasta ? `<label class="lmv">Pasta <select data-guardar="${x.envio}"><option value="">Nenhuma</option>${PASTAS.map((p) => `<option value="${p.id}">${esc(p.nome)}</option>`).join('')}</select></label>` : '',
+    (bib || (env && x.pasta)) ? `<label class="lmv">Pasta <select data-mover="${x.pasta.id}"><option value="">${env ? 'Nenhuma' : 'Sem pasta'}</option>${PASTAS.map((p) => `<option value="${p.id}" ${p.id === x.pasta.pasta_id ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></label>` : '',
     bib ? `<button class="btn s lgh-d" data-tirar="${x.envio}">${x.dest.length ? 'Tirar da biblioteca' : 'Apagar'}</button>` : '',
     env ? `<button class="btn s lgh-d" data-apagar="${x.envio}">Apagar envio</button>` : '',
   ].join('');
@@ -191,7 +193,7 @@ async function formEnviar(ctx, render) {
   <label class="f">Título<input id="ltit" maxlength="120" placeholder="Ex.: Contorno de objeção de preço bem feito"></label>
   <label class="f">Áudio<input type="file" id="larq" accept="${ACEITA}" required></label>
   <div class="f"><span>Enviar para <span class="mut">(opcional)</span></span><div class="chips" style="margin-top:6px">${dest.length ? chipsDest(dest, 'lpara') : '<span class="sm mut">Ainda não há contas de head para receber.</span>'}</div></div>
-  <div class="fr"><label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="lguarda" checked style="width:auto"> Guardar na biblioteca</label><label class="f">Pasta${selPasta(pastaAtual())}</label></div>
+  <label class="f">Pasta da biblioteca <span class="mut">(opcional: quem não escolher pasta e enviar para alguém fica só em Enviadas)</span>${selPasta(pastaAtual())}</label>
   <div class="fr"><label class="f">Tipo${selTipo()}</label><label class="f">Agente (opcional)${selAg(ags)}</label></div>
   <label class="f">Observação<textarea id="lobs" rows="3" placeholder="O que ouvir nessa ligação, para que usar…"></textarea></label>
   <div class="err" id="lerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
@@ -199,8 +201,8 @@ async function formEnviar(ctx, render) {
     ev.preventDefault();
     const btn = ev.submitter || $('#flig .btn.p'); const err = $('#lerr');
     const para = [...document.querySelectorAll('[name=lpara]:checked')].map((i) => i.value);
-    const guarda = $('#lguarda').checked || !para.length;
     const pasta = $('#lpasta').value || null;
+    const guarda = !!pasta || !para.length;   // sem ninguém marcado vai para a biblioteca; com pasta escolhida, também
     const fa = $('#larq').files[0];
     if (!fa) return (err.textContent = 'Anexe o áudio.');
     if (fa.size > 50 * 1024 * 1024) return (err.textContent = 'O arquivo passa de 50 MB.');
@@ -210,9 +212,9 @@ async function formEnviar(ctx, render) {
     const r = await subir(ctx, fa, linhas);
     if (r.erro) { btn.disabled = false; return (err.textContent = r.erro); }
     closeM();
-    if (guarda) { UI.sec = 'bib'; UI.pasta = pasta || ''; } else UI.sec = 'env';
+    if (para.length) UI.sec = 'env'; else { UI.sec = 'bib'; UI.pasta = pasta || ''; }
     UI.sel = r.envio; UI.q = ''; await render();
-    toast(para.length ? `Ligação enviada para ${para.length} pessoa${para.length > 1 ? 's' : ''}${guarda ? ' e guardada na biblioteca' : ''}.` : 'Ligação guardada na biblioteca.');
+    toast(para.length ? `Ligação enviada para ${para.length} pessoa${para.length > 1 ? 's' : ''}${pasta ? ` e guardada em ${PASTAS.find((p) => p.id === pasta)?.nome}` : ''}.` : 'Ligação guardada na biblioteca.');
   });
 }
 
@@ -352,6 +354,14 @@ export async function acoesLigacoes(e, ctx, render) {
   if (ctx.rota !== 'ligacoes') return;
   CTXR = { ctx, render };
   if (e.type === 'input') { if (e.target.id === 'lbusca') { UI.q = e.target.value; filtrar(); } return; }
+  if (e.type === 'change' && e.target.closest('[data-guardar]')) {
+    // enviada sem pasta: guarda uma cópia na pasta escolhida (o áudio é o mesmo)
+    const s = e.target.closest('[data-guardar]'); if (!s.value) return;
+    const o = L.find((y) => y.envio === s.dataset.guardar); if (!o) return;
+    const { error } = await sb.from('ligacoes').insert({ envio: o.envio, arquivo: o.arquivo, nome_arquivo: o.nome_arquivo, duracao: o.duracao, titulo: o.titulo, tipo: o.tipo, agente_id: o.agente_id, observacao: o.observacao, para: null, pasta_id: s.value });
+    if (error) return toast(error.message);
+    toast(`Guardada em ${PASTAS.find((p) => p.id === s.value)?.nome}.`); return render();
+  }
   if (e.type === 'change') {
     const s = e.target.closest('[data-mover]'); if (!s) return;
     const { error } = await sb.from('ligacoes').update({ pasta_id: s.value || null }).eq('id', s.dataset.mover);
