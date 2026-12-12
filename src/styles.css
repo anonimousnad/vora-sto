@@ -1029,3 +1029,8 @@ details.km .kmm{position:fixed;z-index:60;min-width:190px;background:var(--card,
 details.km .kmm button{all:unset;cursor:pointer;padding:8px 10px;border-radius:7px;font-size:14px;text-align:left}
 details.km .kmm button:hover,details.km .kmm button:focus-visible{background:rgba(0,0,0,.06)}
 details.km .kmm .km-perigo{color:var(--co,#e5533c)}
+/* linha do salário (Meu perfil): 3 por linha para os valores caberem no card */
+.kpis.k3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.kpis.k3 .kpi .v{overflow-wrap:anywhere}
+@media(max-width:900px){.kpis.k3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.kpis.k3{grid-template-columns:1fr}}
