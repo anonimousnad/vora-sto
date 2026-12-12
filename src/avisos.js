@@ -2,6 +2,7 @@
    Tarefa nova que alguém passou para você · ligação recebida · demonstrativo para confirmar ·
    vendas fechadas (head: da equipe; STO e diretoria: da empresa). Confere a cada minuto. */
 import { tituloPromo } from './titulo.js';
+import { atualizarPromocoes, CONQUISTADA } from './promogera.js';
 import { sb } from './sb.js';
 import { esc } from './ui.js';
 
@@ -57,7 +58,9 @@ export async function conferirAvisos(ctx, contarPagamentos) {
     for (const f of (ad || []).slice(0, 3)) aviso('Formulário de admissão recebido', `${f.avatar ? f.avatar + ' enviou' : 'Chegou um formulário com'} os dados. Confira em Funcionários.`, 'funcionarios');
   }
   if (['suporte', 'lider', 'diretoria', 'admin'].includes(p.perfil)) { await feriasDoDia(p); await aniversariosDoDia(p); }
+  if (['admin', 'diretoria', 'agente', 'closer', 'lider'].includes(p.perfil)) await atualizarPromocoes().catch(() => {});
   if (['admin', 'diretoria'].includes(p.perfil)) await promocoesNovas(p);
+  if (['agente', 'closer', 'lider'].includes(p.perfil)) await minhasConquistas(p);
   if (['agente', 'closer', 'lider'].includes(p.perfil)) await pagamentosSemanais(p);
   if (['financeiro', 'diretoria'].includes(p.perfil)) await contasAVencer(p);
   E.desde = agora;
@@ -143,16 +146,31 @@ async function promocoesNovas(p) {
   const { data, error } = await sb.from('promo_registros').select('id, status, valor, agente_id, promocoes(nome), agentes(nome), liderancas(nome)').eq('mes_pagamento', mes).then((r) => r, () => ({ error: true }));
   if (error || !data) return;
   let vistos = null; try { vistos = JSON.parse(localStorage.getItem(k) || 'null'); } catch { /* ok */ }
-  const ids = data.map((x) => x.id);
+  const ids = data.filter((x) => CONQUISTADA.includes(x.status)).map((x) => x.id);
   try { localStorage.setItem(k, JSON.stringify({ mes, ids })); } catch { /* ok */ }
   if (!vistos || vistos.mes !== mes) {
-    const pend = data.filter((x) => x.status === 'pendente').length;
+    const pend = data.filter((x) => x.status === 'validacao' || x.status === 'revisao').length;
     if (pend) aviso(`${pend} ${pend === 1 ? 'promoção aguardando' : 'promoções aguardando'} validação`, 'Confira em Promoções.', 'promocoes', 'venda');
     return;
   }
-  const novas = data.filter((x) => !vistos.ids.includes(x.id));
+  const novas = data.filter((x) => !vistos.ids.includes(x.id) && CONQUISTADA.includes(x.status));
   for (const x of novas.slice(0, 3)) aviso('Promoção conquistada', `${x.agentes?.nome || x.liderancas?.nome || 'Alguém'} · ${x.promocoes?.nome ? tituloPromo(x.promocoes.nome, x.agente_id) : 'promoção'}${+x.valor ? ' · ' + brl(x.valor) : ''}`, 'promocoes', 'venda');
   if (novas.length > 3) aviso(`Mais ${novas.length - 3} promoções conquistadas`, 'Confira em Promoções.', 'promocoes', 'venda');
+}
+
+/* quem bateu a promoção (agente, closer ou head) recebe o aviso da própria conquista, uma vez cada */
+async function minhasConquistas(p) {
+  const mes = new Date().toLocaleDateString('sv').slice(0, 7) + '-01', k = `sto.minhaspromos.${p.id}`;
+  let q = sb.from('promo_registros').select('id, status, valor, detalhe, agente_id, promocoes(nome)').eq('mes_pagamento', mes).in('status', CONQUISTADA);
+  if (p.perfil === 'lider') q = q.not('lideranca_id', 'is', null); else q = q.eq('agente_id', p.agente_id);
+  const { data, error } = await q.then((r) => r, () => ({ error: true }));
+  if (error || !data) return;
+  let vistos = null; try { vistos = JSON.parse(localStorage.getItem(k) || 'null'); } catch { /* ok */ }
+  try { localStorage.setItem(k, JSON.stringify({ mes, ids: data.map((x) => x.id) })); } catch { /* ok */ }
+  // primeiro uso no mês: avisa só as recentes (ainda em validação); depois, cada conquista nova
+  const novas = !vistos || vistos.mes !== mes ? data.filter((x) => x.status === 'carencia') : data.filter((x) => !vistos.ids.includes(x.id));
+  for (const x of novas.slice(0, 3)) aviso('Você bateu uma promoção!', `${x.promocoes?.nome ? tituloPromo(x.promocoes.nome, x.agente_id) : 'Promoção'}${+x.valor ? ' · ' + brl(x.valor) : ''}${x.detalhe ? ' · ' + x.detalhe : ''}. Entra em validação.`, p.perfil === 'agente' ? 'eu' : 'head', 'venda');
+  if (novas.length > 3) aviso(`Mais ${novas.length - 3} promoções conquistadas`, 'Confira no seu perfil.', p.perfil === 'agente' ? 'eu' : 'head', 'venda');
 }
 
 /* som de dinheiro (sintetizado no navegador, sem arquivo): moedas caindo + "plim" */
