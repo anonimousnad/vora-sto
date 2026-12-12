@@ -1,5 +1,5 @@
 /* Configurações · Acessos: contas, links de primeiro acesso, equipes, heads e closers (só administradora) */
-import { sb, PERFIS, SUPABASE_URL, SUPABASE_KEY } from '../sb.js';
+import { loginDe, sb, PERFIS, SUPABASE_URL, SUPABASE_KEY } from '../sb.js';
 import { $, esc, toast, modal, closeM } from '../ui.js';
 
 let D = { equipes: [], liderancas: [], closers: [], agentes: [], perfis: [], convites: [], integ: null };
@@ -39,7 +39,7 @@ export async function paginaAcessos(ctx) {
    <div class="scroll"><table class="t stack"><thead><tr><th>Nome</th><th>Perfil</th><th>Vínculo</th><th>Criada em</th><th>Situação</th><th></th></tr></thead><tbody>
    ${D.perfis.map((p) => `<tr><td><b>${esc(p.nome)}</b></td><td>${PERFIS[p.perfil].nome}</td><td>${vinculo(p)}</td><td>${fdt(p.criado_em)}</td>
      <td>${p.ativo ? '<span class="tag">Ativa</span>' : '<span class="tag co">Desativada</span>'}</td>
-     <td class="n">${p.id === ctx.perfil.id ? '<span class="sm mut">você</span>' : `${p.perfil === 'agente' ? `<button class="btn s" data-trocaag="${p.id}">Trocar agente</button> ` : ''}<button class="btn s" data-redef="${p.id}">Link de nova senha</button> <button class="btn s" data-ativo="${p.id}">${p.ativo ? 'Desativar' : 'Reativar'}</button> <button class="btn s" data-excl="${p.id}">Excluir conta</button>`}</td></tr>`).join('') || '<tr><td colspan="6" class="sr">Nenhuma conta.</td></tr>'}
+     <td class="n">${p.id === ctx.perfil.id ? '<span class="sm mut">você</span>' : `<button class="btn s" data-renpf="${p.id}">Corrigir nome</button> ${p.perfil === 'agente' ? `<button class="btn s" data-trocaag="${p.id}">Trocar agente</button> ` : ''}<button class="btn s" data-redef="${p.id}">Link de nova senha</button> <button class="btn s" data-ativo="${p.id}">${p.ativo ? 'Desativar' : 'Reativar'}</button> <button class="btn s" data-excl="${p.id}">Excluir conta</button>`}</td></tr>`).join('') || '<tr><td colspan="6" class="sr">Nenhuma conta.</td></tr>'}
    </tbody></table></div></div>
 
   <div class="card mb"><h2>Links aguardando uso</h2>
@@ -164,6 +164,23 @@ export async function acoesAcessos(e, ctx, render) {
       const { error } = await sb.from('perfis').update({ agente_id: novo }).eq('id', p.id);
       if (error) return ($('#tagerr').textContent = error.message);
       closeM(); toast('Agente da conta trocado.'); render();
+    };
+    return;
+  }
+  // nome digitado errado no primeiro acesso: corrige o nome e o login (a senha continua a mesma)
+  if (t.dataset.renpf) {
+    const p = D.perfis.find((x) => x.id === t.dataset.renpf);
+    modal(`<h2>Corrigir nome da conta</h2><p class="sm">O login sai do nome. Depois de salvar, a pessoa entra com o nome corrigido e a mesma senha.</p>
+      <form class="form" id="frenpf"><label class="f">Nome e sobrenome<input id="renpfn" required value="${esc(p.nome)}"></label><div class="sm mut" id="renpfl"></div>
+      <div class="err" id="renpferr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
+    const ver = () => { $('#renpfl').textContent = 'Login: ' + (loginDe($('#renpfn').value) || '—'); };
+    $('#renpfn').addEventListener('input', ver); ver();
+    $('#frenpf').onsubmit = async (ev) => {
+      ev.preventDefault(); ev.stopPropagation();
+      const nome = $('#renpfn').value.trim().replace(/\s+/g, ' ');
+      const { error } = await sb.rpc('renomear_conta', { p_id: p.id, p_nome: nome, p_login: loginDe(nome) });
+      if (error) return ($('#renpferr').textContent = error.message);
+      closeM(); toast(`Conta corrigida. Login: ${nome}`); render();
     };
     return;
   }
