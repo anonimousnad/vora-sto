@@ -39,3 +39,13 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public.destinatarios_ligacao() from public, anon;
 grant execute on function public.destinatarios_ligacao() to authenticated;
+
+-- aviso de ligação nova: um envio com vários áudios conta como uma mensagem só
+create or replace function public.ligacoes_novas()
+returns integer language sql stable security definer set search_path = public as $$
+  select count(distinct coalesce(lote, id))::int from ligacoes
+   where (para = auth.uid() and lida_em is null and public.ligacao_visivel(para, criado_em))
+      or (de = auth.uid() and respondida_em is not null and not resposta_vista);
+$$;
+revoke all on function public.ligacoes_novas() from public, anon;
+grant execute on function public.ligacoes_novas() to authenticated;
