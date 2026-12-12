@@ -39,7 +39,7 @@ export async function paginaAcessos(ctx) {
    <div class="scroll"><table class="t stack"><thead><tr><th>Nome</th><th>Perfil</th><th>Vínculo</th><th>Criada em</th><th>Situação</th><th></th></tr></thead><tbody>
    ${D.perfis.map((p) => `<tr><td><b>${esc(p.nome)}</b></td><td>${PERFIS[p.perfil].nome}</td><td>${vinculo(p)}</td><td>${fdt(p.criado_em)}</td>
      <td>${p.ativo ? '<span class="tag">Ativa</span>' : '<span class="tag co">Desativada</span>'}</td>
-     <td class="n">${p.id === ctx.perfil.id ? '<span class="sm mut">você</span>' : `<button class="btn s" data-redef="${p.id}">Link de nova senha</button> <button class="btn s" data-ativo="${p.id}">${p.ativo ? 'Desativar' : 'Reativar'}</button>`}</td></tr>`).join('') || '<tr><td colspan="6" class="sr">Nenhuma conta.</td></tr>'}
+     <td class="n">${p.id === ctx.perfil.id ? '<span class="sm mut">você</span>' : `${p.perfil === 'agente' ? `<button class="btn s" data-trocaag="${p.id}">Trocar agente</button> ` : ''}<button class="btn s" data-redef="${p.id}">Link de nova senha</button> <button class="btn s" data-ativo="${p.id}">${p.ativo ? 'Desativar' : 'Reativar'}</button>`}</td></tr>`).join('') || '<tr><td colspan="6" class="sr">Nenhuma conta.</td></tr>'}
    </tbody></table></div></div>
 
   <div class="card mb"><h2>Links aguardando uso</h2>
@@ -149,6 +149,22 @@ export async function acoesAcessos(e, ctx, render) {
     if (error) return toast(error.message);
     await render();
     mostrarLink('Link de nova senha · ' + p.nome, tk, esc(p.nome));
+    return;
+  }
+  // conta ligada ao agente errado (ex.: link de uma pessoa usado por outra): troca o agente da conta
+  if (t.dataset.trocaag) {
+    const p = D.perfis.find((x) => x.id === t.dataset.trocaag);
+    const ocupado = (id) => D.perfis.some((q) => q.id !== p.id && q.agente_id === id && q.perfil === 'agente');
+    modal(`<h2>Trocar o agente da conta</h2><p class="sm">Conta <b>${esc(p.nome)}</b>. Ela passa a ver os dados do agente escolhido; o agente de antes fica livre para receber um link de acesso novo.</p>
+      <form class="form" id="ftag"><label class="f">Agente<select id="tag" required>${D.agentes.filter((a) => a.ativo || a.id === p.agente_id).map((a) => `<option value="${a.id}" ${a.id === p.agente_id ? 'selected' : ''} ${ocupado(a.id) ? 'disabled' : ''}>${esc(a.nome)} · ${esc(EQ(a.equipe_id)?.nome || '')}${a.id === p.agente_id ? ' (atual)' : ocupado(a.id) ? ' (já tem conta)' : ''}</option>`).join('')}</select></label>
+      <div class="err" id="tagerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
+    $('#ftag').onsubmit = async (ev) => {
+      ev.preventDefault(); ev.stopPropagation();
+      const novo = $('#tag').value; if (novo === p.agente_id) return closeM();
+      const { error } = await sb.from('perfis').update({ agente_id: novo }).eq('id', p.id);
+      if (error) return ($('#tagerr').textContent = error.message);
+      closeM(); toast('Agente da conta trocado.'); render();
+    };
     return;
   }
   if (t.dataset.ativo) {
