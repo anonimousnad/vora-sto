@@ -31,6 +31,23 @@ export async function contarNaoOuvidas(ctx) {
 
 document.addEventListener('loadedmetadata', (e) => { if (e.target.matches?.('audio[data-au]')) e.target.playbackRate = vel(); }, true);
 
+/* envio com vários áudios (lote): vira um item só na lista, com o título do envio e os áudios dentro */
+function agrupar(lista) {
+  const out = [], g = {};
+  for (const x of lista) {
+    if (!x.lote) { out.push(x); continue; }
+    if (!g[x.lote]) {
+      g[x.lote] = { ...x, grupo: true, chave: 'g:' + x.lote, nome: x.lote_titulo || 'Envio com vários áudios', itens: [], duracao: 0, lida_em: x.lida_em };
+      out.push(g[x.lote]);
+    }
+    const G = g[x.lote]; G.itens.push(x); G.duracao += +x.duracao || 0;
+    if (!x.lida_em) G.lida_em = null;
+    if (x.dest?.some((d) => d.nova)) G.dest = G.dest.map((d) => ({ ...d, nova: true }));
+  }
+  for (const G of Object.values(g)) G.itens.sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR', { numeric: true }));
+  return out;
+}
+
 /* monta os itens de cada seção a partir das linhas */
 function montar(eu) {
   const rec = L.filter((x) => x.para === eu).map((x) => ({ ...x, chave: x.id, nome: x.titulo || semExt(x.nome_arquivo), dest: [], pasta: null }));
@@ -43,7 +60,7 @@ function montar(eu) {
   }
   // biblioteca: o que foi adicionado direto nela e o que foi salvo numa pasta (inclusive recebidas). Enviadas e recebidas ficam só nas suas caixas.
   for (const r of rec) { const c = v[r.envio]; if (c?.pasta?.pasta_id) r.salva = c.pasta.pasta_id; }
-  return { rec, env: meus.filter((x) => x.dest.length), bib: meus.filter((x) => x.pasta && (x.pasta.pasta_id || (x.pasta.bib && !x.dest.length))) };
+  return { rec: agrupar(rec), env: agrupar(meus.filter((x) => x.dest.length)), bib: meus.filter((x) => x.pasta && (x.pasta.pasta_id || (x.pasta.bib && !x.dest.length))) };
 }
 
 export async function paginaLigacoes(ctx) {
@@ -78,8 +95,8 @@ export async function paginaLigacoes(ctx) {
   const titulo = UI.sec === 'rec' ? 'Recebidas' : UI.sec === 'env' ? 'Enviadas' : pSel ? pSel.nome : UI.pasta === 'raiz' ? 'Sem pasta' : 'Biblioteca';
   const linha = (x) => {
     const quem = UI.sec === 'rec' ? `De ${x.de_nome}` : UI.sec === 'env' ? `Para ${x.dest.map((d) => d.nome).join(', ')}` : '';
-    const meta = [TIPOS[x.tipo][0], x.agente_nome, dur(x.duracao), quem].filter(Boolean).join(' · ');
-    const busca = [x.nome, x.agente_nome, x.observacao, x.transcricao, x.de_nome, ...x.dest.map((d) => d.nome)].filter(Boolean).join(' ').toLowerCase();
+    const meta = [TIPOS[x.tipo][0], x.agente_nome, x.grupo ? `${x.itens.length} áudios · ${dur(x.duracao)}` : dur(x.duracao), quem].filter(Boolean).join(' · ');
+    const busca = [x.nome, ...(x.itens || []).map((y) => y.nome), x.agente_nome, x.observacao, x.transcricao, x.de_nome, ...x.dest.map((d) => d.nome)].filter(Boolean).join(' ').toLowerCase();
     const novo = (UI.sec === 'rec' && !x.lida_em) || (UI.sec === 'env' && x.dest.some((d) => d.nova));
     return `<button class="lrow ${x.chave === UI.sel ? 'on' : ''} ${novo ? 'nv' : ''}" data-lsel="${x.chave}" data-busca="${esc(busca)}"><span class="lt"><b>${esc(x.nome)}</b><small>${esc(meta)}</small></span>
       <span class="ld">${SO_OUVE ? `<span class="tag ${restam(x.criado_em) <= 2 ? 'co' : 'ln'}">some em ${restam(x.criado_em)} dia${restam(x.criado_em) !== 1 ? 's' : ''}</span>` : dia(x.criado_em)}</span><span class="li">${x.transcricao ? '<i title="Transcrita">T</i>' : ''}${UI.sec === 'bib' && x.dest.length ? '<i title="Enviada">↑</i>' : ''}</span></button>`;
@@ -101,6 +118,7 @@ export async function paginaLigacoes(ctx) {
 }
 
 function detalhe(x) {
+  if (x.grupo) return detalheGrupo(x);
   const VELS = [1, 1.25, 1.5, 2];
   const bib = UI.sec === 'bib', env = UI.sec === 'env', rec = UI.sec === 'rec';
   const acoes = [
@@ -136,6 +154,36 @@ function detalhe(x) {
     ${SO_OUVE ? '' : `<div class="sm mut" style="margin-top:14px">${esc(x.nome_arquivo)}</div>`}`;
 }
 
+/* envio com vários áudios: cabeçalho do envio e cada áudio com o seu player, download e transcrição */
+function detalheGrupo(G) {
+  const VELS = [1, 1.25, 1.5, 2];
+  const env = UI.sec === 'env', rec = UI.sec === 'rec';
+  const ate = fdy(expira(G.criado_em).toISOString().slice(0, 10)), exp = restam(G.criado_em) === 0;
+  const quem = rec ? `De <b>${esc(G.de_nome)}</b>${SO_OUVE ? ` · <span class="tag ${restam(G.criado_em) <= 2 ? 'co' : 'ln'}">disponível até ${ate}</span>` : ''}`
+    : `Enviado para ${G.dest.map((d) => `<b>${esc(d.nome)}</b>${d.agente ? ` <span class="tag ${exp ? 'ln' : 'yl'}">${exp ? 'já sumiu para o agente' : 'agente vê até ' + ate}</span>` : ''}`).join(', ')}`;
+  const ids = G.itens.map((y) => y.id).join(',');
+  const respostas = env ? [...new Map(G.itens.flatMap((y) => y.dest.filter((d) => d.resp)).map((d) => [d.nome + d.resp, d])).values()]
+    .map((d) => `<div class="lres"><b>${esc(d.nome)}</b> respondeu${d.nova ? ' <span class="tag co">nova</span>' : ''} <span class="mut">· ${hora(d.em)}</span><div>${esc(d.resp)}</div></div>`).join('') : '';
+  const r0 = G.itens.find((y) => y.resposta);
+  const responder = !rec ? '' : r0
+    ? `<div class="lsec">Sua resposta</div><div class="lres"><span class="mut">${hora(r0.respondida_em)}</span><div>${esc(r0.resposta)}</div></div>`
+    : `<div class="lsec">Responder <span class="mut">(opcional)</span></div><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn s" data-rok="${ids}">Recebido, obrigado(a)!</button><button class="btn s" data-rmsg="${ids}">Escrever resposta</button></div><div data-rbox="${ids}"></div>`;
+  const audio = (y) => `<div class="card" style="padding:12px;margin-top:10px"><div class="row" style="gap:8px"><b class="sm" style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(y.nome)}</b><span class="sm mut">${dur(y.duracao)}</span></div>
+    <div class="lpl"><audio controls preload="metadata" data-au="${y.chave}" ${SO_OUVE ? 'controlslist="nodownload" oncontextmenu="return false"' : ''}></audio></div>
+    <div class="lac">${SO_OUVE ? '' : `<button class="btn s" data-baixar="${y.chave}">Baixar</button>`}${env ? `<button class="btn s" data-encam="${y.envio}">Enviar</button>` : ''}${(env && !y.pasta?.pasta_id) || (rec && !SO_OUVE && !y.salva) ? `<button class="btn s" data-salvar="${y.envio}">Salvar na pasta</button>` : ''}${rec && y.salva ? `<span class="sm mut">Salva em ${esc(PASTAS.find((p) => p.id === y.salva)?.nome || 'pasta')}</span>` : ''}</div>
+    ${y.transcricao ? `<details style="margin-top:6px"><summary class="sm">Transcrição</summary><div class="ltx">${esc(y.transcricao)}</div><button class="btn s" data-copiar="${y.chave}" style="margin-top:6px">Copiar</button></details>`
+      : `<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn s" data-trans="${y.chave}" ${TR.ativo ? 'disabled' : ''}>Transcrever</button><span class="sm mut" data-trst="${y.envio}">${TR.ativo === y.envio ? esc(TR.msg) : ''}</span></div>`}</div>`;
+  return `<button class="lvolta" id="lvolta">‹ Voltar à lista</button>
+    <h3 class="ldt">${esc(G.nome)}</h3>
+    <div class="sm mut"><span class="tag ${TIPOS[G.tipo][1]}">${TIPOS[G.tipo][0]}</span> ${G.agente_nome ? '· ' + esc(G.agente_nome) + ' ' : ''}· ${hora(G.criado_em)} · ${G.itens.length} áudios · ${dur(G.duracao)}</div>
+    <div class="sm" style="margin-top:6px">${quem}</div>
+    <div class="lvel" role="group" aria-label="Velocidade" style="margin-top:10px">${VELS.map((v) => `<button class="${v === vel() ? 'on' : ''}" data-vel="${v}">${String(v).replace('.', ',')}x</button>`).join('')}</div>
+    ${env ? `<div class="lac" style="margin-top:8px"><button class="btn s lgh-d" data-apagarg="${G.itens.map((y) => y.envio).join(',')}">Apagar envio</button></div>` : ''}
+    ${G.observacao ? `<div class="lsec">Observação</div><div class="lobs">${esc(G.observacao)}</div>` : ''}
+    ${respostas ? `<div class="lsec">Respostas</div>${respostas}` : ''}${responder}
+    <div class="lsec">Áudios</div>${G.itens.map(audio).join('')}`;
+}
+
 async function urlDe(x, baixar) {
   if (!baixar && URLS[x.arquivo]) return URLS[x.arquivo];
   const { data, error } = await sb.storage.from('ligacoes').createSignedUrl(x.arquivo, 4 * 3600, baixar ? { download: x.nome_arquivo } : undefined);
@@ -144,6 +192,7 @@ async function urlDe(x, baixar) {
   return data.signedUrl;
 }
 async function tocar(x) {
+  if (x.grupo) { for (const y of x.itens) await tocar(y); return; }
   const a = document.querySelector(`audio[data-au="${x.chave}"]`); if (!a || a.getAttribute('src')) return;
   const u = await urlDe(x); if (u) a.src = u;
 }
@@ -153,8 +202,10 @@ function filtrar() {
   const s = $('#lsemres'); if (s) s.hidden = !(q && n === 0 && ITENS.length);
 }
 async function responder(id, texto, render) {
-  const { error } = await sb.rpc('responder_ligacao', { p_id: id, p_texto: texto });
-  if (error) return toast(error.message);
+  for (const um of String(id).split(',')) {   // envio com vários áudios: a resposta vale para todos
+    const { error } = await sb.rpc('responder_ligacao', { p_id: um, p_texto: texto });
+    if (error) return toast(error.message);
+  }
   toast('Resposta enviada.'); return render();
 }
 
@@ -166,7 +217,7 @@ async function opcoes() {
 const selTipo = (v = 'boa') => `<select id="ltipo">${Object.entries(TIPOS).map(([k, [n]]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
 const selAg = (ags) => `<select id="lag"><option value="">—</option>${ags.map((a) => `<option value="${a.id}">${esc(a.nome)}</option>`).join('')}</select>`;
 const selPasta = (sel) => `<select id="lpasta"><option value="">Sem pasta</option>${PASTAS.map((p) => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select>`;
-const chipsDest = (dest, nome) => dest.map((d) => `<label class="chip nb" style="cursor:pointer"><input type="checkbox" name="${nome}" value="${d.id}" style="margin:0 6px 0 0">${esc(d.nome)}${d.perfil === 'admin' ? ' · STO' : d.perfil === 'agente' ? ' · agente' + (d.equipe ? ' · ' + esc(d.equipe) : '') : d.equipe ? ' · head · ' + esc(d.equipe) : ''}</label>`).join('');
+const chipsDest = (dest, nome) => dest.map((d) => `<label class="chip nb" style="cursor:pointer"><input type="checkbox" name="${nome}" value="${d.id}" style="margin:0 6px 0 0">${esc(d.nome)}</label>`).join('');
 const pastaAtual = () => (UI.sec === 'bib' && UI.pasta && UI.pasta !== 'raiz' ? UI.pasta : '');
 
 function medir(fa) {
@@ -209,7 +260,7 @@ function formSalvarPasta(envio, ctx, render) {
 async function formEnviar(ctx, render) {
   const { dest, ags } = await opcoes();
   modal(`<h2>Nova ligação</h2><form class="form" id="flig">
-  <label class="f">Áudio<input type="file" id="larq" accept="${ACEITA}" multiple required><span class="sm mut" style="font-weight:400">Pode escolher vários arquivos de uma vez (segure Ctrl ao clicar). Cada um vira uma ligação.</span></label>
+  <label class="f">Áudio<input type="file" id="larq" accept="${ACEITA}" multiple required><span class="sm mut" style="font-weight:400">Pode escolher vários arquivos de uma vez (segure Ctrl ao clicar). Eles vão juntos num envio só, com o título do envio.</span></label>
   <label class="f" id="ltitw">Título<input id="ltit" maxlength="120" placeholder="Ex.: Contorno de objeção de preço bem feito"></label>
   <div class="f"><span>Enviar para <span class="mut">(opcional)</span></span><div class="chips" style="margin-top:6px">${dest.length ? chipsDest(dest, 'lpara') : '<span class="sm mut">Ainda não há contas de head para receber.</span>'}</div></div>
   <label class="f">Pasta da biblioteca <span class="mut">(opcional: quem não escolher pasta e enviar para alguém fica só em Enviadas)</span>${selPasta(pastaAtual())}</label>
@@ -217,7 +268,7 @@ async function formEnviar(ctx, render) {
   <label class="f">Observação<textarea id="lobs" rows="3" placeholder="O que ouvir nessa ligação, para que usar…"></textarea></label>
   <div class="err" id="lerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
   // com mais de um arquivo, o título de cada ligação é o nome do arquivo (dá para editar depois)
-  $('#larq').addEventListener('change', () => { const n = $('#larq').files.length; $('#ltitw').style.display = n > 1 ? 'none' : ''; });
+  $('#larq').addEventListener('change', () => { const n = $('#larq').files.length; $('#ltitw').firstChild.textContent = n > 1 ? 'Título do envio' : 'Título'; });
   $('#flig').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const btn = ev.submitter || $('#flig .btn.p'); const err = $('#lerr');
@@ -228,11 +279,12 @@ async function formEnviar(ctx, render) {
     if (!fs.length) return (err.textContent = 'Anexe o áudio.');
     const grandes = fs.filter((f) => f.size > 50 * 1024 * 1024); if (grandes.length) return (err.textContent = `Passa de 50 MB: ${grandes.map((f) => f.name).join(', ')}`);
     btn.disabled = true;
-    const titulo = fs.length === 1 ? $('#ltit').value.trim() : '';
+    const tituloEnvio = $('#ltit').value.trim(), titulo = fs.length === 1 ? tituloEnvio : '';
+    const lote = fs.length > 1 ? { lote: crypto.randomUUID(), lote_titulo: tituloEnvio || `${fs.length} ligações` } : {};
     const falhas = []; let ultimo = null, ok = 0;
     for (let i = 0; i < fs.length; i++) {
       err.textContent = fs.length > 1 ? `Enviando ${i + 1} de ${fs.length}…` : 'Enviando…';
-      const base = { titulo: titulo || semExt(fs[i].name), agente_id: $('#lag').value || null, tipo: $('#ltipo').value, observacao: $('#lobs').value.trim() || null };
+      const base = { ...lote, titulo: titulo || semExt(fs[i].name), agente_id: $('#lag').value || null, tipo: $('#ltipo').value, observacao: $('#lobs').value.trim() || null };
       const linhas = [...para.map((p) => ({ ...base, para: p })), ...(guarda ? [{ ...base, para: null, pasta_id: pasta, biblioteca: !para.length }] : [])];
       const r = await subir(ctx, fs[i], linhas);
       if (r.erro) falhas.push(`${fs[i].name}: ${r.erro}`); else { ultimo = r.envio; ok++; }
@@ -363,7 +415,7 @@ async function apagarLinhas(envio, soBiblioteca, render, msg) {
   let q = sb.from('ligacoes').delete().eq('envio', envio); q = soBiblioteca ? q.is('para', null) : q.not('para', 'is', null);
   const { error } = await q; if (error) return toast(error.message);
   if (!itens.some((y) => (soBiblioteca ? y.para : !y.para))) await sb.storage.from('ligacoes').remove([itens[0].arquivo]);
-  UI.sel = null; toast(msg); render();
+  UI.sel = null; if (msg) toast(msg); render();
 }
 
 /* arrastar arquivos para a lista da biblioteca */
@@ -407,6 +459,11 @@ export async function acoesLigacoes(e, ctx, render) {
   }
   if (b.dataset.editar) return formEditar(b.dataset.editar, render);
   if (b.dataset.rok) return responder(b.dataset.rok, 'Recebido, obrigado(a)!', render);
+  if (b.dataset.apagarg) {
+    if (!confirm('Apagar este envio com todos os áudios? Quem recebeu deixa de ter acesso.')) return;
+    for (const e2 of b.dataset.apagarg.split(',')) await apagarLinhas(e2, false, () => {}, '');
+    toast('Envio apagado.'); return render();
+  }
   if (b.dataset.rmsg) {
     const box = document.querySelector(`[data-rbox="${b.dataset.rmsg}"]`);
     box.innerHTML = `<div class="form" style="margin-top:10px"><textarea rows="3" id="rt-${b.dataset.rmsg}" placeholder="Escreva sua resposta…"></textarea><div class="row" style="gap:8px"><button class="btn s p" data-renv="${b.dataset.rmsg}">Enviar resposta</button></div></div>`;
@@ -417,13 +474,13 @@ export async function acoesLigacoes(e, ctx, render) {
     if (!t) return toast('Escreva a resposta.');
     return responder(b.dataset.renv, t, render);
   }
-  const x = ITENS.find((y) => y.chave === (b.dataset.copiar || b.dataset.trans || b.dataset.baixar));
+  const x = [...ITENS, ...ITENS.flatMap((g) => g.itens || [])].find((y) => y.chave === (b.dataset.copiar || b.dataset.trans || b.dataset.baixar));
   if (b.dataset.copiar && x) { try { await navigator.clipboard.writeText(x.transcricao); toast('Transcrição copiada.'); } catch { toast('Não foi possível copiar.'); } return; }
   if (b.dataset.trans) return transcrever(x, render);
   if (b.dataset.encam) return encaminhar(ctx, b.dataset.encam, render);
   if (b.dataset.vel) {
     const v = +b.dataset.vel; try { localStorage.setItem('sto_vel', v); } catch {}
-    const a = document.querySelector('.lcol3 audio'); if (a) a.playbackRate = v;
+    document.querySelectorAll('.lcol3 audio').forEach((a) => (a.playbackRate = v));
     b.parentElement.querySelectorAll('[data-vel]').forEach((y) => y.classList.toggle('on', y === b)); return;
   }
   if (b.dataset.baixar && x && !SO_OUVE) {
