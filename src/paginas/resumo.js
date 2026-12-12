@@ -1,5 +1,4 @@
 /* Resumo do dia: produtividade por equipe, faixas, discagens por hora, closers e pontos de atenção (alertas) */
-import { atualizarPromocoes, CONQUISTADA } from '../promogera.js';
 import { rei as titRei, tituloPromo } from '../titulo.js';
 import { sb, tudo } from '../sb.js';
 import { afastados } from '../ausentes.js';
@@ -209,13 +208,6 @@ export async function paginaResumo(ctx) {
         </tbody></table></div>${l.length > 1 ? `<div class="sm mut" style="margin-top:6px">Cofre total: ${brl(PO.cofre)}</div>` : ''}</div>`;
     }
   }
-  // conquistas dos últimos 7 dias (promoção do dia, da semana…): quem bateu, qual promoção e quando
-  await atualizarPromocoes().catch(() => {});
-  const { data: CQ } = await sb.from('promo_registros').select('id, status, referencia, detalhe, agente_id, lideranca_id, promocoes(nome, alvo), agentes(nome), liderancas(nome)')
-    .eq('mes_pagamento', `${d.slice(0, 7)}-01`).in('status', CONQUISTADA).then((r) => r, () => ({ data: [] }));
-  const fimRef = (r) => String(r.referencia || '').split('..').pop().slice(0, 10);
-  const conq = (CQ || []).filter((r) => fimRef(r) >= addD(d, -6) && fimRef(r) <= d).sort((a2, b2) => fimRef(b2).localeCompare(fimRef(a2))).slice(0, 8);
-  const conqCard = conq.length ? `<div class="card mb"><h2>Promoções conquistadas</h2><div class="list">${conq.map((r) => `<div class="li"><div class="tx"><b class="sm">${esc(r.agentes?.nome || AG(r.agente_id)?.nome || r.liderancas?.nome || (ld.data || []).find((l) => l.id === r.lideranca_id)?.nome || '—')}</b><div class="sm mut">${esc(tituloPromo(r.promocoes?.nome, r.agente_id))}${r.detalhe ? ' · ' + esc(r.detalhe) : ''}</div></div><span class="tag ${r.status === 'validada' ? 'ok' : 'yl'}">${r.status === 'validada' ? 'validada' : 'em validação'}</span></div>`).join('')}</div></div>` : '';
   const pertoCard = perto.length ? `<div class="card mb"><h2>Perto de ganhar</h2><div class="list">${perto.join('')}</div></div>` : '';
 
   const nomesFx = (k) => ags.filter((a) => M[d]?.[a.id] && faixa(M[d][a.id].tempo) === k).map((a) => esc(a.nome)).join(', ') || '—';
@@ -224,7 +216,7 @@ export async function paginaResumo(ctx) {
   return `<div class="top"><div><h1>Resumo</h1><div class="sub">${WDL[dow(d)][0].toUpperCase() + WDL[dow(d)].slice(1)}, ${fdy(d)}</div></div><div class="ctrls">${perCtl}</div></div>
   ${minhas}
   ${contasDia}
-  <div class="grid g2 mb rsm2">${projecao}${pertoCard || poteCard || conqCard ? `<div style="display:flex;flex-direction:column;gap:14px;min-width:0">${(pertoCard + conqCard + poteCard).replace(/class="card mb"/g, 'class="card"')}</div>` : ''}</div>
+  <div class="grid g2 mb rsm2">${projecao}${pertoCard || poteCard ? `<div style="display:flex;flex-direction:column;gap:14px;min-width:0">${(pertoCard + poteCard).replace(/class="card mb"/g, 'class="card"')}</div>` : ''}</div>
   ${semVenda}
   <div class="card mb"><div class="row"><h2 style="margin:0">Pontos de atenção</h2><span class="sp"></span>${alertas.length ? `<span class="tag co">${alertas.length}</span>` : ''}</div>${alertas.length ? `<div class="list">${alertas.map((a) => `<div class="li"><span class="dot ${a.cor}"></span><div class="tx"><b class="sm">${esc(a.tx)}</b><div class="sm mut">${esc(a.tp)} · ${a.sub}</div></div></div>`).join('')}</div>` : '<div class="empty">Nenhum ponto de atenção.</div>'}</div>
   <div class="grid g2 mb">${equipes.map(team).join('')}</div>

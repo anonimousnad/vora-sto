@@ -58,9 +58,10 @@ export async function conferirAvisos(ctx, contarPagamentos) {
     for (const f of (ad || []).slice(0, 3)) aviso('Formulário de admissão recebido', `${f.avatar ? f.avatar + ' enviou' : 'Chegou um formulário com'} os dados. Confira em Funcionários.`, 'funcionarios');
   }
   if (['suporte', 'lider', 'diretoria', 'admin'].includes(p.perfil)) { await feriasDoDia(p); await aniversariosDoDia(p); }
-  if (['admin', 'diretoria', 'agente', 'closer', 'lider'].includes(p.perfil)) await atualizarPromocoes().catch(() => {});
-  if (['admin', 'diretoria'].includes(p.perfil)) await promocoesNovas(p);
-  if (['agente', 'closer', 'lider'].includes(p.perfil)) await minhasConquistas(p);
+  if (['admin', 'diretoria', 'suporte', 'agente', 'closer', 'lider'].includes(p.perfil)) await atualizarPromocoes().catch(() => {});
+  // STO, diretoria, suporte e heads: um aviso por conquista nova (o head só vê as da equipe dele); agente e closer: a própria conquista
+  if (['admin', 'diretoria', 'suporte', 'lider'].includes(p.perfil)) await promocoesNovas(p);
+  if (['agente', 'closer'].includes(p.perfil)) await minhasConquistas(p);
   if (['agente', 'closer', 'lider'].includes(p.perfil)) await pagamentosSemanais(p);
   if (['financeiro', 'diretoria'].includes(p.perfil)) await contasAVencer(p);
   E.desde = agora;
@@ -142,6 +143,7 @@ async function aniversariosDoDia(p) {
 
 /* promoções do mês: avisa as conquistas novas (cada uma uma vez) e, no primeiro uso, quantas aguardam validação */
 async function promocoesNovas(p) {
+  const dest = p.perfil === 'lider' ? 'head' : 'promocoes';
   const mes = new Date().toLocaleDateString('sv').slice(0, 7) + '-01', k = `sto.promovistas.${p.id}`;
   const { data, error } = await sb.from('promo_registros').select('id, status, valor, agente_id, promocoes(nome), agentes(nome), liderancas(nome)').eq('mes_pagamento', mes).then((r) => r, () => ({ error: true }));
   if (error || !data) return;
@@ -150,12 +152,12 @@ async function promocoesNovas(p) {
   try { localStorage.setItem(k, JSON.stringify({ mes, ids })); } catch { /* ok */ }
   if (!vistos || vistos.mes !== mes) {
     const pend = data.filter((x) => x.status === 'validacao' || x.status === 'revisao').length;
-    if (pend) aviso(`${pend} ${pend === 1 ? 'promoção aguardando' : 'promoções aguardando'} validação`, 'Confira em Promoções.', 'promocoes', 'venda');
+    if (pend) aviso(`${pend} ${pend === 1 ? 'promoção aguardando' : 'promoções aguardando'} validação`, 'Confira em Promoções.', dest, 'venda');
     return;
   }
   const novas = data.filter((x) => !vistos.ids.includes(x.id) && CONQUISTADA.includes(x.status));
-  for (const x of novas.slice(0, 3)) aviso('Promoção conquistada', `${x.agentes?.nome || x.liderancas?.nome || 'Alguém'} · ${x.promocoes?.nome ? tituloPromo(x.promocoes.nome, x.agente_id) : 'promoção'}${+x.valor ? ' · ' + brl(x.valor) : ''}`, 'promocoes', 'venda');
-  if (novas.length > 3) aviso(`Mais ${novas.length - 3} promoções conquistadas`, 'Confira em Promoções.', 'promocoes', 'venda');
+  for (const x of novas.slice(0, 3)) aviso('Promoção conquistada', `${x.agentes?.nome || x.liderancas?.nome || 'Alguém'} · ${x.promocoes?.nome ? tituloPromo(x.promocoes.nome, x.agente_id) : 'promoção'}${+x.valor ? ' · ' + brl(x.valor) : ''}`, dest, 'venda');
+  if (novas.length > 3) aviso(`Mais ${novas.length - 3} promoções conquistadas`, 'Confira em Promoções.', dest, 'venda');
 }
 
 /* quem bateu a promoção (agente, closer ou head) recebe o aviso da própria conquista, uma vez cada */
