@@ -39,7 +39,10 @@ export async function paginaAcessos(ctx) {
    <div class="scroll"><table class="t stack"><thead><tr><th>Nome</th><th>Perfil</th><th>Vínculo</th><th>Criada em</th><th>Situação</th><th></th></tr></thead><tbody>
    ${D.perfis.map((p) => `<tr><td><b>${esc(p.nome)}</b></td><td>${PERFIS[p.perfil].nome}</td><td>${vinculo(p)}</td><td>${fdt(p.criado_em)}</td>
      <td>${p.ativo ? '<span class="tag">Ativa</span>' : '<span class="tag co">Desativada</span>'}</td>
-     <td class="n">${p.id === ctx.perfil.id ? '<span class="sm mut">você</span>' : `<button class="btn s" data-renpf="${p.id}">Corrigir nome</button> ${p.perfil === 'agente' ? `<button class="btn s" data-trocaag="${p.id}">Trocar agente</button> ` : ''}<button class="btn s" data-redef="${p.id}">Link de nova senha</button> <button class="btn s" data-ativo="${p.id}">${p.ativo ? 'Desativar' : 'Reativar'}</button> <button class="btn s" data-excl="${p.id}">Excluir conta</button>`}</td></tr>`).join('') || '<tr><td colspan="6" class="sr">Nenhuma conta.</td></tr>'}
+     <td class="n">${p.id === ctx.perfil.id ? '<span class="sm mut">você</span>' : `<details class="km"><summary aria-label="Ações da conta ${esc(p.nome)}" title="Ações">⋮</summary><div class="kmm">
+       <button data-renpf="${p.id}">Corrigir nome</button>${p.perfil === 'agente' ? `<button data-trocaag="${p.id}">Trocar agente</button>` : ''}
+       <button data-redef="${p.id}">Link de nova senha</button><button data-ativo="${p.id}">${p.ativo ? 'Desativar' : 'Reativar'}</button>
+       <button data-excl="${p.id}" class="km-perigo">Excluir conta</button></div></details>`}</td></tr>`).join('') || '<tr><td colspan="6" class="sr">Nenhuma conta.</td></tr>'}
    </tbody></table></div></div>
 
   <div class="card mb"><h2>Links aguardando uso</h2>
@@ -86,6 +89,19 @@ function formLink() {
     const v = e.target.value;
     $('#nlLw').hidden = v !== 'lider'; $('#nlCw').hidden = v !== 'closer'; $('#nlAw').hidden = v !== 'agente'; $('#nlRw').hidden = v !== 'admin';
   };
+}
+
+/* menu de 3 pontinhos das contas: abre por cima da tabela, fecha ao clicar fora ou escolher uma ação */
+if (typeof document !== 'undefined' && !window.__kmOk) {
+  window.__kmOk = true;
+  document.addEventListener('toggle', (e) => {
+    const d = e.target; if (!(d instanceof HTMLDetailsElement) || !d.classList.contains('km') || !d.open) return;
+    document.querySelectorAll('details.km[open]').forEach((o) => { if (o !== d) o.open = false; });
+    const r = d.querySelector('summary').getBoundingClientRect(), m = d.querySelector('.kmm');
+    m.style.top = `${Math.min(r.bottom + 4, innerHeight - m.offsetHeight - 8)}px`; m.style.left = `${Math.max(8, r.right - m.offsetWidth)}px`;
+  }, true);
+  document.addEventListener('click', (e) => document.querySelectorAll('details.km[open]').forEach((d) => { if (!d.contains(e.target) || e.target.closest('.kmm button')) d.open = false; }));
+  addEventListener('scroll', () => document.querySelectorAll('details.km[open]').forEach((d) => { d.open = false; }), true);
 }
 
 export async function acoesAcessos(e, ctx, render) {
