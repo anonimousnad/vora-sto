@@ -39,10 +39,11 @@ function montar(eu) {
     if (!v[x.envio]) { v[x.envio] = { ...x, chave: x.envio, nome: x.titulo || semExt(x.nome_arquivo), dest: [], pasta: null }; meus.push(v[x.envio]); }
     const it = v[x.envio];
     if (x.para) it.dest.push({ nome: x.para_nome, agente: AGP.has(x.para), resp: x.resposta, em: x.respondida_em, nova: !!x.respondida_em && !x.resposta_vista });
-    else { it.pasta = { id: x.id, pasta_id: x.pasta_id }; it.titulo = x.titulo; it.tipo = x.tipo; it.observacao = x.observacao; it.nome = x.titulo || semExt(x.nome_arquivo); }
+    else { it.pasta = { id: x.id, pasta_id: x.pasta_id, bib: x.biblioteca !== false }; it.titulo = x.titulo; it.tipo = x.tipo; it.observacao = x.observacao; it.nome = x.titulo || semExt(x.nome_arquivo); }
   }
-  // biblioteca: o que foi adicionado direto nela (nunca enviado) e o que tem pasta. Enviadas e recebidas ficam só nas suas caixas.
-  return { rec, env: meus.filter((x) => x.dest.length), bib: meus.filter((x) => x.pasta && (x.pasta.pasta_id || !x.dest.length)) };
+  // biblioteca: o que foi adicionado direto nela e o que foi salvo numa pasta (inclusive recebidas). Enviadas e recebidas ficam só nas suas caixas.
+  for (const r of rec) { const c = v[r.envio]; if (c?.pasta?.pasta_id) r.salva = c.pasta.pasta_id; }
+  return { rec, env: meus.filter((x) => x.dest.length), bib: meus.filter((x) => x.pasta && (x.pasta.pasta_id || (x.pasta.bib && !x.dest.length))) };
 }
 
 export async function paginaLigacoes(ctx) {
@@ -106,8 +107,9 @@ function detalhe(x) {
     !rec ? `<button class="btn s" data-encam="${x.envio}">Enviar</button>` : '',
     SO_OUVE ? '' : `<button class="btn s" data-baixar="${x.chave}">Baixar</button>`,
     bib ? `<button class="btn s" data-editar="${x.pasta.id}">Editar</button>` : '',
-    env && !x.pasta ? `<label class="lmv">Pasta <select data-guardar="${x.envio}"><option value="">Nenhuma</option>${PASTAS.map((p) => `<option value="${p.id}">${esc(p.nome)}</option>`).join('')}</select></label>` : '',
-    (bib || (env && x.pasta)) ? `<label class="lmv">Pasta <select data-mover="${x.pasta.id}"><option value="">${env ? 'Nenhuma' : 'Sem pasta'}</option>${PASTAS.map((p) => `<option value="${p.id}" ${p.id === x.pasta.pasta_id ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></label>` : '',
+    (env && !x.pasta?.pasta_id) || (rec && !SO_OUVE && !x.salva) ? `<button class="btn s" data-salvar="${x.envio}">Salvar na pasta</button>` : '',
+    rec && x.salva ? `<span class="sm mut">Salva em ${esc(PASTAS.find((p) => p.id === x.salva)?.nome || 'pasta')}</span>` : '',
+    (bib || (env && x.pasta?.pasta_id)) ? `<label class="lmv">Pasta <select data-mover="${x.pasta.id}"><option value="">${env || !x.pasta.bib ? 'Tirar da pasta' : 'Sem pasta'}</option>${PASTAS.map((p) => `<option value="${p.id}" ${p.id === x.pasta.pasta_id ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></label>` : '',
     bib ? `<button class="btn s lgh-d" data-tirar="${x.envio}">${x.dest.length ? 'Tirar da biblioteca' : 'Apagar'}</button>` : '',
     env ? `<button class="btn s lgh-d" data-apagar="${x.envio}">Apagar envio</button>` : '',
   ].join('');
@@ -186,6 +188,23 @@ async function subir(ctx, fa, linhas) {
   return { envio };
 }
 
+/* "Salvar na pasta": enviada ou recebida entra na biblioteca, na pasta escolhida (o áudio é o mesmo) */
+function formSalvarPasta(envio, ctx, render) {
+  if (!PASTAS.length) return toast('Crie uma pasta primeiro (Nova pasta, na lista da esquerda).');
+  modal(`<h2>Salvar na pasta</h2><form class="form" id="fsalv"><label class="f">Pasta<select id="spasta" required>${PASTAS.map((p) => `<option value="${p.id}">${esc(p.nome)}</option>`).join('')}</select></label>
+    <div class="err" id="serr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
+  $('#fsalv').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const pasta = $('#spasta').value, eu = ctx.perfil.id;
+    const minha = L.find((y) => y.envio === envio && y.de === eu && !y.para), o = minha || L.find((y) => y.envio === envio);
+    if (!o) return closeM();
+    const r = minha ? await sb.from('ligacoes').update({ pasta_id: pasta }).eq('id', minha.id)
+      : await sb.from('ligacoes').insert({ envio: o.envio, arquivo: o.arquivo, nome_arquivo: o.nome_arquivo, duracao: o.duracao, titulo: o.titulo, tipo: o.tipo, agente_id: o.agente_id, observacao: o.observacao, para: null, pasta_id: pasta });
+    if (r.error) return ($('#serr').textContent = r.error.message);
+    closeM(); toast(`Salva em ${PASTAS.find((p) => p.id === pasta)?.nome}.`); render();
+  });
+}
+
 /* nova ligação: envia para quem marcar e, se quiser (ou se não marcar ninguém), guarda na biblioteca */
 async function formEnviar(ctx, render) {
   const { dest, ags } = await opcoes();
@@ -208,7 +227,7 @@ async function formEnviar(ctx, render) {
     if (fa.size > 50 * 1024 * 1024) return (err.textContent = 'O arquivo passa de 50 MB.');
     btn.disabled = true; err.textContent = 'Enviando…';
     const base = { titulo: $('#ltit').value.trim() || semExt(fa.name), agente_id: $('#lag').value || null, tipo: $('#ltipo').value, observacao: $('#lobs').value.trim() || null };
-    const linhas = [...para.map((p) => ({ ...base, para: p })), ...(guarda ? [{ ...base, para: null, pasta_id: pasta }] : [])];
+    const linhas = [...para.map((p) => ({ ...base, para: p })), ...(guarda ? [{ ...base, para: null, pasta_id: pasta, biblioteca: !para.length }] : [])];
     const r = await subir(ctx, fa, linhas);
     if (r.erro) { btn.disabled = false; return (err.textContent = r.erro); }
     closeM();
@@ -236,7 +255,7 @@ async function formBiblioteca(ctx, render, arquivos) {
     const grandes = fs.filter((f) => f.size > 50 * 1024 * 1024); if (grandes.length) return (err.textContent = `Passa de 50 MB: ${grandes.map((f) => f.name).join(', ')}`);
     btn.disabled = true;
     const pasta = $('#lpasta').value || null;
-    const comum = { para: null, pasta_id: pasta, agente_id: $('#lag').value || null, tipo: $('#ltipo').value, observacao: $('#lobs').value.trim() || null };
+    const comum = { para: null, biblioteca: true, pasta_id: pasta, agente_id: $('#lag').value || null, tipo: $('#ltipo').value, observacao: $('#lobs').value.trim() || null };
     const falhas = []; let ultimo = null;
     for (let i = 0; i < fs.length; i++) {
       err.textContent = `Subindo ${i + 1} de ${fs.length}…`;
@@ -354,14 +373,6 @@ export async function acoesLigacoes(e, ctx, render) {
   if (ctx.rota !== 'ligacoes') return;
   CTXR = { ctx, render };
   if (e.type === 'input') { if (e.target.id === 'lbusca') { UI.q = e.target.value; filtrar(); } return; }
-  if (e.type === 'change' && e.target.closest('[data-guardar]')) {
-    // enviada sem pasta: guarda uma cópia na pasta escolhida (o áudio é o mesmo)
-    const s = e.target.closest('[data-guardar]'); if (!s.value) return;
-    const o = L.find((y) => y.envio === s.dataset.guardar); if (!o) return;
-    const { error } = await sb.from('ligacoes').insert({ envio: o.envio, arquivo: o.arquivo, nome_arquivo: o.nome_arquivo, duracao: o.duracao, titulo: o.titulo, tipo: o.tipo, agente_id: o.agente_id, observacao: o.observacao, para: null, pasta_id: s.value });
-    if (error) return toast(error.message);
-    toast(`Guardada em ${PASTAS.find((p) => p.id === s.value)?.nome}.`); return render();
-  }
   if (e.type === 'change') {
     const s = e.target.closest('[data-mover]'); if (!s) return;
     const { error } = await sb.from('ligacoes').update({ pasta_id: s.value || null }).eq('id', s.dataset.mover);
@@ -373,6 +384,7 @@ export async function acoesLigacoes(e, ctx, render) {
   if (SO_OUVE && (b.id === 'nlig' || b.id === 'addbib' || b.id === 'npasta' || b.dataset.ls || b.dataset.encam || b.dataset.apagar || b.dataset.tirar || b.dataset.editar)) return;
   if (b.id === 'nlig') return formEnviar(ctx, render);
   if (b.id === 'addbib') return formBiblioteca(ctx, render);
+  if (b.dataset.salvar) return formSalvarPasta(b.dataset.salvar, ctx, render);
   if (b.id === 'npasta') return formPasta(render);
   if (b.id === 'lvolta') { UI.sel = null; document.querySelector('.lib')?.classList.remove('det'); return; }
   if (b.dataset.ls) { UI.sec = b.dataset.ls; UI.pasta = b.dataset.lp || ''; UI.sel = null; UI.q = ''; return render(); }
