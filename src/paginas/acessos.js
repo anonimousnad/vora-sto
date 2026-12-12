@@ -39,7 +39,7 @@ export async function paginaAcessos(ctx) {
    <div class="scroll"><table class="t stack"><thead><tr><th>Nome</th><th>Perfil</th><th>Vínculo</th><th>Criada em</th><th>Situação</th><th></th></tr></thead><tbody>
    ${D.perfis.map((p) => `<tr><td><b>${esc(p.nome)}</b></td><td>${PERFIS[p.perfil].nome}</td><td>${vinculo(p)}</td><td>${fdt(p.criado_em)}</td>
      <td>${p.ativo ? '<span class="tag">Ativa</span>' : '<span class="tag co">Desativada</span>'}</td>
-     <td class="n">${p.id === ctx.perfil.id ? '<span class="sm mut">você</span>' : `${p.perfil === 'agente' ? `<button class="btn s" data-trocaag="${p.id}">Trocar agente</button> ` : ''}<button class="btn s" data-redef="${p.id}">Link de nova senha</button> <button class="btn s" data-ativo="${p.id}">${p.ativo ? 'Desativar' : 'Reativar'}</button>`}</td></tr>`).join('') || '<tr><td colspan="6" class="sr">Nenhuma conta.</td></tr>'}
+     <td class="n">${p.id === ctx.perfil.id ? '<span class="sm mut">você</span>' : `${p.perfil === 'agente' ? `<button class="btn s" data-trocaag="${p.id}">Trocar agente</button> ` : ''}<button class="btn s" data-redef="${p.id}">Link de nova senha</button> <button class="btn s" data-ativo="${p.id}">${p.ativo ? 'Desativar' : 'Reativar'}</button> <button class="btn s" data-excl="${p.id}">Excluir conta</button>`}</td></tr>`).join('') || '<tr><td colspan="6" class="sr">Nenhuma conta.</td></tr>'}
    </tbody></table></div></div>
 
   <div class="card mb"><h2>Links aguardando uso</h2>
@@ -164,6 +164,17 @@ export async function acoesAcessos(e, ctx, render) {
       const { error } = await sb.from('perfis').update({ agente_id: novo }).eq('id', p.id);
       if (error) return ($('#tagerr').textContent = error.message);
       closeM(); toast('Agente da conta trocado.'); render();
+    };
+    return;
+  }
+  if (t.dataset.excl) {
+    const p = D.perfis.find((x) => x.id === t.dataset.excl);
+    modal(`<h2>Excluir a conta de ${esc(p.nome)}?</h2><p>O login é apagado e a pessoa não entra mais. ${p.perfil === 'agente' ? 'O agente ligado a ela fica livre para receber um link de acesso novo. ' : ''}Os resultados, a produtividade e a ficha não são apagados. Não dá para desfazer.</p>
+      <div class="foot"><button class="btn" data-close>Voltar</button><button class="btn p" id="okexcl">Excluir conta</button></div>`);
+    $('#okexcl').onclick = async () => {
+      const { error } = await sb.rpc('excluir_conta', { p_id: p.id });
+      closeM(); if (error) return toast(error.message);
+      toast('Conta excluída.'); render();
     };
     return;
   }
