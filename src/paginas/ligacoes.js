@@ -209,31 +209,40 @@ function formSalvarPasta(envio, ctx, render) {
 async function formEnviar(ctx, render) {
   const { dest, ags } = await opcoes();
   modal(`<h2>Nova ligação</h2><form class="form" id="flig">
-  <label class="f">Título<input id="ltit" maxlength="120" placeholder="Ex.: Contorno de objeção de preço bem feito"></label>
-  <label class="f">Áudio<input type="file" id="larq" accept="${ACEITA}" required></label>
+  <label class="f">Áudio<input type="file" id="larq" accept="${ACEITA}" multiple required><span class="sm mut" style="font-weight:400">Pode escolher vários arquivos de uma vez (segure Ctrl ao clicar). Cada um vira uma ligação.</span></label>
+  <label class="f" id="ltitw">Título<input id="ltit" maxlength="120" placeholder="Ex.: Contorno de objeção de preço bem feito"></label>
   <div class="f"><span>Enviar para <span class="mut">(opcional)</span></span><div class="chips" style="margin-top:6px">${dest.length ? chipsDest(dest, 'lpara') : '<span class="sm mut">Ainda não há contas de head para receber.</span>'}</div></div>
   <label class="f">Pasta da biblioteca <span class="mut">(opcional: quem não escolher pasta e enviar para alguém fica só em Enviadas)</span>${selPasta(pastaAtual())}</label>
   <div class="fr"><label class="f">Tipo${selTipo()}</label><label class="f">Agente (opcional)${selAg(ags)}</label></div>
   <label class="f">Observação<textarea id="lobs" rows="3" placeholder="O que ouvir nessa ligação, para que usar…"></textarea></label>
   <div class="err" id="lerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
+  // com mais de um arquivo, o título de cada ligação é o nome do arquivo (dá para editar depois)
+  $('#larq').addEventListener('change', () => { const n = $('#larq').files.length; $('#ltitw').style.display = n > 1 ? 'none' : ''; });
   $('#flig').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const btn = ev.submitter || $('#flig .btn.p'); const err = $('#lerr');
     const para = [...document.querySelectorAll('[name=lpara]:checked')].map((i) => i.value);
     const pasta = $('#lpasta').value || null;
     const guarda = !!pasta || !para.length;   // sem ninguém marcado vai para a biblioteca; com pasta escolhida, também
-    const fa = $('#larq').files[0];
-    if (!fa) return (err.textContent = 'Anexe o áudio.');
-    if (fa.size > 50 * 1024 * 1024) return (err.textContent = 'O arquivo passa de 50 MB.');
-    btn.disabled = true; err.textContent = 'Enviando…';
-    const base = { titulo: $('#ltit').value.trim() || semExt(fa.name), agente_id: $('#lag').value || null, tipo: $('#ltipo').value, observacao: $('#lobs').value.trim() || null };
-    const linhas = [...para.map((p) => ({ ...base, para: p })), ...(guarda ? [{ ...base, para: null, pasta_id: pasta, biblioteca: !para.length }] : [])];
-    const r = await subir(ctx, fa, linhas);
-    if (r.erro) { btn.disabled = false; return (err.textContent = r.erro); }
-    closeM();
+    const fs = [...$('#larq').files];
+    if (!fs.length) return (err.textContent = 'Anexe o áudio.');
+    const grandes = fs.filter((f) => f.size > 50 * 1024 * 1024); if (grandes.length) return (err.textContent = `Passa de 50 MB: ${grandes.map((f) => f.name).join(', ')}`);
+    btn.disabled = true;
+    const titulo = fs.length === 1 ? $('#ltit').value.trim() : '';
+    const falhas = []; let ultimo = null, ok = 0;
+    for (let i = 0; i < fs.length; i++) {
+      err.textContent = fs.length > 1 ? `Enviando ${i + 1} de ${fs.length}…` : 'Enviando…';
+      const base = { titulo: titulo || semExt(fs[i].name), agente_id: $('#lag').value || null, tipo: $('#ltipo').value, observacao: $('#lobs').value.trim() || null };
+      const linhas = [...para.map((p) => ({ ...base, para: p })), ...(guarda ? [{ ...base, para: null, pasta_id: pasta, biblioteca: !para.length }] : [])];
+      const r = await subir(ctx, fs[i], linhas);
+      if (r.erro) falhas.push(`${fs[i].name}: ${r.erro}`); else { ultimo = r.envio; ok++; }
+    }
     if (para.length) UI.sec = 'env'; else { UI.sec = 'bib'; UI.pasta = pasta || ''; }
-    UI.sel = r.envio; UI.q = ''; await render();
-    toast(para.length ? `Ligação enviada para ${para.length} pessoa${para.length > 1 ? 's' : ''}${pasta ? ` e guardada em ${PASTAS.find((p) => p.id === pasta)?.nome}` : ''}.` : 'Ligação guardada na biblioteca.');
+    if (ultimo) UI.sel = ultimo; UI.q = '';
+    if (falhas.length) { btn.disabled = false; err.textContent = 'Não foram: ' + falhas.join(' · '); if (ok) render(); return; }
+    closeM(); await render();
+    const qual = ok > 1 ? `${ok} ligações` : 'Ligação';
+    toast(para.length ? `${qual} enviada${ok > 1 ? 's' : ''} para ${para.length} pessoa${para.length > 1 ? 's' : ''}${pasta ? ` e guardada${ok > 1 ? 's' : ''} em ${PASTAS.find((p) => p.id === pasta)?.nome}` : ''}.` : `${qual} guardada${ok > 1 ? 's' : ''} na biblioteca.`);
   });
 }
 
