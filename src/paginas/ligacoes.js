@@ -178,7 +178,7 @@ function detalheGrupo(G) {
     <div class="sm mut"><span class="tag ${TIPOS[G.tipo][1]}">${TIPOS[G.tipo][0]}</span> ${G.agente_nome ? '· ' + esc(G.agente_nome) + ' ' : ''}· ${hora(G.criado_em)} · ${G.itens.length} áudios · ${dur(G.duracao)}</div>
     <div class="sm" style="margin-top:6px">${quem}</div>
     <div class="lvel" role="group" aria-label="Velocidade" style="margin-top:10px">${VELS.map((v) => `<button class="${v === vel() ? 'on' : ''}" data-vel="${v}">${String(v).replace('.', ',')}x</button>`).join('')}</div>
-    ${env ? `<div class="lac" style="margin-top:8px"><button class="btn s lgh-d" data-apagarg="${G.itens.map((y) => y.envio).join(',')}">Apagar envio</button></div>` : ''}
+    ${env ? `<div class="lac" style="margin-top:8px"><button class="btn s" data-renlote="${G.lote}">Renomear envio</button><button class="btn s lgh-d" data-apagarg="${G.itens.map((y) => y.envio).join(',')}">Apagar envio</button></div>` : ''}
     ${G.observacao ? `<div class="lsec">Observação</div><div class="lobs">${esc(G.observacao)}</div>` : ''}
     ${respostas ? `<div class="lsec">Respostas</div>${respostas}` : ''}${responder}
     <div class="lsec">Áudios</div>${G.itens.map(audio).join('')}`;
@@ -459,6 +459,18 @@ export async function acoesLigacoes(e, ctx, render) {
   }
   if (b.dataset.editar) return formEditar(b.dataset.editar, render);
   if (b.dataset.rok) return responder(b.dataset.rok, 'Recebido, obrigado(a)!', render);
+  if (b.dataset.renlote) {
+    const G = ITENS.find((y) => y.grupo && y.lote === b.dataset.renlote);
+    modal(`<h2>Renomear envio</h2><form class="form" id="frlote"><label class="f">Título do envio<input id="rlt" maxlength="120" required value="${esc(G?.nome || '')}"></label>
+      <div class="err" id="rlerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
+    $('#frlote').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const { error } = await sb.rpc('renomear_envio', { p_lote: b.dataset.renlote, p_titulo: $('#rlt').value });
+      if (error) return ($('#rlerr').textContent = error.message);
+      closeM(); toast('Título do envio atualizado.'); render();
+    });
+    return;
+  }
   if (b.dataset.apagarg) {
     if (!confirm('Apagar este envio com todos os áudios? Quem recebeu deixa de ter acesso.')) return;
     for (const e2 of b.dataset.apagarg.split(',')) await apagarLinhas(e2, false, () => {}, '');
