@@ -23,12 +23,13 @@ async function base() {
   if (p === 'lider') DB.funcionarios = (DB.funcionarios || []).filter((f) => f.equipe_id === 'tit');
   gerarPonto(p);
   // treinamento: materiais de exemplo e uma presença de outro candidato para a ata
-  DB.treino_cursos = [{ id: 'cur0', nome: 'Treinamento inicial', secoes: ['Dia 1', 'Dia 2'], inicial: true, ordem: 0 }, { id: 'cur1', nome: 'Reciclagem de objeções', secoes: ['Módulo 1'], inicial: false, ordem: 1 }];
+  DB.treino_cursos = [{ id: 'cur0', nome: 'Treinamento inicial', secoes: ['Treinamento inicial'], inicial: true, ordem: 0 }, { id: 'cur1', nome: 'Reciclagem de objeções', secoes: ['Módulo 1'], inicial: false, ordem: 1 }];
   DB.treino_materiais = [
     { id: 'tm1', curso_id: 'cur0', secao: 0, tipo: 'apresentacao', titulo: 'Boas-vindas e cultura VORA', texto: 'Tópicos: quem somos, como funciona a operação, metas e promoções.', ordem: 0,
       html: '<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{margin:0;font-family:system-ui;background:#111116;color:#F4F1EC}section{display:none;height:100vh;place-items:center;text-align:center}section.on{display:grid}h1{font-size:56px;color:#FF5A3C}</style></head><body><section class="on"><div><h1>Boas-vindas</h1><p>Use as setas para avançar</p></div></section><section><div><h1>Exemplo</h1><p>Slide 2</p></div></section><script>let i=0;const s=document.querySelectorAll("section");addEventListener("keydown",e=>{if(e.key==="ArrowRight")i=Math.min(i+1,s.length-1);if(e.key==="ArrowLeft")i=Math.max(i-1,0);s.forEach((x,j)=>x.classList.toggle("on",j===i))});<\/script></body></html>' },
+    { id: 'tm5', curso_id: 'cur0', secao: 0, tipo: 'atividade', chave: 'dinheiro', titulo: 'Lidando com o dinheiro', texto: 'Você recebeu um saldo na sua conta. Escolha no que gastar ou investir e explique o porquê.', ordem: 10 },
     { id: 'tm2', curso_id: 'cur0', secao: 0, tipo: 'atividade', titulo: 'Atividade 1 · Escuta de ligação', texto: 'Ouça a ligação de exemplo e anote 3 pontos fortes e 1 ponto a melhorar no bloco de notas.', ordem: 1 },
-    { id: 'tm3', curso_id: 'cur0', secao: 1, tipo: 'apresentacao', titulo: 'Contorno de objeções', texto: 'Tópicos: preço, tempo, confiança e concorrência.', ordem: 0 },
+    { id: 'tm3', curso_id: 'cur0', secao: 0, tipo: 'apresentacao', titulo: 'Contorno de objeções', texto: 'Tópicos: preço, tempo, confiança e concorrência.', ordem: 0 },
     { id: 'tm4', curso_id: 'cur1', secao: 0, tipo: 'atividade', titulo: 'Simulação de objeção de preço', texto: 'Em dupla, simulem 3 objeções de preço.', ordem: 0 },
   ];
   DB.treino_presencas = [{ id: 'tp1', candidato_id: 'cx', turma_id: 'tx', dia: 1, data: new Date().toLocaleDateString('sv'), nome_completo: 'Maria Exemplo da Silva', whatsapp: '(81) 98888-0000', pix: 'maria@exemplo.com', valor: 50, pago_em: null }];

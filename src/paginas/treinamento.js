@@ -4,6 +4,7 @@
    Heads responsáveis e diretoria: veem a ata das suas turmas. */
 import { sb } from '../sb.js';
 import { $, esc, fdy, toast, modal, closeM, lembrar, today } from '../ui.js';
+import { telaDinheiro, respostasDinheiro } from './atv_dinheiro.js';
 
 const UI = lembrar('treinamento', { aba: 'sec0', turma: '', curso: '' }, ['aba', 'turma', 'curso']);
 const brl = (v) => (+v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -26,7 +27,8 @@ function embedDe(u) {
 }
 const linkDe = (t) => (String(t || '').match(/https?:\/\/\S+/) || [])[0];
 const TIPOS = { apresentacao: 'Apresentação', ferramenta: 'Ferramenta', atividade: 'Atividade', material: 'Material' };
-const formato = (x) => x.html ? 'Apresentação no sistema' : x.arquivo ? (ehPdf(x.nome_arquivo) ? 'PDF' : ehImg(x.nome_arquivo) ? 'Imagem' : ehVid(x.nome_arquivo) ? 'Vídeo' : ehAud(x.nome_arquivo) ? 'Áudio' : 'Arquivo') : embedDe(linkDe(x.texto)) ? 'Vídeo' : linkDe(x.texto) ? 'Link' : 'Texto';
+const ATIV = new Set(['dinheiro']), abreEmPagina = (x) => !!x.html || ATIV.has(x.chave);
+const formato = (x) => ATIV.has(x.chave) ? 'Atividade no sistema' : x.html ? 'Apresentação no sistema' : x.arquivo ? (ehPdf(x.nome_arquivo) ? 'PDF' : ehImg(x.nome_arquivo) ? 'Imagem' : ehVid(x.nome_arquivo) ? 'Vídeo' : ehAud(x.nome_arquivo) ? 'Áudio' : 'Arquivo') : embedDe(linkDe(x.texto)) ? 'Vídeo' : linkDe(x.texto) ? 'Link' : 'Texto';
 const abrirApresentacao = (id) => window.open(location.pathname + location.search + '#apresentacao?m=' + id, '_blank');
 
 /* ---------- candidato ---------- */
@@ -49,19 +51,21 @@ async function paginaCandidato(ctx) {
         <div class="fr"><label class="f">WhatsApp (com DDD)<input id="taw" required maxlength="30" inputmode="tel" value="${esc(ult?.whatsapp || '')}" placeholder="(81) 90000-0000"></label>
         <label class="f">Chave PIX<input id="tap" required maxlength="120" value="${esc(ult?.pix || '')}" placeholder="CPF, telefone, e-mail ou chave aleatória"></label></div>
         <div class="err" id="taerr"></div><div class="row"><span class="sp"></span><button class="btn p">${prox === 1 ? 'Assinar presença' : 'Confirmar presença do dia 2'}</button></div></form></div>`;
-  const pasta = (d) => {
-    const ap = MAT.filter((x) => x.secao === d && x.tipo === 'apresentacao'), at = MAT.filter((x) => x.secao === d && x.tipo === 'atividade');
-    const item = (x) => `<button class="li tmit" data-tmver="${x.id}" style="width:100%;text-align:left;background:none;border:0;cursor:pointer"><div class="tx"><b class="sm">${esc(x.titulo)}</b><div class="sm mut">${formato(x)}</div></div><span class="sm" style="color:var(--co)">Abrir ›</span></button>`;
-    return `<div class="card mb"><h2>Apresentação · tópicos para revisão</h2>${ap.length ? `<div class="list">${ap.map(item).join('')}</div>` : '<div class="empty">Ainda não disponível.</div>'}</div>
+  const { data: minhas } = await sb.from('treino_respostas').select('material_id').eq('perfil_id', ctx.perfil.id).then((r) => r, () => ({ data: [] }));
+  const feitas = new Set((minhas || []).map((x) => x.material_id));
+  // Dia 1 e Dia 2 usam o mesmo material: tudo numa página só, apresentação em cima e atividades embaixo
+  const pasta = () => {
+    const ap = MAT.filter((x) => x.tipo === 'apresentacao'), at = MAT.filter((x) => x.tipo === 'atividade');
+    const item = (x) => `<button class="li tmit" data-tmver="${x.id}" style="width:100%;text-align:left;background:none;border:0;cursor:pointer"><div class="tx"><b class="sm">${esc(x.titulo)}</b><div class="sm mut">${formato(x)}</div></div>${feitas.has(x.id) ? '<span class="tag ok">feita</span>' : ''}<span class="sm" style="color:var(--co)">Abrir ›</span></button>`;
+    return `<div class="card mb"><h2>Apresentação</h2>${ap.length ? `<div class="list">${ap.map(item).join('')}</div>` : '<div class="empty">Ainda não disponível.</div>'}</div>
       <div class="card mb"><h2>Atividades</h2>${at.length ? `<div class="list">${at.map(item).join('')}</div>` : '<div class="empty">Ainda não disponível.</div>'}</div>`;
   };
   const notas = `<div class="card mb"><h2>Bloco de notas</h2><p class="sm mut" style="margin-top:0">Só você vê. Salva sozinho enquanto você escreve.</p>
     <textarea id="tnota" rows="16" style="width:100%;resize:vertical" placeholder="Anote aqui o que for importante do treinamento…">${esc(NOTA)}</textarea><div class="sm mut" id="tnst" style="margin-top:6px"></div></div>`;
-  const secs = ini?.secoes?.length ? ini.secoes : ['Dia 1', 'Dia 2'];
-  const abas = [...secs.map((n, i) => ['sec' + i, n]), ['notas', 'Bloco de notas']];
+  const abas = [['sec0', 'Material e atividades'], ['notas', 'Bloco de notas']];
   if (!abas.some(([k]) => k === UI.aba)) UI.aba = 'sec0';
-  const corpo = UI.aba === 'notas' ? notas : pasta(+UI.aba.slice(3));
-  return `<div class="top"><div><h1>Treinamento</h1><div class="sub">Bem-vindo(a), ${esc(String(ctx.perfil.nome || '').split(' ')[0])}! Aqui ficam a ata de presença, o material de cada dia e o seu bloco de notas. As apresentações abrem numa página própria, só para ver na tela.</div></div></div>
+  const corpo = UI.aba === 'notas' ? notas : pasta();
+  return `<div class="top"><div><h1>Treinamento</h1><div class="sub">Bem-vindo(a), ${esc(String(ctx.perfil.nome || '').split(' ')[0])}! Aqui ficam a ata de presença, o material do treinamento, as atividades e o seu bloco de notas. As apresentações abrem numa página própria, só para ver na tela.</div></div></div>
     ${ata}<div class="tabs mb" id="ttabs">${abas.map(([k, n]) => `<button data-tab="${k}" class="${UI.aba === k ? 'on' : ''}">${n}</button>`).join('')}</div>${corpo}`;
 }
 
@@ -99,11 +103,16 @@ async function paginaGestao(ctx, modo) {
   const tIds = new Set(PRE.map((x) => x.turma_id));
   TUR = (t.data || []).filter((x) => tIds.has(x.id) || pf !== 'financeiro');
   if (!CUR.some((c) => c.id === UI.curso)) UI.curso = CUR[0]?.id || '';
-  const abas = [['ata', 'Ata de presença'], ...(veMat ? [['materiais', 'Materiais de treinamento']] : [])];
+  const abas = [['ata', 'Ata de presença'], ...(veMat ? [['materiais', 'Materiais de treinamento'], ['atividades', 'Atividades feitas']] : [])];
   if (!abas.some(([k]) => k === UI.aba)) UI.aba = 'ata';
   const top = `<p class="sm mut" style="margin:0 0 10px">${veMat ? 'Ata de presença dos candidatos e o material do treinamento inicial, que é o que eles veem na área deles.' : 'Ata de presença dos candidatos, com WhatsApp e PIX para a ajuda de custo.'}</p>
     ${abas.length > 1 ? `<div class="tabs mb" id="ttabs">${abas.map(([k, n]) => `<button data-tab="${k}" class="${UI.aba === k ? 'on' : ''}">${n}</button>`).join('')}</div>` : ''}`;
   if (UI.aba === 'materiais') return top + materiaisGestao(ger);
+  if (UI.aba === 'atividades') {
+    const ativ = MAT.filter((x) => ATIV.has(x.chave) && CUR.some((c) => c.id === x.curso_id));
+    const { data: rs } = ativ.length ? await sb.from('treino_respostas').select('*').in('material_id', ativ.map((x) => x.id)).order('criado_em', { ascending: false }) : { data: [] };
+    return top + (ativ.map((a) => `<div class="card mb"><h2>${esc(a.titulo)}</h2>${respostasDinheiro((rs || []).filter((r) => r.material_id === a.id), ger)}</div>`).join('') || '<div class="card"><div class="empty">Nenhuma atividade no sistema ainda.</div></div>');
+  }
   const lista = PRE.filter((x) => !UI.turma || x.turma_id === UI.turma);
   const nomeT = (id) => TUR.find((x) => x.id === id)?.nome || '—';
   const total = lista.reduce((s, x) => s + (+x.valor || 0), 0), aPagar = lista.filter((x) => !x.pago_em).reduce((s, x) => s + (+x.valor || 0), 0);
@@ -124,7 +133,7 @@ function materiaisGestao(ger) {
   const bloco = (nome, i) => {
     const it = MAT.filter((x) => x.curso_id === C.id && x.secao === i);
     return `<div class="card mb"><div class="row mb"><h2 style="margin:0">${esc(nome)}</h2><span class="sp"></span>${ger ? `<button class="btn s p" data-tnovo="${i}">Adicionar</button>` : ''}</div>
-      ${it.length ? `<div class="list">${it.map((x) => `<div class="li"><div class="tx"><b class="sm">${esc(x.titulo)}</b><div class="sm mut">${TIPOS[x.tipo] || 'Atividade'} · ${formato(x).toLowerCase()}</div></div><button class="btn s" data-tver="${x.id}">${x.html ? 'Abrir' : 'Ver'}</button>${ger ? `<button class="btn s" data-tedmat="${x.id}">Editar</button><button class="btn s" data-tdel="${x.id}">Excluir</button>` : ''}</div>`).join('')}</div>` : '<div class="empty">Nada nesta seção ainda.</div>'}</div>`;
+      ${it.length ? `<div class="list">${it.map((x) => `<div class="li"><div class="tx"><b class="sm">${esc(x.titulo)}</b><div class="sm mut">${TIPOS[x.tipo] || 'Atividade'} · ${formato(x).toLowerCase()}</div></div><button class="btn s" data-tver="${x.id}">${abreEmPagina(x) ? 'Abrir' : 'Ver'}</button>${ger ? `<button class="btn s" data-tedmat="${x.id}">Editar</button><button class="btn s" data-tdel="${x.id}">Excluir</button>` : ''}</div>`).join('')}</div>` : '<div class="empty">Nada nesta seção ainda.</div>'}</div>`;
   };
   return lista + `<div class="row mb" style="gap:8px"><p class="sm mut" style="margin:0;flex:1">${C.inicial ? 'Este é o treinamento que os candidatos veem na área deles. As apresentações abrem numa página do sistema, sem baixar nem imprimir.' : 'Visível para suporte, heads, STO e diretoria.'}</p>
     ${ger ? `<button class="btn s" data-tedcurso="${C.id}">Editar treinamento</button>` : ''}</div>${(C.secoes || []).map(bloco).join('')}`;
@@ -198,8 +207,9 @@ const BLOQUEIO = `<style>@media print{html,body{display:none!important}}</style>
 function comBloqueio(html) {
   return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (h) => h + BLOQUEIO) : BLOQUEIO + html;
 }
-export async function telaApresentacao(id) {
-  const { data: m, error } = await sb.from('treino_materiais').select('id, curso_id, titulo, html, texto').eq('id', id).maybeSingle();
+export async function telaApresentacao(id, ctx) {
+  const { data: m, error } = await sb.from('treino_materiais').select('id, curso_id, chave, titulo, html, texto').eq('id', id).maybeSingle();
+  if (m?.chave === 'dinheiro') return telaDinheiro(m, ctx);
   if (error || !m) return { html: `<div class="apv"><div class="apvbar"><a class="btn s" href="#treinamento">‹ Treinamento</a></div><div class="card" style="margin:24px">Material não encontrado ou sem acesso.</div></div>` };
   if (!m.html) return { html: `<div class="apv"><div class="apvbar"><a class="btn s" href="#treinamento">‹ Treinamento</a><b>${esc(m.titulo)}</b></div><div class="card" style="margin:24px;white-space:pre-wrap">${esc(m.texto || 'Sem conteúdo.')}</div></div>` };
   return {
@@ -258,7 +268,7 @@ export async function acoesTreinamento(e, ctx, render) {
   if (e.type !== 'click') return;
   const b = t.closest('button'); if (!b) return;
   if (b.dataset.tab) { UI.aba = b.dataset.tab; return render(); }
-  if (b.dataset.tmver || b.dataset.tver) { const m = MAT.find((x) => x.id === (b.dataset.tmver || b.dataset.tver)); if (m) (m.html ? abrirApresentacao(m.id) : verMaterial(m)); return; }
+  if (b.dataset.tmver || b.dataset.tver) { const m = MAT.find((x) => x.id === (b.dataset.tmver || b.dataset.tver)); if (m) (abreEmPagina(m) ? abrirApresentacao(m.id) : verMaterial(m)); return; }
   if (b.dataset.tedmat) { const m = MAT.find((x) => x.id === b.dataset.tedmat); if (m) formMaterial(m.secao, render, m); return; }
   if (b.dataset.tnovo) return formMaterial(+b.dataset.tnovo, render);
   if (b.dataset.tcurso) { UI.curso = b.dataset.tcurso; return render(); }
@@ -269,6 +279,11 @@ export async function acoesTreinamento(e, ctx, render) {
     const { error } = await sb.from('treino_materiais').delete().eq('id', m.id); if (error) return toast(error.message);
     if (m.arquivo) await sb.storage.from('treinamento').remove([m.arquivo]);
     toast('Material excluído.'); return render();
+  }
+  if (b.dataset.trefaz) {
+    if (!confirm('Apagar esta resposta para a pessoa fazer a atividade de novo?')) return;
+    const { error } = await sb.from('treino_respostas').delete().eq('id', b.dataset.trefaz); if (error) return toast(error.message);
+    toast('Liberado para refazer.'); return render();
   }
   if (b.dataset.tcopia) { try { await navigator.clipboard.writeText(b.dataset.tcopia); toast('PIX copiado.'); } catch { toast('Não foi possível copiar.'); } return; }
   if (b.dataset.tpaga || b.dataset.tdespaga) {
