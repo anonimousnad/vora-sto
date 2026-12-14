@@ -15,9 +15,18 @@ async function urlArq(m) {
   return data.signedUrl;
 }
 const ehImg = (n) => /\.(png|jpe?g|gif|webp)$/i.test(n || ''), ehPdf = (n) => /\.pdf$/i.test(n || '');
+const ehVid = (n) => /\.(mp4|webm|mov|m4v)$/i.test(n || ''), ehAud = (n) => /\.(mp3|m4a|wav|ogg|opus|aac)$/i.test(n || '');
+// vídeo do YouTube, Vimeo ou Google Drive colado como link: vira player dentro do sistema
+function embedDe(u) {
+  if (!u) return null;
+  let m = u.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{6,})/); if (m) return `https://www.youtube-nocookie.com/embed/${m[1]}`;
+  m = u.match(/vimeo\.com\/(?:video\/)?(\d+)/); if (m) return `https://player.vimeo.com/video/${m[1]}`;
+  m = u.match(/drive\.google\.com\/file\/d\/([\w-]+)/); if (m) return `https://drive.google.com/file/d/${m[1]}/preview`;
+  return null;
+}
 const linkDe = (t) => (String(t || '').match(/https?:\/\/\S+/) || [])[0];
-const TIPOS = { apresentacao: 'Apresentação', ferramenta: 'Ferramenta', atividade: 'Atividade' };
-const formato = (x) => x.html ? 'Apresentação no sistema' : x.arquivo ? (ehPdf(x.nome_arquivo) ? 'PDF' : ehImg(x.nome_arquivo) ? 'Imagem' : 'Arquivo') : linkDe(x.texto) ? 'Link' : 'Texto';
+const TIPOS = { apresentacao: 'Apresentação', ferramenta: 'Ferramenta', atividade: 'Atividade', material: 'Material' };
+const formato = (x) => x.html ? 'Apresentação no sistema' : x.arquivo ? (ehPdf(x.nome_arquivo) ? 'PDF' : ehImg(x.nome_arquivo) ? 'Imagem' : ehVid(x.nome_arquivo) ? 'Vídeo' : ehAud(x.nome_arquivo) ? 'Áudio' : 'Arquivo') : embedDe(linkDe(x.texto)) ? 'Vídeo' : linkDe(x.texto) ? 'Link' : 'Texto';
 const abrirApresentacao = (id) => window.open(location.pathname + location.search + '#apresentacao?m=' + id, '_blank');
 
 /* ---------- candidato ---------- */
@@ -58,10 +67,11 @@ async function paginaCandidato(ctx) {
 }
 
 function verMaterial(m) {
-  const lk = linkDe(m.texto), txt = m.texto && !lk ? m.texto : (m.texto || '').replace(lk || '', '').trim();
+  const lk = linkDe(m.texto), emb = embedDe(lk), txt = m.texto && !lk ? m.texto : (m.texto || '').replace(lk || '', '').trim();
   modal(`<h2>${esc(m.titulo)}</h2><div id="tmcorpo" style="min-height:120px"><div class="sm mut">Carregando…</div></div>
+    ${emb ? `<div class="tmvid"><iframe src="${esc(emb)}" title="${esc(m.titulo)}" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe></div>` : ''}
     ${txt ? `<div class="lobs" style="margin-top:10px;white-space:pre-wrap">${esc(txt)}</div>` : ''}
-    ${lk ? `<p style="margin-top:10px"><a class="btn p" href="${esc(lk)}" target="_blank" rel="noopener">Abrir apresentação</a></p>` : ''}
+    ${lk && !emb ? `<p style="margin-top:10px"><a class="btn p" href="${esc(lk)}" target="_blank" rel="noopener">Abrir link</a></p>` : ''}
     <div class="foot"><button class="btn" data-close>Fechar</button></div>`, true);
   const box = $('#tmcorpo');
   if (!m.arquivo) { box.innerHTML = ''; return; }
@@ -69,7 +79,9 @@ function verMaterial(m) {
     if (!u) return;
     box.innerHTML = ehImg(m.nome_arquivo) ? `<img src="${u}" alt="${esc(m.titulo)}" style="max-width:100%;border-radius:8px" oncontextmenu="return false">`
       : ehPdf(m.nome_arquivo) ? `<iframe src="${u}#toolbar=0&navpanes=0" title="${esc(m.titulo)}" style="width:100%;height:70vh;border:0;border-radius:8px"></iframe>`
-      : `<p class="sm">Este tipo de arquivo não abre aqui. Peça ao suporte em PDF ou imagem.</p>`;
+      : ehVid(m.nome_arquivo) ? `<video src="${u}" controls controlsList="nodownload" disablePictureInPicture oncontextmenu="return false" style="width:100%;max-height:70vh;border-radius:8px;background:#000"></video>`
+      : ehAud(m.nome_arquivo) ? `<audio src="${u}" controls controlsList="nodownload" oncontextmenu="return false" style="width:100%"></audio>`
+      : `<p class="sm">${esc(m.nome_arquivo || 'Arquivo')} não abre dentro do sistema.</p><p><a class="btn p" href="${u}" target="_blank" rel="noopener">Abrir arquivo</a></p>`;
   });
 }
 
@@ -145,14 +157,16 @@ function formCurso(C, render) {
 function formMaterial(secao, render, M) {
   const C = CUR.find((c) => c.id === (M?.curso_id || UI.curso)); if (!C) return;
   if (M) secao = M.secao;
-  const temHtml = !!M?.html;
+  const temHtml = !!M?.html, cls = !C.inicial;
   modal(`<h2>${M ? 'Editar material' : 'Adicionar'} · ${esc(C.nome)} · ${esc(C.secoes[secao] || '')}</h2><form class="form" id="ftmat">
-    <div class="fr"><label class="f">Tipo<select id="tmt"><option value="apresentacao" ${M?.tipo === 'apresentacao' || !M ? 'selected' : ''}>Apresentação</option><option value="ferramenta" ${M?.tipo === 'ferramenta' ? 'selected' : ''}>Ferramenta (simulador, cronômetro…)</option><option value="atividade" ${M?.tipo === 'atividade' ? 'selected' : ''}>Atividade</option></select></label>
+    <div class="fr"><label class="f">Tipo<select id="tmt">${cls ? `<option value="material" ${M?.tipo === 'material' || !M ? 'selected' : ''}>Material (vídeo, PDF, arquivo)</option>` : ''}<option value="apresentacao" ${M?.tipo === 'apresentacao' || (!M && !cls) ? 'selected' : ''}>Apresentação</option><option value="ferramenta" ${M?.tipo === 'ferramenta' ? 'selected' : ''}>Ferramenta (simulador, cronômetro…)</option><option value="atividade" ${M?.tipo === 'atividade' ? 'selected' : ''}>Atividade</option></select></label>
     <label class="f">Título<input id="tmn" required maxlength="120" value="${esc(M?.titulo || '')}"></label></div>
     <label class="f">Apresentação (arquivo .html, opcional)<input type="file" id="tmh" accept=".html,.htm,text/html">
       <small class="mut">${temHtml ? 'Já tem uma apresentação. Escolha outro arquivo só se quiser trocar.' : 'O conteúdo vai para dentro do sistema e abre numa página do navegador. Ninguém baixa o arquivo.'}</small></label>
     ${temHtml ? '<label class="row sm" style="gap:6px"><input type="checkbox" id="tmhx"> Tirar a apresentação deste material</label>' : ''}
-    <label class="f">Texto ou instruções (opcional)<textarea id="tmx" rows="4" placeholder="Instruções da atividade ou tópicos para revisão">${esc(M?.texto || '')}</textarea></label>
+    ${cls ? `<label class="f">Arquivo (vídeo, PDF, imagem, áudio ou outro, opcional)<input type="file" id="tma" accept="video/*,audio/*,image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt">
+      <small class="mut">${M?.arquivo ? `Atual: ${esc(M.nome_arquivo || 'arquivo')}. Escolha outro só se quiser trocar.` : 'Até 50 MB por arquivo. Vídeo maior: coloque o link do YouTube, Vimeo ou Google Drive no texto, que ele toca aqui dentro.'}</small></label>` : ''}
+    <label class="f">${cls ? 'Texto, instruções ou link de vídeo (opcional)' : 'Texto ou instruções (opcional)'}<textarea id="tmx" rows="4" placeholder="${cls ? 'Instruções, ou o link do vídeo (YouTube, Vimeo, Google Drive)' : 'Instruções da atividade ou tópicos para revisão'}">${esc(M?.texto || '')}</textarea></label>
     <div class="err" id="tmerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
   $('#ftmat').addEventListener('submit', async (ev) => {
     ev.preventDefault();
@@ -161,9 +175,18 @@ function formMaterial(secao, render, M) {
     if (f && f.size > 15 * 1024 * 1024) return (err.textContent = 'A apresentação passa de 15 MB.');
     let html = tira ? null : M?.html || null;
     if (f) { html = await f.text(); if (!/<(html|body|div|section|svg)/i.test(html)) return (err.textContent = 'Esse arquivo não parece uma página HTML.'); }
-    if (!html && !txt && !M?.arquivo) return (err.textContent = 'Escolha a apresentação ou escreva o texto.');
+    const fa = $('#tma')?.files[0];
+    if (fa && fa.size > 50 * 1024 * 1024) return (err.textContent = 'O arquivo passa de 50 MB. Para vídeo grande, use o link do YouTube, Vimeo ou Google Drive.');
+    if (!html && !txt && !fa && !M?.arquivo) return (err.textContent = cls ? 'Envie um arquivo, a apresentação ou escreva o texto/link.' : 'Escolha a apresentação ou escreva o texto.');
     err.textContent = 'Salvando…';
     const dados = { tipo: $('#tmt').value, titulo: $('#tmn').value.trim(), html, texto: txt || null };
+    if (fa) {
+      const arquivo = `${C.id}/${crypto.randomUUID()}-${fa.name.normalize('NFD').replace(/[^\w.-]+/g, '_')}`;
+      const up = await sb.storage.from('treinamento').upload(arquivo, fa, { contentType: fa.type || undefined });
+      if (up.error) return (err.textContent = up.error.message);
+      if (M?.arquivo) await sb.storage.from('treinamento').remove([M.arquivo]);
+      Object.assign(dados, { arquivo, nome_arquivo: fa.name });
+    }
     const { error } = M ? await sb.from('treino_materiais').update(dados).eq('id', M.id)
       : await sb.from('treino_materiais').insert({ ...dados, curso_id: C.id, secao, dia: C.inicial && secao < 2 ? secao + 1 : null, ordem: MAT.filter((x) => x.curso_id === C.id && x.secao === secao).length });
     if (error) return (err.textContent = error.message);

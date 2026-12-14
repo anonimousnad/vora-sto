@@ -1070,3 +1070,4 @@ details.km .kmm .km-perigo{color:var(--co,#e5533c)}
 .apv iframe{flex:1;width:100%;border:0;background:#fff}
 @media print{.apv{display:none!important}}
 .apvbar .btn{background:#2a2a35;color:#f4f1ec;border-color:#3a3a46}.apvbar .btn:hover{background:#34343f}
+.tmvid{position:relative;aspect-ratio:16/9;margin-top:10px}.tmvid iframe{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:8px;background:#000}
