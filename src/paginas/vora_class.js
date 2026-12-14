@@ -110,9 +110,11 @@ function aulaHtml(a) {
   const p = pctAula(a), f = feita(a);
   const regra = { video: 'Conta quando o vídeo termina.', pdf: 'Conta quando você chega à última página.', apresentacao: 'Conta quando você chega ao último slide.', texto: 'Conta quando você lê até o fim.', audio: 'Conta quando o áudio termina.', imagem: 'Conta ao abrir.', arquivo: 'Conta ao abrir o arquivo.' }[t];
   let corpo = '';
-  if (t === 'video' && a.arquivo) corpo = `<video id="vplay" controls controlsList="nodownload" disablePictureInPicture oncontextmenu="return false" class="vvid"></video>`;
-  else if (t === 'video' && ytId(lk)) corpo = `<div class="vvid"><iframe id="vyt" src="https://www.youtube-nocookie.com/embed/${ytId(lk)}?enablejsapi=1&rel=0&modestbranding=1&origin=${encodeURIComponent(location.origin)}" title="${esc(a.titulo)}" allow="autoplay; fullscreen" allowfullscreen></iframe></div>`;
-  else if (t === 'video' && vimeoId(lk)) corpo = `<div class="vvid"><iframe id="vvm" src="https://player.vimeo.com/video/${vimeoId(lk)}?dnt=1" title="${esc(a.titulo)}" allow="autoplay; fullscreen" allowfullscreen></iframe></div>`;
+  // vídeo com marca d'água (nome no sistema, data e hora) que muda de lugar; tela cheia só pelo botão do sistema, para a marca ir junto
+  const tc = '<div class="row" style="margin-top:6px"><span class="sp"></span><button class="btn s" id="vtcv">Tela cheia</button></div>';
+  if (t === 'video' && a.arquivo) corpo = `<div class="vvid vwrap"><video id="vplay" controls controlsList="nodownload nofullscreen noremoteplayback" disablePictureInPicture disableRemotePlayback oncontextmenu="return false"></video><div class="vwm" aria-hidden="true"></div></div>${tc}`;
+  else if (t === 'video' && ytId(lk)) corpo = `<div class="vvid vwrap"><iframe id="vyt" src="https://www.youtube-nocookie.com/embed/${ytId(lk)}?enablejsapi=1&rel=0&modestbranding=1&fs=0&disablekb=0&origin=${encodeURIComponent(location.origin)}" title="${esc(a.titulo)}" allow="autoplay"></iframe><div class="vwm" aria-hidden="true"></div></div>${tc}`;
+  else if (t === 'video' && vimeoId(lk)) corpo = `<div class="vvid vwrap"><iframe id="vvm" src="https://player.vimeo.com/video/${vimeoId(lk)}?dnt=1&fullscreen=0" title="${esc(a.titulo)}" allow="autoplay"></iframe><div class="vwm" aria-hidden="true"></div></div>${tc}`;
   else if (t === 'pdf') corpo = `<div class="vpdf" id="vpdf"><div class="vpdfbar"><span id="vpdfpg">Carregando…</span><span class="sp"></span><button class="btn s" id="vpdfmenos" aria-label="Diminuir">−</button><button class="btn s" id="vpdfmais" aria-label="Aumentar">+</button></div><div class="vpdfpg" id="vpdfs"></div></div>`;
   else if (t === 'apresentacao') corpo = `<div class="vvid vapr"><iframe id="vapr" title="${esc(a.titulo)}" sandbox="allow-scripts" allow="fullscreen" allowfullscreen></iframe></div><div class="row" style="margin-top:6px"><span class="sp"></span><button class="btn s" id="vtela">Tela cheia</button></div>`;
   else if (t === 'audio') corpo = `<audio id="vplay" controls controlsList="nodownload" oncontextmenu="return false" style="width:100%"></audio>`;
@@ -159,6 +161,18 @@ async function ligarAula(a, render) {
   const t = tipoDe(a), off = [];
   const on = (el, ev, fn) => { el.addEventListener(ev, fn); off.push(() => el.removeEventListener(ev, fn)); };
   limpar = () => off.forEach((f) => f());
+  const wm = document.querySelector('.vwm');
+  if (wm) {
+    const nome = String(EU?.avatar || EU?.nome || '').trim();
+    const move = () => {
+      const d = new Date(), dt = d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' }) + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      wm.textContent = `${nome} · ${dt} · VORA`;
+      wm.style.left = (5 + Math.random() * 55) + '%'; wm.style.top = (8 + Math.random() * 72) + '%';
+    };
+    move(); const iv = setInterval(move, 7000); off.push(() => clearInterval(iv));
+    const bt = document.getElementById('vtcv'), box = wm.parentElement;
+    if (bt) on(bt, 'click', () => (document.fullscreenElement ? document.exitFullscreen() : box.requestFullscreen?.())?.catch?.(() => {}));
+  }
   if ((t === 'video' || t === 'audio') && a.arquivo) {
     const v = document.getElementById('vplay'); const u = await urlArq(a); if (!u || !v) return; v.src = u;
     on(v, 'timeupdate', () => v.duration && progresso(a, (v.currentTime / v.duration) * 99, render));
