@@ -64,6 +64,20 @@ const GRUPOS_GESTAO = [
   ['Financeiro', ['financeiro', 'folha', 'caixa', 'confirmacao', 'promocoes']],
   ['Organização', ['tarefas', 'inventario', 'configuracoes']],
 ];
+// telas que viraram abas de outra: some do menu quando a principal está liberada e ganha a faixa de abas no topo
+const FAMILIAS = [
+  ['produtividade', [['produtividade', 'Produtividade'], ['importacoes', 'Importações'], ['alertas', 'Pendências']]],
+  ['folha', [['folha', 'Folha'], ['confirmacao', 'Confirmação salarial']]],
+  ['financeiro', [['financeiro', 'Financeiro'], ['caixa', 'Caixa']]],
+  ['painel', [['painel', 'Resumo'], ['pote', 'Pote de ouro']]],
+];
+const familiaDe = (r) => FAMILIAS.find(([, l]) => l.some(([h]) => h === r));
+const pai = (r) => { const f = familiaDe(r); return f && f[0] !== r && pode(f[0]) ? f[0] : null; };
+function abasFamilia(r) {
+  const f = familiaDe(r); if (!f || !pode(f[0])) return '';
+  const l = f[1].filter(([h]) => pode(h)); if (l.length < 2) return '';
+  return `<div class="itabs">${l.map(([h, n]) => `<a href="#${h}" class="${r === h ? 'on' : ''}">${n}${h === 'alertas' && ctx.pendencias ? ` · ${ctx.pendencias}` : ''}</a>`).join('')}</div>`;
+}
 const menuAgrupado = (p) => ['admin', 'lider', 'diretoria'].includes(p.perfil);
 const grupoFechado = (g) => { try { return localStorage.getItem('sto.menu.' + g) === '0'; } catch { return false; } };
 
@@ -120,15 +134,15 @@ ${redef ? '' : '<p class="hint">O nome informado é o que você usará para entr
 /* ---------------- estrutura com menu ---------------- */
 function shell(corpo) {
   const p = ctx.perfil;
-  const ITEM = ([h, n0, i]) => { const n = h === 'eu' && p.perfil !== 'agente' ? 'Perfil do agente' : n0; return `<a href="#${h}" title="${n}" class="${ctx.rota === h || (h === 'importacoes' && ctx.rota === 'alertas') ? 'on' : ''}">${ic(i)}<span>${n}</span>${h === 'ligacoes' && ctx.naoOuvidas ? `<span class="bd">${ctx.naoOuvidas}</span>` : ''}${h === 'funcionarios' && ctx.admPend ? `<span class="bd">${ctx.admPend}</span>` : ''}${h === 'importacoes' && ctx.pendencias ? `<span class="bd">${ctx.pendencias}</span>` : ''}${((h === 'head' && ctx.perfil.perfil !== 'agente') || (h === 'eu' && ctx.perfil.perfil === 'agente')) && ctx.pagamentos ? `<span class="bd">${ctx.pagamentos}</span>` : ''}</a>`; };
+  const ITEM = ([h, n0, i]) => { const n = h === 'eu' && p.perfil !== 'agente' ? 'Perfil do agente' : n0; return `<a href="#${h}" title="${n}" class="${ctx.rota === h || pai(ctx.rota) === h ? 'on' : ''}">${ic(i)}<span>${n}</span>${h === 'ligacoes' && ctx.naoOuvidas ? `<span class="bd">${ctx.naoOuvidas}</span>` : ''}${h === 'funcionarios' && ctx.admPend ? `<span class="bd">${ctx.admPend}</span>` : ''}${h === 'produtividade' && ctx.pendencias ? `<span class="bd">${ctx.pendencias}</span>` : ''}${((h === 'head' && ctx.perfil.perfil !== 'agente') || (h === 'eu' && ctx.perfil.perfil === 'agente')) && ctx.pagamentos ? `<span class="bd">${ctx.pagamentos}</span>` : ''}</a>`; };
   return `<div class="mbar"><button id="mopen" aria-label="Abrir menu">${ic('menu')}</button>${LOGO(20)}<span class="sp"></span><button class="sino" data-sino aria-label="Notificações de hoje" title="Notificações de hoje"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0"/></svg><span class="sinobd" hidden></span></button></div>
  <div class="shell ${ctx.col ? 'col' : ''}"><aside class="side" id="side"><div class="brand"><span class="bfull">${LOGO(26)}</span><span class="bmini" aria-label="VORA STO"><svg viewBox="0 0 36 36" width="30" height="30" aria-hidden="true"><path d="M24.6 6.6A13.2 13.2 0 1 1 11.4 6.6" fill="none" stroke="#FF5A3C" stroke-width="5" stroke-linecap="round"/><circle cx="18" cy="4.6" r="2.8" fill="#F4F1EC"/></svg></span><button class="sino" data-sino aria-label="Notificações de hoje" title="Notificações de hoje"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0"/></svg><span class="sinobd" hidden></span></button><button class="colb" id="colbtn" aria-label="${ctx.col ? 'Expandir menu' : 'Recolher menu'}" title="${ctx.col ? 'Expandir menu' : 'Recolher menu'}">${ic('chev', 18)}</button></div>
  <nav class="nav ${menuAgrupado(p) ? 'agr' : ''}">${(menuAgrupado(p) ? GRUPOS_GESTAO : GRUPOS).map(([gn, hs]) => {
-    const it = (menuAgrupado(p) ? hs.map((h) => ROTAS.find((r) => r[0] === h)).filter(Boolean) : ROTAS.filter(([h]) => hs.includes(h))).filter(([h]) => pode(h) && (ctx.pontoAtivo || !(h === 'ponto' || (h === 'pontogestao' && p.perfil !== 'admin'))) && !(h === 'eu' && (gn === 'Resultado') !== (p.perfil === 'agente')) && !(h === 'agente' && !['financeiro', 'suporte'].includes(p.perfil)));
+    const it = (menuAgrupado(p) ? hs.map((h) => ROTAS.find((r) => r[0] === h)).filter(Boolean) : ROTAS.filter(([h]) => hs.includes(h))).filter(([h]) => pode(h) && !pai(h) && (ctx.pontoAtivo || !(h === 'ponto' || (h === 'pontogestao' && p.perfil !== 'admin'))) && !(h === 'eu' && (gn === 'Resultado') !== (p.perfil === 'agente')) && !(h === 'agente' && !['financeiro', 'suporte'].includes(p.perfil)));
     if (!it.length) return '';
     if (menuAgrupado(p)) {
-      const ativo = it.some(([h]) => ctx.rota === h || (h === 'importacoes' && ctx.rota === 'alertas')), fech = !ativo && grupoFechado(gn);
-      const bd = it.some(([h]) => (h === 'ligacoes' && ctx.naoOuvidas) || (h === 'funcionarios' && ctx.admPend) || (h === 'importacoes' && ctx.pendencias) || (h === 'head' && ctx.pagamentos));
+      const ativo = it.some(([h]) => ctx.rota === h || pai(ctx.rota) === h), fech = !ativo && grupoFechado(gn);
+      const bd = it.some(([h]) => (h === 'ligacoes' && ctx.naoOuvidas) || (h === 'funcionarios' && ctx.admPend) || (h === 'produtividade' && ctx.pendencias) || (h === 'head' && ctx.pagamentos));
       return `<div class="ngw ${fech ? 'fech' : ''}"><button class="ngb" data-ngrupo="${esc(gn)}" aria-expanded="${!fech}"><span>${gn}</span>${fech && bd ? '<i class="ngdot" aria-label="tem pendência"></i>' : ''}<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="ngi">` + it.map(ITEM).join('') + '</div></div>';
     }
     return `<div class="ng">${gn}</div>` + it.map(ITEM).join('');
@@ -182,7 +196,7 @@ async function pagina(r) {
   if (r === 'caixa') return paginaCaixa(ctx);
   if (r === 'produtividade') return paginaProdutividade(ctx);
   if (r === 'importacoes' || r === 'alertas') {
-    const abas = `<div class="itabs"><a href="#importacoes" class="${r === 'importacoes' ? 'on' : ''}">Importações</a><a href="#alertas" class="${r === 'alertas' ? 'on' : ''}">Pendências${ctx.pendencias ? ` · ${ctx.pendencias}` : ''}</a></div>`;
+    const abas = abasFamilia(r) || `<div class="itabs"><a href="#importacoes" class="${r === 'importacoes' ? 'on' : ''}">Importações</a><a href="#alertas" class="${r === 'alertas' ? 'on' : ''}">Pendências${ctx.pendencias ? ` · ${ctx.pendencias}` : ''}</a></div>`;
     const corpo = await (r === 'importacoes' ? paginaImportacoes(ctx) : paginaPendencias(ctx));
     return corpo.includes('<!--abas-->') ? corpo.replace('<!--abas-->', abas) : abas + corpo;
   }
@@ -241,7 +255,7 @@ export async function render() {
   if (!mesma) app.innerHTML = shell('<div class="card">Carregando…</div>');   // na mesma tela, mantém o conteúdo até o novo chegar
   if (ctx.perfil.perfil === 'suporte') { const { count } = await sb.from('funcionarios').select('id', { count: 'exact', head: true }).eq('status', 'pendente'); ctx.admPend = count || 0; }
   if (ctx.perfil.perfil === 'admin') { const { count } = await sb.from('apuracao_pendencias').select('*', { count: 'exact', head: true }); ctx.pendencias = count || 0; }
-  const [corpo, nao, pg, pm] = await Promise.all([pagina(ctx.rota), contarNaoOuvidas(ctx).catch(() => 0), contarPagamentos(ctx).catch(() => 0), pendenciasMes(ctx).catch(() => [])]);
+  const [corpo, nao, pg, pm] = await Promise.all([pagina(ctx.rota).then((c) => (['importacoes', 'alertas'].includes(ctx.rota) ? c : abasFamilia(ctx.rota) + c)), contarNaoOuvidas(ctx).catch(() => 0), contarPagamentos(ctx).catch(() => 0), pendenciasMes(ctx).catch(() => [])]);
   ctx.naoOuvidas = nao; ctx.pagamentos = pg; ctx.pendMes = pm;
   const fp = await faixaPonto(ctx, pb).catch(() => '');
   app.innerHTML = shell(faixaDemo() + fp + faixaPendencias(pm) + corpo);
