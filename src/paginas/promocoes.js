@@ -9,7 +9,9 @@ const brl0 = (v) => 'R$ ' + Math.round(+v || 0).toLocaleString('pt-BR');
 const nomeMes = (m) => `${MES[+m.slice(5) - 1]} de ${m.slice(0, 4)}`;
 const COMO = ['Confirmado na call', 'Confirmado por WhatsApp', 'Confirmado na ligação de desbloqueio', 'Retorno da corretora'];
 const STAT = { andamento: ['em andamento', 'ln'], carencia: ['em carência', 'yl'], validacao: ['a validar', 'co'], revisao: ['conta saiu', 'co'], validada: ['validada', 'ok'], recusada: ['recusada', 'ln'], cancelada: ['cancelada', 'ln'] };
-const TIPO = { alto: 'Perfil alto ou altíssimo', rei: 'Rei da semana', imparavel: 'Agente imparável', ultima: 'Última do dia', faixas: 'Faixa de contas no período', pote: 'Pote de ouro', percentual: 'Percentual sobre o valor das contas', goal: 'Bônus a cada N contas' };
+/* minutos da janela da Primeira do dia (padrão: segunda 150, terça a sexta 120, sábado 90) */
+const minJ = (p, d) => p.parametros?.minutos?.[d] ?? ({ 1: 150, 6: 90 }[d] || 120);
+const TIPO = { alto: 'Perfil alto ou altíssimo', rei: 'Rei da semana', imparavel: 'Agente imparável', ultima: 'Última do dia', primeira: 'Primeira do dia', faixas: 'Faixa de contas no período', pote: 'Pote de ouro', percentual: 'Percentual sobre o valor das contas', goal: 'Bônus a cada N contas' };
 const PERIODO = ['faixas', 'percentual', 'goal'];
 let R = [], PROMOS = [], EQS = [], CAN = {}, PESS = { agentes: [], closers: [], heads: [] };
 
@@ -55,6 +57,7 @@ export async function paginaPromocoes(ctx) {
     const desc = (p) => p.tipo === 'alto' ? `${brl0(p.parametros.valor)} por cliente; validação manual`
       : p.tipo === 'rei' ? `a partir de ${p.parametros.minimo} contas na semana (seg a dom); quem fechar mais ganha ${brl0(p.parametros.valor)}; empate pelo faturamento`
       : p.tipo === 'imparavel' ? `dias seguidos com conta na semana: 2 dias ${brl0(p.parametros.dois)}, 3 ou mais ${brl0(p.parametros.tres)}`
+      : p.tipo === 'primeira' ? `primeira conta do escritório na janela do dia (início do expediente + ${[['1', 'seg'], ['2', 'ter–sex'], ['6', 'sáb']].map(([k, n]) => `${n} ${minJ(p, k)} min`).join(', ')}): ${brl0(p.parametros.valor)}`
       : p.tipo === 'ultima' ? `última conta do dia depois das ${p.parametros.apos}: ${brl0(p.parametros.valor)}`
       : p.tipo === 'pote' ? `equipes; meta do dia ${p.parametros.ponto_meta} pts e alto ${p.parametros.ponto_alto} pts (${brl0(p.parametros.cofre_meta)} e ${brl0(p.parametros.cofre_alto)} no cofre); mínimo ${p.parametros.minimo} pts; ${p.parametros.pct_agente}% / ${p.parametros.pct_escritorio}% / ${p.parametros.pct_time}% happy hour`
       : (p.tipo === 'percentual' ? `${String(p.parametros.pct).replace('.', ',')}% sobre o valor de cada conta do período`
@@ -64,7 +67,7 @@ export async function paginaPromocoes(ctx) {
         + (p.pessoas?.length ? ` · só ${p.pessoas.map((id) => (PESS[p.alvo] || []).find((x) => x.id === id)?.nome).filter(Boolean).join(', ')}` : '');
     corpo = `<div class="card">${CAN.cria ? '<div class="row mb"><span class="sp"></span><button class="btn p s" id="pnova">Nova campanha do mês</button></div>' : ''}
       ${PROMOS.map((p) => `<div class="prow"><div class="prt"><b>${esc(p.nome)}</b>${p.ativo ? '' : ' <span class="tag ln">encerrada</span>'}<span class="sm">${esc(desc(p))}</span>
-        <span class="sm mut">${p.inicio || p.fim ? `${p.inicio ? fdy(p.inicio) : '…'} a ${p.fim ? fdy(p.fim) : 'sem fim'}` : 'contínua'} · ${p.equipes ? p.equipes.map((e) => esc(EQS.find((x) => x.id === e)?.nome || e)).join(', ') : 'todas as equipes'}${['imparavel', 'ultima', 'rei', 'pote', ...PERIODO].includes(p.tipo) ? ' · 3 dias úteis de carência' : ''}</span></div>
+        <span class="sm mut">${p.inicio || p.fim ? `${p.inicio ? fdy(p.inicio) : '…'} a ${p.fim ? fdy(p.fim) : 'sem fim'}` : 'contínua'} · ${p.equipes ? p.equipes.map((e) => esc(EQS.find((x) => x.id === e)?.nome || e)).join(', ') : 'todas as equipes'}${['imparavel', 'ultima', 'primeira', 'rei', 'pote', ...PERIODO].includes(p.tipo) ? ' · 3 dias úteis de carência' : ''}</span></div>
         ${CAN.cria ? `<div class="pra"><button class="btn s" data-pedit="${p.id}">Editar</button>${p.ativo ? `<button class="btn s" data-pfim="${p.id}">Encerrar</button>` : ''}</div>` : ''}</div>`).join('')}</div>`;
   } else {
     const l = grupos[UI.aba];
@@ -129,6 +132,9 @@ function formPromo(render, p) {
       <div class="fr"><label class="f">Cliente alto (pontos)<input id="pp_ponto_alto" inputmode="numeric" value="${p.parametros.ponto_alto}"></label><label class="f">Cliente alto (R$ no cofre)<input id="pp_cofre_alto" inputmode="decimal" value="${p.parametros.cofre_alto}"></label></div>
       <div class="fr"><label class="f">Mínimo de pontos<input id="pp_minimo" inputmode="numeric" value="${p.parametros.minimo}"></label><label class="f">Dias úteis do mês<input id="pp_dias_uteis" inputmode="numeric" value="${p.parametros.dias_uteis}"></label></div>
       <div class="fr"><label class="f">% agente do time<input id="pp_pct_agente" inputmode="decimal" value="${p.parametros.pct_agente}"></label><label class="f">% escritório<input id="pp_pct_escritorio" inputmode="decimal" value="${p.parametros.pct_escritorio}"></label><label class="f">% happy hour<input id="pp_pct_time" inputmode="decimal" value="${p.parametros.pct_time}"></label></div>`
+    : p.tipo === 'primeira' ? `<label class="f">Prêmio (R$)<input id="pp_valor" inputmode="decimal" value="${p.parametros.valor}"></label>
+      <div class="f"><span>Duração da janela, a partir do início do expediente (minutos)</span><div class="fr" style="margin-top:6px"><label class="f">Segunda<input id="pp_m1" inputmode="numeric" value="${minJ(p, '1')}"></label><label class="f">Terça a sexta<input id="pp_m2" inputmode="numeric" value="${minJ(p, '2')}"></label><label class="f">Sábado<input id="pp_m6" inputmode="numeric" value="${minJ(p, '6')}"></label></div>
+      <small class="mut">O início vem do padrão do ponto (sábado: Ponto → Escala do sábado). Vale só a primeira conta do escritório na janela.</small></div>`
     : `<div class="fr"><label class="f">Depois das<input id="pp_apos" type="time" value="${p.parametros.apos}"></label><label class="f">Prêmio (R$)<input id="pp_valor" inputmode="decimal" value="${p.parametros.valor}"></label></div>`;
   modal(`<h2>${p ? 'Editar promoção' : 'Nova campanha do mês'}</h2><p class="sm mut" style="margin-top:0">${p ? '' : 'Promoção com período definido, só para este mês. Comissões fixas ficam em Financeiro → Comissões.'}</p><form class="form" id="fpr">
     <label class="f">Nome<input id="ppn" required maxlength="80" value="${esc(p?.nome || '')}" placeholder="Ex.: Campanha de Natal"></label>
@@ -173,6 +179,7 @@ function formPromo(render, p) {
       const par = { ...p.parametros };
       for (const k of ['valor', 'minimo', 'dois', 'tres', 'ponto_meta', 'ponto_alto', 'cofre_meta', 'cofre_alto', 'dias_uteis', 'pct_agente', 'pct_escritorio', 'pct_time']) if ($('#pp_' + k)) { const v = num($('#pp_' + k).value); if (isNaN(v) || v < 0) return (err.textContent = 'Confira os valores.'); par[k] = v; }
       if ($('#pp_apos')) par.apos = $('#pp_apos').value || '19:00';
+      if (p.tipo === 'primeira') { const m2 = +$('#pp_m2').value || 120; par.minutos = { 1: +$('#pp_m1').value || 150, 2: m2, 3: m2, 4: m2, 5: m2, 6: +$('#pp_m6').value || 90 }; }
       if (p.tipo === 'pote' && Math.abs(par.pct_agente + par.pct_escritorio + par.pct_time - 100) > 0.01) return (err.textContent = 'Os percentuais precisam somar 100%.');
       dados = { nome, parametros: par, pagamento: $('#pppag').value };
     } else {

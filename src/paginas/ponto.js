@@ -43,6 +43,38 @@ async function ligarPonto(ativo, render) {
   toast(ativo ? 'Ponto ativado.' : 'Ponto desativado.'); location.reload();
 }
 
+/* Escala do sábado: horário padrão de início aos sábados (no padrão do ponto) e sábados com horário próprio.
+   Usado pela promoção Primeira do dia (a janela do sábado começa no início do expediente). */
+async function formEscala(render) {
+  const cfg = await config();
+  const { data: E } = await sb.from('escala_dias').select('*').gte('data', today()).order('data');
+  modal(`<h2>Escala do sábado</h2><form class="form" id="fesc">
+    <label class="f">Início do expediente aos sábados (padrão)<input type="time" id="escpad" value="${cfg.entrada_sabado || '09:00'}" required></label>
+    <div class="lsec" style="margin-top:6px">Sábados com horário diferente</div>
+    <div class="list" id="esclist">${(E || []).map((x) => `<div class="li"><div class="tx"><b class="sm">${fdy(x.data)}</b><div class="sm mut">início às ${String(x.entrada).slice(0, 5)}${x.obs ? ' · ' + esc(x.obs) : ''}</div></div><button type="button" class="btn s" data-escdel="${x.data}">Tirar</button></div>`).join('') || '<div class="sm mut">Nenhum. Todos os sábados seguem o padrão.</div>'}</div>
+    <div class="fr" style="margin-top:8px"><label class="f">Sábado<input type="date" id="escd"></label><label class="f">Início<input type="time" id="esch"></label></div>
+    <label class="f">Observação (opcional)<input id="esco" maxlength="80" placeholder="Ex.: mutirão de fim de mês"></label>
+    <div class="err" id="escerr"></div><div class="foot"><button type="button" class="btn" data-close>Fechar</button><button class="btn p">Salvar</button></div></form>`);
+  document.querySelectorAll('[data-escdel]').forEach((b) => b.addEventListener('click', async () => {
+    const { error } = await sb.from('escala_dias').delete().eq('data', b.dataset.escdel); if (error) return toast(error.message);
+    toast('Sábado volta ao padrão.'); formEscala(render);
+  }));
+  $('#fesc').addEventListener('submit', async (ev) => {
+    ev.preventDefault(); const err = $('#escerr');
+    const { data: atual } = await sb.from('configuracoes').select('valor').eq('chave', 'ponto_horarios').maybeSingle();
+    const r1 = await sb.from('configuracoes').upsert({ chave: 'ponto_horarios', valor: { ...PADRAO, ...(atual?.valor || {}), entrada_sabado: $('#escpad').value } });
+    if (r1.error) return (err.textContent = r1.error.message);
+    const d = $('#escd').value, h = $('#esch').value;
+    if (d || h) {
+      if (!d || !h) return (err.textContent = 'Para um sábado específico, preencha a data e o horário.');
+      if (new Date(d + 'T12:00:00').getDay() !== 6) return (err.textContent = 'Essa data não é sábado.');
+      const r2 = await sb.from('escala_dias').upsert({ data: d, entrada: h, obs: $('#esco').value.trim() || null });
+      if (r2.error) return (err.textContent = r2.error.message);
+    }
+    toast('Escala salva.'); formEscala(render);
+  });
+}
+
 async function config() {
   const { data } = await sb.from('configuracoes').select('valor').eq('chave', 'ponto_horarios').maybeSingle();
   return { ...PADRAO, ...(data?.valor || {}) };
@@ -288,7 +320,7 @@ export async function paginaPonto(ctx) {
   const alertas = calcularAlertas();
   const abas = [['hoje', 'Hoje'], ['alertas', `Alertas${alertas.length ? ` (${alertas.length})` : ''}`], ['correcoes', `Correções${pendentes.length ? ` (${pendentes.length})` : ''}`], ['justificativas', 'Justificativas'], ['espelho', 'Espelho'], ['banco', 'Banco de horas']];
   const top = `<div class="top"><div><h1>Ponto</h1><div class="sub">${gere ? 'Presença, atrasos, faltas, correções e justificativas.' : ctx.perfil.perfil === 'lider' ? 'Ponto da sua equipe: ajuste batidas e decida as correções pedidas.' : 'Acompanhamento da presença.'} · ${nomeMes(mes)}</div></div>
-    <div class="ctrls">${souSto ? '<button class="btn s" id="pgdesativar" title="Para de contar faltas, atrasos e alertas">Desativar ponto</button>' : ''}<select id="pgmes">${meses().map((m) => `<option value="${m}" ${m === mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select></div></div>
+    <div class="ctrls">${gere ? '<button class="btn s" id="pgescala">Escala do sábado</button>' : ''}${souSto ? '<button class="btn s" id="pgdesativar" title="Para de contar faltas, atrasos e alertas">Desativar ponto</button>' : ''}<select id="pgmes">${meses().map((m) => `<option value="${m}" ${m === mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select></div></div>
     <div class="segm mb" style="flex-wrap:wrap">${abas.map(([k, n]) => `<button data-pga="${k}" class="${UI.aba === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
   if (!P.length) return top + '<div class="card"><div class="empty">Nenhum agente, closer, suporte ou TI ativo.</div></div>';
   const corpo = { hoje: abaHoje, alertas: () => abaAlertas(alertas), correcoes: abaCorrecoes, justificativas: abaJustificativas, espelho: abaEspelho, banco: abaBanco }[UI.aba] || abaHoje;
@@ -424,6 +456,7 @@ function formLancar(pid, dia, render) {
 
 export function acoesPonto(e, ctx, render) {
   if (e.type === 'click' && e.target.closest('#pgativar')) return ligarPonto(true, render);
+  if (e.type === 'click' && e.target.closest('#pgescala')) return formEscala(render);
   if (e.type === 'click' && e.target.closest('#pgdesativar')) return ligarPonto(false, render);
   if (ctx.rota !== 'pontogestao') return;
   if (!ctx.pontoAtivo && ctx.perfil.perfil === 'admin') return acoesPrePonto(e, render);
@@ -511,7 +544,7 @@ async function paginaPrePonto(ctx) {
   PRE = { ctx, mes, ini, fim, P, X, AN, cfg };
   const abas = [['resumo', 'Horas pagas'], ['espelho', 'Espelho'], ['justificativas', 'Faltas e atestados']];
   const top = `<div class="top"><div><h1>Ponto</h1><div class="sub">Os agentes ainda não batem ponto. Todo dia de segunda a sábado conta como trabalhado (${fmtMin(cfg.jornada_min)} pagas), menos os dias com falta, atestado ou outro motivo. · ${nomeMes(mes)}</div></div>
-    <div class="ctrls"><button class="btn s" id="pgativar">Ativar o ponto para todos</button><select id="ppmes2">${meses().map((m) => `<option value="${m}" ${m === mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select></div></div>
+    <div class="ctrls"><button class="btn s" id="pgescala">Escala do sábado</button><button class="btn s" id="pgativar">Ativar o ponto para todos</button><select id="ppmes2">${meses().map((m) => `<option value="${m}" ${m === mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select></div></div>
     <div class="segm mb" style="flex-wrap:wrap">${abas.map(([k, n]) => `<button data-ppa="${k}" class="${UIp.aba === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
   if (!P.length) return top + '<div class="card"><div class="empty">Nenhum agente ou closer ativo.</div></div>';
   return top + ({ resumo: preResumo, espelho: preEspelho, justificativas: preJust }[UIp.aba] || preResumo)();
