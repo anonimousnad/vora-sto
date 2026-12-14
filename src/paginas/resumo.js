@@ -182,7 +182,7 @@ export async function paginaResumo(ctx) {
     // quem participa: agentes ou closers (contas em que entrou como auxílio), só os escolhidos na campanha; janela da apuração (período, semana ou dia)
     const clo = k.alvo === 'closers', ini = k.apuracao === 'dia' ? hoje0 : k.apuracao === 'semana' ? (segW > k.inicio ? segW : k.inicio) : k.inicio;
     const quem = (r) => (clo ? r.auxiliar_id : r.agente_id);
-    for (const r of (CW || []).filter((r) => r.data >= ini && r.data <= k.fim && naCamp(r.equipe_id) && quem(r))) c[quem(r)] = (c[quem(r)] || 0) + 1;
+    for (const r of (CW || []).filter((r) => r.data >= ini && r.data <= k.fim && naCamp(r.equipe_id) && quem(r) && (!k.contas_de?.length || k.contas_de.includes(r.agente_id)))) c[quem(r)] = (c[quem(r)] || 0) + 1;
     const lst = (clo ? cls : ags).filter((a) => (clo || naCamp(eqDe(a))) && (!k.pessoas?.length || k.pessoas.includes(a.id))).map((a) => { const n = c[a.id] || 0; return { a, n, prox: fx2.find((f) => f.min > n), bateu: fx2.filter((f) => f.min <= n).pop() }; });
     const quase = lst.filter((x) => x.prox && x.n > 0).sort((a, b) => (a.prox.min - a.n) - (b.prox.min - b.n) || b.n - a.n).slice(0, 6);
     const bateram = lst.filter((x) => x.bateu).sort((a, b) => b.n - a.n);
