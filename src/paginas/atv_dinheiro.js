@@ -3,6 +3,7 @@
    só aparece para quem acompanha o treinamento. Fora do perfil candidato é uma prévia que não salva. */
 import { sb } from '../sb.js';
 import { esc, fdy, toast } from '../ui.js';
+import { volta } from './treinamento.js';
 
 export const SALDO = 2000;
 // cat: futuro (constrói renda ou reserva), consumo, casca (armadilha). A categoria nunca aparece para o candidato.
@@ -31,7 +32,7 @@ export async function telaDinheiro(m, ctx) {
   const cand = ctx.perfil?.perfil === 'candidato';
   let { data: r } = cand ? await sb.from('treino_respostas').select('*').eq('material_id', m.id).eq('perfil_id', ctx.perfil.id).maybeSingle() : { data: null };
   let sel = new Set(r?.dados?.escolhas || []), feito = !!r;
-  const html = `<div class="apv bk"><div class="apvbar"><a class="btn s" href="#treinamento">‹ Treinamento</a><b>${esc(m.titulo)}</b><span class="sp"></span>${cand ? '' : '<span class="tag yl">prévia · não salva</span>'}</div>
+  const html = `<div class="apv bk"><div class="apvbar"><a class="btn s" href="#${volta(ctx)}" data-apvolta>‹ Voltar</a><b>${esc(m.titulo)}</b><span class="sp"></span>${cand ? '' : '<span class="tag yl">prévia · não salva</span>'}</div>
     <div class="bkw"><div class="bkg">
       <section class="bkc"><div class="bkbrand">V<i></i>RA <span>bank</span></div>
         <div class="bklb">Saldo disponível</div><div class="bksal" id="bksal"></div>

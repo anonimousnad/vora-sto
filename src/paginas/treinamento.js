@@ -212,6 +212,8 @@ function slidesAteDia(html, dia) {
   const k = html.lastIndexOf('<script>(function');
   return k > 0 ? html.slice(0, k) + corta + html.slice(k) : html.replace(/<\/body>/i, corta + '</body>');
 }
+// "Voltar" da apresentação: candidato volta à área dele; a equipe volta ao Recrutamento e treinamento
+export const volta = (ctx) => (ctx?.perfil?.perfil === 'candidato' ? 'treinamento' : 'recrutamento');
 export function comBloqueio(html) {
   return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (h) => h + BLOQUEIO) : BLOQUEIO + html;
 }
@@ -226,10 +228,10 @@ export async function telaApresentacao(id, ctx) {
     m.html = slidesAteDia(m.html, dia);
     if (temDia) { aviso = `<span class="sm" style="color:#b8b4ac">O conteúdo do dia ${dia + 1} libera quando você assinar a presença do dia ${dia + 1}.</span>`; }
   }
-  if (error || !m) return { html: `<div class="apv"><div class="apvbar"><a class="btn s" href="#treinamento">‹ Treinamento</a></div><div class="card" style="margin:24px">Material não encontrado ou sem acesso.</div></div>` };
-  if (!m.html) return { html: `<div class="apv"><div class="apvbar"><a class="btn s" href="#treinamento">‹ Treinamento</a><b>${esc(m.titulo)}</b></div><div class="card" style="margin:24px;white-space:pre-wrap">${esc(m.texto || 'Sem conteúdo.')}</div></div>` };
+  if (error || !m) return { html: `<div class="apv"><div class="apvbar"><a class="btn s" href="#${volta(ctx)}" data-apvolta>‹ Voltar</a></div><div class="card" style="margin:24px">Material não encontrado ou sem acesso.</div></div>` };
+  if (!m.html) return { html: `<div class="apv"><div class="apvbar"><a class="btn s" href="#${volta(ctx)}" data-apvolta>‹ Voltar</a><b>${esc(m.titulo)}</b></div><div class="card" style="margin:24px;white-space:pre-wrap">${esc(m.texto || 'Sem conteúdo.')}</div></div>` };
   return {
-    html: `<div class="apv"><div class="apvbar"><a class="btn s" href="#treinamento">‹ Treinamento</a><b>${esc(m.titulo)}</b><span class="sp"></span>${aviso}<button class="btn s" id="apvtc">Tela cheia</button></div>
+    html: `<div class="apv"><div class="apvbar"><a class="btn s" href="#${volta(ctx)}" data-apvolta>‹ Voltar</a><b>${esc(m.titulo)}</b><span class="sp"></span>${aviso}<button class="btn s" id="apvtc">Tela cheia</button></div>
       <div class="apvcorpo"><iframe id="apvf" title="${esc(m.titulo)}" sandbox="allow-scripts" allow="fullscreen" allowfullscreen></iframe><div class="apvfer" id="apvfer" hidden></div></div></div>`,
     ligar() {
       const f = document.getElementById('apvf');

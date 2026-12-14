@@ -220,7 +220,12 @@ export async function render() {
   const { rota, params } = lerHash();
   if (rota === 'admissao') { ctx.rota = rota; const tk = params.get('t') || ''; app.innerHTML = await telaAdmissao(tk); fixLogos(); ativarMascaras(); ligarAdmissao(tk); return; }
   if (rota === 'primeiro-acesso') { ctx.rota = rota; app.innerHTML = await telaPrimeiroAcesso(params.get('t') || ''); fixLogos(); return; }
-  if (rota === 'apresentacao' && ctx.perfil) { ctx.rota = rota; const v = await telaApresentacao(params.get('m') || '', ctx); app.innerHTML = v.html; v.ligar?.(); return; }
+  if (rota === 'apresentacao' && ctx.perfil) {
+    ctx.rota = rota; const v = await telaApresentacao(params.get('m') || '', ctx); app.innerHTML = v.html; v.ligar?.();
+    // aberta numa aba nova a partir do sistema: "Voltar" fecha esta aba e volta para a que estava
+    app.querySelector('[data-apvolta]')?.addEventListener('click', (e) => { if (window.opener && !window.opener.closed) { e.preventDefault(); window.close(); } });
+    return;
+  }
   if (!ctx.perfil) { ctx.rota = 'login'; app.innerHTML = telaLogin(); fixLogos(); $('#lnome')?.focus(); return; }
   const anterior = ctx.rota;
   if (rota === 'liderancas' || rota === 'equipes') { history.replaceState(null, '', '#feedbacks'); return render(); }
