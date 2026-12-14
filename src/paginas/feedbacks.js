@@ -33,8 +33,14 @@ const minha = (ctx) => ctx.perfil.perfil === 'lider' ? 'lid:' + ctx.perfil.lider
 const podeConfirmar = (ctx, f) => ctx.perfil.perfil === 'admin' || (minha(ctx) && f.atribuido_a === minha(ctx));
 const meuTime = (ctx) => ctx.perfil.perfil === 'lider' ? D.liderancas.find((l) => l.id === ctx.perfil.lideranca_id)?.equipe_id : ctx.perfil.perfil === 'closer' ? ctx.escopo : null;
 
+const diaSP = (iso) => fdy(new Date(iso).toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' }));
+const ehReg = (f) => f.conteudo?.modelo === 'registro';
+const topicosHtml = (c, cls = '') => (c.topicos || []).length ? `<ul${cls ? ` class="${cls}"` : ''}>${c.topicos.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '';
 function cardResumo(f) {
   const s = status(f), c = f.conteudo || {}, a = AG(f.agente_id);
+  if (ehReg(f)) return `<button class="fbc mdl reg ${s === 'Vencido' ? 'venc' : s === 'Pendente' ? 'pend' : ''}" data-fbopen="${f.id}"><div class="fbh"><span class="av">${esc(ini(a?.nome || '?'))}</span><div><b>${esc(a?.nome || '')}</b><small>Registro · ${fdy(f.criado_em.slice(0, 10))} · por ${esc(c.reg || '')}</small></div>${stag(s)}</div>
+  <div class="fs"><div class="lbl">${esc(f.titulo)}</div>${topicosHtml(c)}</div>
+  <div class="fbf"><span>${f.status === 'aplicado' ? 'Aplicado por ' + esc(quem(f.atribuido_a)) : 'Aplicar: ' + esc(quem(f.atribuido_a))}</span><span>${f.aplicado_em ? fdt(f.aplicado_em) : f.prazo ? 'aplicar até ' + diaSP(f.prazo) : ''}</span></div></button>`;
   return `<button class="fbc mdl ${s === 'Vencido' ? 'venc' : s === 'Pendente' ? 'pend' : ''}" data-fbopen="${f.id}"><div class="fbh"><span class="av">${esc(ini(a?.nome || '?'))}</span><div><b>${esc(a?.nome || '')}</b><small>${esc(c.tipo || f.titulo)} · ${fdy(f.criado_em.slice(0, 10))} · por ${esc(c.reg || 'STO')}</small></div>${stag(s)}</div>
   <div class="fs"><div class="lbl">Ideia central</div><p class="c4">${esc(c.ideia || '')}</p></div>
   ${c.pos ? `<div class="fs"><div class="lbl">Pontos positivos</div><p class="c3">${esc(c.pos)}</p></div>` : ''}
@@ -61,7 +67,7 @@ export async function paginaFeedbacks(ctx) {
       <div class="tpn"><div class="${venc ? 'r' : ''}"><b>${venc}</b><span>vencidos</span></div><div class="${pend ? 'y' : ''}"><b>${pend}</b><span>pendentes</span></div><div><b>${apl}</b><span>aplicados</span></div></div>
       <div class="tpf">${ult ? 'Último aplicado em ' + fdt(ult) : 'Nenhum feedback aplicado ainda'}${sol ? ` · ${sol} solicitaç${sol > 1 ? 'ões' : 'ão'}` : ''}<span>Abrir painel</span></div></button>${EQD?.faixa(e.id) || ''}${agentesH(e.id)}</div>`;
     }).join('');
-    return `<div class="top"><div><h1>Feedbacks</h1><div class="sub">Abra o painel da equipe para ver os cards, ou clique num agente para abrir a ficha. <span class="fqd" style="position:static;display:inline-block;vertical-align:middle;margin:0 4px 0 6px"></span>precisa de atenção.</div></div><div class="ctrls">${novo ? '<button class="btn p" id="novofb">Novo card</button>' : ''}</div></div><div class="grid g2" style="align-items:start">${cards}</div>`;
+    return `<div class="top"><div><h1>Feedbacks</h1><div class="sub">Abra o painel da equipe para ver os cards, ou clique num agente para abrir a ficha. <span class="fqd" style="position:static;display:inline-block;vertical-align:middle;margin:0 4px 0 6px"></span>precisa de atenção.</div></div><div class="ctrls">${novo ? `<button class="btn p" id="novofb">${ctx.perfil.perfil === 'admin' ? 'Novo card' : 'Registrar feedback'}</button>` : ''}</div></div><div class="grid g2" style="align-items:start">${cards}</div>`;
   }
   const e = EQ(UI.team);
   const fs = ativos.filter((f) => eqDe(AG(f.agente_id)) === UI.team);
@@ -83,7 +89,7 @@ export async function paginaFeedbacks(ctx) {
   }).join('');
   const pend = fs.filter((f) => f.status !== 'aplicado').length, apl = fs.filter((f) => f.status === 'aplicado').length;
   return `${fixo ? '' : `<div style="margin-bottom:14px"><button class="btn s" data-fbteam="">${ic('chev', 16)} Todas as equipes</button></div>`}
-  <div class="top"><div><h1>Feedbacks · ${esc(e?.nome || '')}</h1><div class="sub">${pend} em aberto · ${apl} aplicados</div></div><div class="ctrls">${novo ? '<button class="btn p" id="novofb">Novo card</button>' : ''}</div></div>
+  <div class="top"><div><h1>Feedbacks · ${esc(e?.nome || '')}</h1><div class="sub">${pend} em aberto · ${apl} aplicados</div></div><div class="ctrls">${novo ? `<button class="btn p" id="novofb">${ctx.perfil.perfil === 'admin' ? 'Novo card' : 'Registrar feedback'}</button>` : ''}</div></div>
   ${fixo && agentesH(UI.team) ? `<div class="card mb">${agentesH(UI.team)}</div>` : ''}
   ${blocos.length ? blocos.map((b) => b.html).join('') : '<div class="card mb"><div class="empty">Nenhum card criado para esta equipe.</div></div>'}
   <details class="card sold" ${UI.solOpen ? 'open' : ''}><summary><b>Solicitações</b> <span class="sm mut">${sol.length ? sol.length + ' em aberto' : 'nenhuma em aberto'}</span><span class="sp"></span>${['lider', 'closer'].includes(ctx.perfil.perfil) ? '<button class="btn s" id="pedircard">Pedir card</button>' : ''}${admin || ctx.perfil.perfil === 'diretoria' ? '<button class="btn s" id="pediracomp">Pedir acompanhamento</button>' : ''}</summary>${sol.length ? `<div class="list">${solH}</div>` : '<div class="empty">Nenhuma solicitação em aberto.</div>'}</details>`;
@@ -91,6 +97,11 @@ export async function paginaFeedbacks(ctx) {
 
 async function cardCompleto(ctx, f) {
   const s = status(f), c = f.conteudo || {}, a = AG(f.agente_id);
+  if (ehReg(f)) return `<div class="card fb"><div class="row" style="margin-bottom:12px"><span class="av" style="width:44px;height:44px">${esc(ini(a?.nome || '?'))}</span><div><h2 style="margin:0">${esc(a?.nome || '')}</h2><div class="sm mut">${esc(EQ(eqDe(a))?.nome || '')}</div></div><span class="sp"></span>${stag(s)}</div>
+  <dl class="meta"><dt>Formato</dt><dd>Registro de feedback</dd><dt>Registrado por</dt><dd>${esc(c.reg || '')} em ${fdt(f.criado_em)}</dd><dt>${f.status === 'aplicado' ? 'Aplicado por' : 'Atribuído a'}</dt><dd>${esc(quem(f.atribuido_a))}${f.aplicado_em ? ` em ${fdt(f.aplicado_em)}` : ''}</dd>${f.prazo && f.status !== 'aplicado' ? `<dt>Aplicar até</dt><dd>${diaSP(f.prazo)}</dd>` : ''}</dl>
+  <div style="margin-top:16px"><div class="sec"><div class="lbl">${esc(f.titulo)}</div>${topicosHtml(c) || '<p class="sm mut">Sem tópicos.</p>'}</div>
+  ${f.observacao_aplicacao ? `<div class="sec"><div class="lbl">Observação da aplicação</div><p>${esc(f.observacao_aplicacao)}</p></div>` : ''}</div>
+  ${f.status === 'pendente' && podeConfirmar(ctx, f) ? `<div class="foot">${ctx.perfil.perfil === 'admin' ? `<button class="btn" data-fbc="${f.id}">Cancelar</button>` : ''}<button class="btn p" data-fba="${f.id}">Confirmar aplicação</button></div>` : ''}</div>`;
   let audio = '<p class="sm mut">Nenhum áudio anexado.</p>';
   if (f.audio_path && ctx.perfil.perfil !== 'closer') {
     const { data } = await sb.storage.from('audios').createSignedUrl(f.audio_path, 3600);
@@ -171,6 +182,44 @@ function formNovo(ctx, render, pre = {}) {
   });
 }
 
+/* Head e closer: registro simples do feedback (título, tópicos, já aplicado ou data a aplicar, a quem fica atribuído) */
+function formRegistro(ctx, render) {
+  const meuEq = meuTime(ctx), eu = minha(ctx);
+  const ags = D.agentes.filter((a) => a.papel === 'agente' && a.ativo && (!meuEq || a.equipe_id === meuEq) && (!UI.team || a.equipe_id === UI.team));
+  const atr = [...D.liderancas.filter((l) => l.ativo).map((l) => ['lid:' + l.id, l.nome + ' (head)']), ...D.agentes.filter((a) => a.papel === 'closer' && a.ativo).map((a) => ['clo:' + a.id, a.nome + ' (closer)']), ['sto', 'STO']];
+  modal(`<h2>Registrar feedback</h2><form class="form" id="ffr">
+  <div class="fr"><label class="f">Agente<select id="frag" required><option value="">Escolher</option>${ags.map((a) => `<option value="${a.id}">${esc(a.nome)}</option>`).join('')}</select></label>
+  <label class="f">Atribuído a<select id="fratr">${atr.map(([k, v]) => `<option value="${k}" ${k === eu ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label></div>
+  <label class="f">Título<input id="frtit" required maxlength="120" placeholder="Ex.: Contorno da objeção de preço"></label>
+  <label class="f">Tópicos (um por linha)<textarea id="frtop" rows="5" required placeholder="Ouvir a objeção até o fim&#10;Confirmar com o cliente o que entendeu&#10;Comparar valor, não preço"></textarea></label>
+  <div class="f"><span>Situação</span><div class="row" style="gap:16px;flex-wrap:wrap">
+    <label class="row sm" style="gap:6px"><input type="radio" name="frst" value="aplicado" checked> Já foi aplicado</label>
+    <label class="row sm" style="gap:6px"><input type="radio" name="frst" value="pendente"> Será aplicado</label></div></div>
+  <label class="f" id="frdw" hidden>Data a aplicar<input type="date" id="frdt" value="${today()}"></label>
+  <div class="err" id="frerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
+  document.querySelectorAll('input[name="frst"]').forEach((r) => r.addEventListener('change', () => { $('#frdw').hidden = document.querySelector('input[name="frst"]:checked').value !== 'pendente'; }));
+  $('#ffr').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const btn = ev.target.querySelector('button.p'), err = $('#frerr');
+    const topicos = $('#frtop').value.split('\n').map((x) => x.replace(/^[-•*\s]+/, '').trim()).filter(Boolean);
+    if (!topicos.length) return (err.textContent = 'Escreva pelo menos um tópico.');
+    const aplicado = document.querySelector('input[name="frst"]:checked').value === 'aplicado', dt = $('#frdt').value;
+    if (!aplicado && !dt) return (err.textContent = 'Escolha a data a aplicar.');
+    const titulo = $('#frtit').value.trim(), atrib = $('#fratr').value, agora = new Date();
+    btn.disabled = true;
+    const reg = {
+      agente_id: $('#frag').value, titulo, atribuido_a: atrib,
+      responsavel_tipo: atrib === 'sto' ? 'sto' : atrib.startsWith('lid:') ? 'lider' : 'closer',
+      conteudo: { modelo: 'registro', tipo: titulo, topicos, ideia: topicos.join(' · '), origem: ctx.perfil.perfil === 'lider' ? 'lider' : 'closer', reg: ctx.perfil.nome },
+      status: aplicado ? 'aplicado' : 'pendente', prazo: aplicado ? null : new Date(dt + 'T23:59:00-03:00').toISOString(),
+      aplicado_em: aplicado ? agora.toISOString() : null, aplicado_por: aplicado ? ctx.perfil.id : null, criado_por: ctx.perfil.id,
+    };
+    const { error } = await sb.from('feedbacks').insert(reg);
+    if (error) { btn.disabled = false; return (err.textContent = error.message); }
+    closeM(); UI.open[reg.agente_id] = true; await render(); toast(aplicado ? 'Feedback registrado como aplicado.' : `Feedback registrado para aplicar até ${fdy(dt)}.`);
+  });
+}
+
 function formSolic(ctx, render, tipo) {
   const lid = ctx.perfil.perfil === 'lider';
   const ags = D.agentes.filter((a) => a.papel === 'agente' && a.ativo && (!UI.team || a.equipe_id === UI.team));
@@ -197,7 +246,7 @@ export async function acoesFeedbacks(e, ctx, render) {
   if (b.tagName === 'SUMMARY') { const d = b.closest('details'); setTimeout(() => { if (d.dataset.agb) UI.open[d.dataset.agb] = d.open; else if (d.classList.contains('sold')) UI.solOpen = d.open; }, 0); if (!t.closest('button')) return; }
   const bt = t.closest('button') || b;
   if (bt.dataset.fbteam !== undefined && bt.matches('[data-fbteam]')) { UI.team = bt.dataset.fbteam || null; return render(); }
-  if (bt.id === 'novofb') return formNovo(ctx, render);
+  if (bt.id === 'novofb') return ctx.perfil.perfil === 'admin' ? formNovo(ctx, render) : formRegistro(ctx, render);
   if (bt.id === 'pedircard') { e.preventDefault(); return formSolic(ctx, render, 'card'); }
   if (bt.id === 'pediracomp') { e.preventDefault(); return formSolic(ctx, render, 'acomp'); }
   if (bt.dataset.fbopen) { const f = D.feedbacks.find((x) => x.id === bt.dataset.fbopen); return modal(await cardCompleto(ctx, f), true); }
