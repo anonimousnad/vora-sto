@@ -30,9 +30,10 @@ const ICO = { video: '▶', pdf: '📄', apresentacao: '▦', texto: '≡', audi
 const NOME_T = { video: 'Vídeo', pdf: 'PDF', apresentacao: 'Apresentação', texto: 'Texto', audio: 'Áudio', imagem: 'Imagem', arquivo: 'Arquivo' };
 const aulasDe = (c) => AUL.filter((a) => a.curso_id === c.id).sort((a, b) => a.secao - b.secao || a.ordem - b.ordem);
 const pctAula = (a) => PROG[a.id]?.pct || 0, feita = (a) => !!PROG[a.id]?.concluido_em;
-const quizOk = (a) => !QTD[a.id] || (TENT[a.id] && TENT[a.id].melhor * 100 >= TENT[a.id].total * 70);
+const MIN_Q = 20, POR_Q = 10, temQuiz = (a) => (QTD[a.id] || 0) >= MIN_Q;
+const quizOk = (a) => !temQuiz(a) || (TENT[a.id] && TENT[a.id].melhor * 100 >= TENT[a.id].total * 70);
 function resumo(c) {
-  const au = aulasDe(c), ok = au.filter(feita).length, qz = au.filter((a) => QTD[a.id]), qok = qz.filter(quizOk).length;
+  const au = aulasDe(c), ok = au.filter(feita).length, qz = au.filter(temQuiz), qok = qz.filter(quizOk).length;
   const pct = au.length ? Math.round(au.reduce((s, a) => s + pctAula(a), 0) / au.length) : 0;
   return { au, ok, pct, qz: qz.length, qok, concluido: au.length > 0 && ok === au.length && qok === qz.length, comecou: au.some((a) => pctAula(a) > 0) };
 }
@@ -93,7 +94,7 @@ function telaCurso(c) {
     const l = au.filter((x) => x.secao === i);
     if (!l.length && !CRIA) return '';
     return `<div class="vmod"><div class="vmh"><span>${esc(nm)}</span>${CRIA ? `<button class="lgh" data-vnovaaula="${i}" title="Nova aula nesta seção">+</button>` : ''}</div>
-      ${l.map((x) => `<button class="vau ${a && x.id === a.id ? 'on' : ''}" data-vaula="${x.id}"><i class="${feita(x) ? 'ok' : pctAula(x) ? 'meio' : ''}">${feita(x) ? '✓' : ICO[tipoDe(x)]}</i><span>${esc(x.titulo)}${QTD[x.id] ? `<small>${quizOk(x) ? 'quiz ✓' : 'quiz'}</small>` : ''}</span></button>`).join('') || '<div class="sm mut" style="padding:4px 10px">Sem aulas.</div>'}</div>`;
+      ${l.map((x) => `<button class="vau ${a && x.id === a.id ? 'on' : ''}" data-vaula="${x.id}"><i class="${feita(x) ? 'ok' : pctAula(x) ? 'meio' : ''}">${feita(x) ? '✓' : ICO[tipoDe(x)]}</i><span>${esc(x.titulo)}${temQuiz(x) ? `<small>${quizOk(x) ? 'quiz ✓' : 'quiz'}</small>` : ''}</span></button>`).join('') || '<div class="sm mut" style="padding:4px 10px">Sem aulas.</div>'}</div>`;
   }).join('');
   return `<div class="vtopo"><button class="lgh" id="vvolta">‹ Vora Class</button>
     <div class="row" style="gap:10px;align-items:flex-start;flex-wrap:wrap"><div style="flex:1;min-width:240px"><h1 style="margin:4px 0">${esc(c.nome)}</h1>
@@ -121,15 +122,18 @@ function aulaHtml(a) {
   else if (t === 'imagem') corpo = `<img id="vimg" alt="${esc(a.titulo)}" style="max-width:100%;border-radius:12px" oncontextmenu="return false">`;
   else if (t === 'arquivo') corpo = `<div class="card"><p class="sm" style="margin-top:0">${esc(a.nome_arquivo || 'Arquivo')}</p><button class="btn p" id="varq">Abrir arquivo</button></div>`;
   else corpo = `<div class="card vtxt" id="vtxt"><div style="white-space:pre-wrap">${esc(a.texto || '')}</div><div id="vfim" style="height:1px"></div></div>`;
-  const tq = TENT[a.id], q = QTD[a.id];
-  return `<div class="row" style="gap:8px;align-items:center;margin-bottom:10px"><div style="flex:1"><div class="sm mut">${NOME_T[t]}</div><h2 style="margin:0">${esc(a.titulo)}</h2></div>
-      <span class="tag ${f ? 'ok' : 'ln'}" id="vst">${f ? 'concluída · +10' : `${p}%`}</span>${CRIA ? `<button class="btn s" data-vedaula="${a.id}">Editar aula</button>` : ''}</div>
+  const tq = TENT[a.id], q = QTD[a.id] || 0, lib = q >= MIN_Q;
+  const cab = `<div class="row" style="gap:8px;align-items:center;margin-bottom:10px"><div style="flex:1"><div class="sm mut">${NOME_T[t]}</div><h2 style="margin:0">${esc(a.titulo)}</h2></div>
+      <span class="tag ${f ? 'ok' : 'ln'}" id="vst">${f ? 'concluída · +10' : `${p}%`}</span>${CRIA ? `<button class="btn s" data-vedaula="${a.id}">Editar aula</button>` : ''}</div>`;
+  const quiz = lib ? `<div class="card vquiz" id="vquiz"><div class="row" style="gap:8px"><div style="flex:1"><h2 style="margin:0">Quiz da aula</h2><div class="sm mut">${POR_Q} perguntas por tentativa · precisa de 70% · +5 pontos por acerto · cada tentativa traz primeiro as perguntas que você ainda não viu</div></div>
+      ${tq ? `<span class="tag ${quizOk(a) ? 'ok' : 'yl'}">melhor: ${tq.melhor}/${tq.total}</span>` : ''}<button class="btn ${tq ? '' : 'p'}" id="vqini">${tq ? 'Refazer quiz' : 'Começar quiz'}</button></div><div id="vqcorpo"></div></div>`
+    : CRIA ? `<div class="card vquiz"><div class="row" style="gap:8px"><div style="flex:1"><h2 style="margin:0">Quiz da aula</h2><div class="sm mut">${q ? `${q} de ${MIN_Q} perguntas. O quiz libera para as pessoas com ${MIN_Q} ou mais (o ideal é de ${MIN_Q} a 30).` : `Sem perguntas ainda. O quiz libera com ${MIN_Q} perguntas (o ideal é de ${MIN_Q} a 30); cada tentativa sorteia ${POR_Q}.`}</div></div><span class="tag yl">não liberado</span></div></div>` : '';
+  return `${cab}
     ${corpo}
     ${txt && t !== 'texto' ? `<div class="lobs" style="margin-top:10px;white-space:pre-wrap">${esc(txt)}</div>` : ''}
     <p class="sm mut" style="margin:8px 0 0">${regra}</p>
-    ${q ? `<div class="card vquiz" id="vquiz"><div class="row" style="gap:8px"><div style="flex:1"><h2 style="margin:0">Quiz da aula</h2><div class="sm mut">${Math.min(q, CUR.find((c) => c.id === a.curso_id)?.quiz_n || 5)} perguntas sorteadas a cada tentativa · precisa de 70% · +5 pontos por acerto</div></div>
-      ${tq ? `<span class="tag ${quizOk(a) ? 'ok' : 'yl'}">melhor: ${tq.melhor}/${tq.total}</span>` : ''}<button class="btn ${tq ? '' : 'p'}" id="vqini">${tq ? 'Refazer quiz' : 'Começar quiz'}</button></div><div id="vqcorpo"></div></div>` : CRIA ? `<div class="card vquiz"><div class="row"><div style="flex:1"><h2 style="margin:0">Quiz da aula</h2><div class="sm mut">Sem perguntas ainda.</div></div><button class="btn s" data-vperg="${a.id}">Criar perguntas</button></div></div>` : ''}
-    ${q && CRIA ? `<div class="row" style="margin-top:6px"><span class="sp"></span><button class="btn s" data-vperg="${a.id}">Perguntas do quiz (${q})</button></div>` : ''}`;
+    ${quiz}
+    ${CRIA ? `<div class="row" style="margin-top:6px"><span class="sp"></span><button class="btn s" data-vperg="${a.id}">${q ? `Perguntas do quiz (${q})` : 'Criar perguntas do quiz'}</button></div>` : ''}`;
 }
 
 /* progresso: guarda o maior % e marca concluída em 100 */
@@ -283,8 +287,7 @@ function formCurso(c, render) {
     <label class="f">Descrição (opcional)<textarea id="vcd" rows="2" maxlength="300" placeholder="O que a pessoa vai aprender">${esc(c?.descricao || '')}</textarea></label>
     <div class="f"><span>Cor da capa</span><div class="row" style="gap:6px;flex-wrap:wrap" id="vccor">${CORES.map((x) => `<button type="button" class="vcor ${x === cor ? 'on' : ''}" data-cor="${x}" style="background:${x}" aria-label="Cor ${x}"></button>`).join('')}</div></div>
     <label class="f">Módulos (um por linha)<textarea id="vcs" rows="3" placeholder="Módulo 1&#10;Módulo 2">${esc((c?.secoes || ['Módulo 1']).join('\n'))}</textarea><small class="mut">Tirar um módulo não apaga as aulas, mas elas somem da tela.</small></label>
-    <div class="fr"><label class="f">Perguntas por tentativa do quiz<input id="vcq" type="number" min="1" max="30" value="${c?.quiz_n || 5}"></label>
-    <label class="f">Situação<select id="vcp"><option value="0" ${!c?.publicado ? 'selected' : ''}>Rascunho (só quem cria vê)</option><option value="1" ${c?.publicado ? 'selected' : ''}>Publicado</option></select></label></div>
+    <div class="fr"><label class="f">Situação<select id="vcp"><option value="0" ${!c?.publicado ? 'selected' : ''}>Rascunho (só quem cria vê)</option><option value="1" ${c?.publicado ? 'selected' : ''}>Publicado</option></select></label></div>
     <div class="err" id="vcerr"></div><div class="foot">${c ? '<button type="button" class="btn dng" id="vcdel">Excluir curso</button>' : ''}<button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
   $('#vccor').addEventListener('click', (e) => { const b = e.target.closest('[data-cor]'); if (!b) return; cor = b.dataset.cor; $('#vccor').querySelectorAll('.vcor').forEach((x) => x.classList.toggle('on', x === b)); });
   $('#vcdel')?.addEventListener('click', async () => {
@@ -298,7 +301,7 @@ function formCurso(c, render) {
     ev.preventDefault();
     const secoes = $('#vcs').value.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 20);
     if (!secoes.length) return ($('#vcerr').textContent = 'Informe pelo menos um módulo.');
-    const dados = { nome: $('#vcn').value.trim(), descricao: $('#vcd').value.trim() || null, cor, secoes, quiz_n: Math.max(1, Math.min(30, +$('#vcq').value || 5)), publicado: $('#vcp').value === '1' };
+    const dados = { nome: $('#vcn').value.trim(), descricao: $('#vcd').value.trim() || null, cor, secoes, publicado: $('#vcp').value === '1' };
     const r = c ? await sb.from('treino_cursos').update(dados).eq('id', c.id) : await sb.from('treino_cursos').insert({ ...dados, inicial: false, ordem: CUR.length }).select('id').single();
     if (r.error) return ($('#vcerr').textContent = r.error.message);
     if (!c) { UI.curso = r.data.id; UI.aula = ''; }
@@ -365,13 +368,14 @@ async function formPerguntas(a, render) {
   if (error) return toast(error.message);
   let P = data || [];
   const lista = () => P.map((p, i) => `<div class="li" style="align-items:flex-start"><div class="tx"><b class="sm">${i + 1}. ${esc(p.enunciado)}</b><div class="sm mut">${(p.opcoes || []).map((o, j) => j === p.correta ? `<b style="color:var(--ok)">✓ ${esc(o)}</b>` : esc(o)).join(' · ')}</div></div><button class="btn s" data-pdel="${p.id}">Excluir</button></div>`).join('') || '<div class="empty">Nenhuma pergunta ainda.</div>';
-  modal(`<h2>Perguntas do quiz · ${esc(a.titulo)}</h2><p class="sm mut" style="margin-top:0">Cadastre mais perguntas do que o sorteio usa: assim cada tentativa vem com perguntas diferentes do mesmo conteúdo.</p>
+  const conta = () => `<span class="tag ${P.length >= MIN_Q ? 'ok' : 'yl'}">${P.length} pergunta${P.length === 1 ? '' : 's'} · ${P.length >= MIN_Q ? 'quiz liberado' : `faltam ${MIN_Q - P.length} para liberar`}</span>`;
+  modal(`<h2>Perguntas do quiz · ${esc(a.titulo)}</h2><p class="sm mut" style="margin-top:0">Padrão: de ${MIN_Q} a 30 perguntas por aula. Cada tentativa sorteia ${POR_Q}, começando pelas que a pessoa ainda não viu. <span id="vpcont">${conta()}</span></p>
     <div class="list mb" id="vplist">${lista()}</div>
     <form class="form" id="vfp"><label class="f">Pergunta<textarea id="vpe" rows="2" maxlength="500" required></textarea></label>
     ${[0, 1, 2, 3].map((j) => `<label class="row sm" style="gap:8px"><input type="radio" name="vpc" value="${j}" ${j === 0 ? 'checked' : ''} aria-label="Marcar como certa"><input id="vpo${j}" placeholder="Opção ${j + 1}${j < 2 ? '' : ' (opcional)'}" style="flex:1" maxlength="200"></label>`).join('')}
     <small class="mut">Marque a bolinha da resposta certa.</small><div class="err" id="vperr"></div>
     <div class="foot"><button type="button" class="btn" data-close>Fechar</button><button class="btn p">Adicionar pergunta</button></div></form>`, true);
-  const atualiza = () => { $('#vplist').innerHTML = lista(); };
+  const atualiza = () => { $('#vplist').innerHTML = lista(); $('#vpcont').innerHTML = conta(); };
   $('#vplist').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-pdel]'); if (!b) return;
     const { error: er } = await sb.from('class_perguntas').delete().eq('id', b.dataset.pdel); if (er) return toast(er.message);
