@@ -32,6 +32,20 @@ async function base() {
   ];
   DB.treino_presencas = [{ id: 'tp1', candidato_id: 'cx', turma_id: 'tx', dia: 1, data: new Date().toLocaleDateString('sv'), nome_completo: 'Maria Exemplo da Silva', whatsapp: '(81) 98888-0000', pix: 'maria@exemplo.com', valor: 50, pago_em: null }];
   DB.treino_notas = [];
+  // documentos de exemplo
+  DB.doc_pastas = [
+    { id: 'dp1', pai_id: null, nome: 'Espaço geral', ordem: 0, herda: true, ver_perfis: ['admin', 'suporte', 'lider', 'financeiro'], ver_setores: [], ver_incluir: [], ver_excluir: [], editar_perfis: [], editar_incluir: [], criado_por: 'x' },
+    { id: 'dp2', pai_id: 'dp1', nome: 'Pasta restrita', ordem: 0, herda: false, ver_perfis: ['admin', 'lider'], ver_setores: [], ver_incluir: [], ver_excluir: [], editar_perfis: [], editar_incluir: [], criado_por: 'x' },
+    { id: 'dp3', pai_id: 'dp1', nome: 'Pasta aberta', ordem: 1, herda: true, ver_perfis: [], ver_setores: [], ver_incluir: [], ver_excluir: [], editar_perfis: [], editar_incluir: [], criado_por: 'x' },
+    ...(p === 'diretoria' ? [{ id: 'dp4', pai_id: null, nome: 'Diretoria', ordem: 1, herda: true, ver_perfis: [], ver_setores: [], ver_incluir: [], ver_excluir: [], editar_perfis: [], editar_incluir: [], criado_por: 'x' }] : []),
+  ];
+  const agora = new Date().toISOString();
+  DB.doc_paginas = [
+    { id: 'dg1', pasta_id: 'dp2', titulo: 'Exemplo 1', ordem: 0, atualizado_em: agora, conteudo: '<h2>Página de exemplo</h2><h3>1. Tópico</h3><ul><li>Primeiro item da lista.</li><li>Segundo item da lista.</li></ul>' },
+    { id: 'dg2', pasta_id: 'dp2', titulo: 'Exemplo 2', ordem: 1, atualizado_em: agora, conteudo: '<p>Texto de exemplo.</p>' },
+    { id: 'dg3', pasta_id: 'dp3', titulo: 'Exemplo 3', ordem: 0, atualizado_em: agora, conteudo: '<p>Texto de exemplo.</p>' },
+  ];
+  DB.doc_anexos = [];
   // férias que terminam hoje: para a demonstração do aviso de volta
   { const h = new Date(), i = new Date(h); i.setDate(h.getDate() - 9); (DB.ferias ??= []).push({ id: 'vhoje', funcionario_id: 'f2', tipo: 'gozo', status: 'confirmada', inicio: i.toLocaleDateString('sv'), fim: h.toLocaleDateString('sv'), dias: 10 }); }
   return DB;
@@ -121,6 +135,8 @@ function rpc(nome, b) {
   switch (nome) {
     case 'assinar_presenca': { const P = tab('treino_presencas').filter((x) => x.candidato_id === 'eu'); const hoje = new Date().toLocaleDateString('sv'); if (P.some((x) => x.data === hoje)) return { __erro: 'Você já assinou a presença de hoje.' }; const dia = P.length + 1; tab('treino_presencas').push({ id: 'tp' + Date.now(), candidato_id: 'eu', turma_id: 'tx', dia, data: hoje, nome_completo: b.p_nome, whatsapp: b.p_whatsapp, pix: b.p_pix, valor: 50 }); return dia; }
     case 'admissao_pendente': return false;
+    case 'doc_pessoas': return [{ id: 'u1', nome: 'Head Exemplo', perfil: 'lider' }, { id: 'u2', nome: 'Financeiro Exemplo', perfil: 'financeiro' }, { id: 'u3', nome: 'Closer Exemplo', perfil: 'closer' }];
+    case 'doc_arquivo_em_uso': return false;
     case 'turmas_da_ata': return [{ id: 'tx', nome: 'Turma 12 · dezembro', ajuda_dia: 50 }];
     case 'agora': return new Date().toISOString();
     case 'pote_ganho': { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7); return [{ semana: d.toLocaleDateString('sv'), equipe: 'ALFA', cofre: 350, minha: !['admin', 'diretoria', 'suporte'].includes(DB.perfis[0].perfil) }]; }
