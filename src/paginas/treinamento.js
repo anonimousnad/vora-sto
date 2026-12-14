@@ -5,9 +5,9 @@
 import { sb } from '../sb.js';
 import { $, esc, fdy, toast, modal, closeM, lembrar, today } from '../ui.js';
 
-const UI = lembrar('treinamento', { aba: 'dia1', turma: '' }, ['aba', 'turma']);
+const UI = lembrar('treinamento', { aba: 'sec0', turma: '', curso: '' }, ['aba', 'turma', 'curso']);
 const brl = (v) => (+v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-let MAT = [], PRE = [], TUR = [], CAND = [], NOTA = '', notaTimer = null;
+let MAT = [], PRE = [], TUR = [], CAND = [], CUR = [], NOTA = '', notaTimer = null;
 
 async function urlArq(m) {
   const { data, error } = await sb.storage.from('treinamento').createSignedUrl(m.arquivo, 3600);
@@ -19,12 +19,14 @@ const linkDe = (t) => (String(t || '').match(/https?:\/\/\S+/) || [])[0];
 
 /* ---------- candidato ---------- */
 async function paginaCandidato(ctx) {
-  const [m, p, n] = await Promise.all([
-    sb.from('treino_materiais').select('*').order('dia').order('tipo').order('ordem').order('criado_em'),
+  const [cu, m, p, n] = await Promise.all([
+    sb.from('treino_cursos').select('*').eq('inicial', true),
+    sb.from('treino_materiais').select('*').order('secao').order('tipo').order('ordem').order('criado_em'),
     sb.from('treino_presencas').select('*').order('dia'),
     sb.from('treino_notas').select('texto').maybeSingle(),
   ]);
-  MAT = m.data || []; PRE = (p.data || []).filter((x) => !ctx.perfil.candidato_id || x.candidato_id === ctx.perfil.candidato_id); NOTA = n.data?.texto || '';
+  CUR = cu.data || []; const ini = CUR[0];
+  MAT = (m.data || []).filter((x) => !ini || !x.curso_id || x.curso_id === ini.id); PRE = (p.data || []).filter((x) => !ctx.perfil.candidato_id || x.candidato_id === ctx.perfil.candidato_id); NOTA = n.data?.texto || '';
   const hoje = today(), assinouHoje = PRE.some((x) => x.data === hoje), prox = PRE.length + 1, ult = PRE[PRE.length - 1];
   const ata = PRE.length >= 2
     ? `<div class="card mb"><h2>Ata de presença</h2><p class="sm" style="margin:0">As duas presenças estão assinadas. ${PRE.map((x) => `Dia ${x.dia}: ${fdy(x.data)}`).join(' · ')}</p></div>`
@@ -36,15 +38,17 @@ async function paginaCandidato(ctx) {
         <label class="f">Chave PIX<input id="tap" required maxlength="120" value="${esc(ult?.pix || '')}" placeholder="CPF, telefone, e-mail ou chave aleatória"></label></div>
         <div class="err" id="taerr"></div><div class="row"><span class="sp"></span><button class="btn p">${prox === 1 ? 'Assinar presença' : 'Confirmar presença do dia 2'}</button></div></form></div>`;
   const pasta = (d) => {
-    const ap = MAT.filter((x) => x.dia === d && x.tipo === 'apresentacao'), at = MAT.filter((x) => x.dia === d && x.tipo === 'atividade');
+    const ap = MAT.filter((x) => x.secao === d && x.tipo === 'apresentacao'), at = MAT.filter((x) => x.secao === d && x.tipo === 'atividade');
     const item = (x) => `<button class="li tmit" data-tmver="${x.id}" style="width:100%;text-align:left;background:none;border:0;cursor:pointer"><div class="tx"><b class="sm">${esc(x.titulo)}</b><div class="sm mut">${x.arquivo ? (ehPdf(x.nome_arquivo) ? 'PDF' : ehImg(x.nome_arquivo) ? 'Imagem' : 'Arquivo') : linkDe(x.texto) ? 'Link' : 'Texto'}</div></div><span class="sm" style="color:var(--co)">Abrir ›</span></button>`;
     return `<div class="card mb"><h2>Apresentação · tópicos para revisão</h2>${ap.length ? `<div class="list">${ap.map(item).join('')}</div>` : '<div class="empty">Ainda não disponível.</div>'}</div>
       <div class="card mb"><h2>Atividades</h2>${at.length ? `<div class="list">${at.map(item).join('')}</div>` : '<div class="empty">Ainda não disponível.</div>'}</div>`;
   };
   const notas = `<div class="card mb"><h2>Bloco de notas</h2><p class="sm mut" style="margin-top:0">Só você vê. Salva sozinho enquanto você escreve.</p>
     <textarea id="tnota" rows="16" style="width:100%;resize:vertical" placeholder="Anote aqui o que for importante do treinamento…">${esc(NOTA)}</textarea><div class="sm mut" id="tnst" style="margin-top:6px"></div></div>`;
-  const abas = [['dia1', 'Dia 1'], ['dia2', 'Dia 2'], ['notas', 'Bloco de notas']];
-  const corpo = UI.aba === 'notas' ? notas : pasta(UI.aba === 'dia2' ? 2 : 1);
+  const secs = ini?.secoes?.length ? ini.secoes : ['Dia 1', 'Dia 2'];
+  const abas = [...secs.map((n, i) => ['sec' + i, n]), ['notas', 'Bloco de notas']];
+  if (!abas.some(([k]) => k === UI.aba)) UI.aba = 'sec0';
+  const corpo = UI.aba === 'notas' ? notas : pasta(+UI.aba.slice(3));
   return `<div class="top"><div><h1>Treinamento</h1><div class="sub">Bem-vindo(a), ${esc(String(ctx.perfil.nome || '').split(' ')[0])}! Aqui ficam a ata de presença, o material de cada dia e o seu bloco de notas. O material é só para ver na tela.</div></div></div>
     ${ata}<div class="tabs mb" id="ttabs">${abas.map(([k, n]) => `<button data-tab="${k}" class="${UI.aba === k ? 'on' : ''}">${n}</button>`).join('')}</div>${corpo}`;
 }
@@ -67,22 +71,22 @@ function verMaterial(m) {
 
 /* ---------- equipe (suporte, STO, financeiro, heads, diretoria) ---------- */
 async function paginaGestao(ctx) {
-  const pf = ctx.perfil.perfil, ger = ['admin', 'suporte'].includes(pf), paga = ['admin', 'suporte', 'financeiro', 'diretoria'].includes(pf);
-  const [t, p, m, c] = await Promise.all([
-    sb.from('turmas').select('id, nome, ajuda_dia, inicio').order('criado_em', { ascending: false }).then((r) => r, () => ({ data: [] })),
+  const pf = ctx.perfil.perfil, ger = ['admin', 'suporte'].includes(pf), paga = ['admin', 'suporte', 'financeiro', 'diretoria'].includes(pf), veMat = pf !== 'financeiro';
+  const [t, p, m, cu] = await Promise.all([
+    sb.rpc('turmas_da_ata').then((r) => r, () => ({ data: [] })),
     sb.from('treino_presencas').select('*').order('data', { ascending: false }),
-    ger ? sb.from('treino_materiais').select('*').order('dia').order('tipo').order('ordem').order('criado_em') : Promise.resolve({ data: [] }),
-    sb.from('candidatos').select('id, nome, turma_id, situacao').then((r) => r, () => ({ data: [] })),
+    veMat ? sb.from('treino_materiais').select('*').order('secao').order('tipo').order('ordem').order('criado_em') : Promise.resolve({ data: [] }),
+    veMat ? sb.from('treino_cursos').select('*').order('inicial', { ascending: false }).order('ordem').order('criado_em') : Promise.resolve({ data: [] }),
   ]);
-  PRE = p.data || []; MAT = m.data || []; CAND = c.data || [];
+  PRE = p.data || []; MAT = m.data || []; CUR = cu.data || [];
   const tIds = new Set(PRE.map((x) => x.turma_id));
   TUR = (t.data || []).filter((x) => tIds.has(x.id) || pf !== 'financeiro');
-  if (pf === 'financeiro' && !TUR.length) TUR = [...tIds].map((id) => ({ id, nome: 'Turma' }));
-  const abas = [['ata', 'Ata de presença'], ...(ger ? [['materiais', 'Materiais dos dias']] : [])];
+  if (!CUR.some((c) => c.id === UI.curso)) UI.curso = CUR[0]?.id || '';
+  const abas = [['ata', 'Ata de presença'], ...(veMat ? [['materiais', 'Materiais de treinamento']] : [])];
   if (!abas.some(([k]) => k === UI.aba)) UI.aba = 'ata';
-  const top = `<div class="top"><div><h1>Treinamento</h1><div class="sub">${ger ? 'Ata de presença dos candidatos e materiais de cada dia (apresentação e atividades).' : 'Ata de presença dos candidatos, com WhatsApp e PIX para a ajuda de custo.'}</div></div></div>
+  const top = `<div class="top"><div><h1>Treinamento</h1><div class="sub">${veMat ? 'Ata de presença dos candidatos e materiais de cada treinamento.' : 'Ata de presença dos candidatos, com WhatsApp e PIX para a ajuda de custo.'}</div></div></div>
     ${abas.length > 1 ? `<div class="tabs mb" id="ttabs">${abas.map(([k, n]) => `<button data-tab="${k}" class="${UI.aba === k ? 'on' : ''}">${n}</button>`).join('')}</div>` : ''}`;
-  if (UI.aba === 'materiais') return top + materiaisGestao();
+  if (UI.aba === 'materiais') return top + materiaisGestao(ger);
   const lista = PRE.filter((x) => !UI.turma || x.turma_id === UI.turma);
   const nomeT = (id) => TUR.find((x) => x.id === id)?.nome || '—';
   const total = lista.reduce((s, x) => s + (+x.valor || 0), 0), aPagar = lista.filter((x) => !x.pago_em).reduce((s, x) => s + (+x.valor || 0), 0);
@@ -94,17 +98,46 @@ async function paginaGestao(ctx) {
     ${ger ? '<p class="sm mut" style="margin-top:10px">O link de acesso do candidato é gerado no Recrutamento: abra o candidato e clique em "Link do treinamento". O valor por dia fica na turma (Editar turma).</p>' : ''}</div>`;
 }
 
-function materiaisGestao() {
-  const bloco = (d) => {
-    const it = MAT.filter((x) => x.dia === d);
-    return `<div class="card mb"><div class="row mb"><h2 style="margin:0">Dia ${d}</h2><span class="sp"></span><button class="btn s p" data-tnovo="${d}">Adicionar</button></div>
-      ${it.length ? `<div class="list">${it.map((x) => `<div class="li"><div class="tx"><b class="sm">${esc(x.titulo)}</b><div class="sm mut">${x.tipo === 'apresentacao' ? 'Apresentação' : 'Atividade'} · ${x.arquivo ? esc(x.nome_arquivo || 'arquivo') : linkDe(x.texto) ? 'link' : 'texto'}</div></div><button class="btn s" data-tver="${x.id}">Ver</button><button class="btn s" data-tdel="${x.id}">Excluir</button></div>`).join('')}</div>` : '<div class="empty">Nada neste dia ainda.</div>'}</div>`;
+function materiaisGestao(ger) {
+  const C = CUR.find((c) => c.id === UI.curso);
+  const lista = `<div class="row mb" style="gap:8px;flex-wrap:wrap">${CUR.map((c) => `<button class="btn s ${c.id === UI.curso ? 'p' : ''}" data-tcurso="${c.id}">${esc(c.nome)}${c.inicial ? ' · candidatos' : ''}</button>`).join('')}
+    ${ger ? '<button class="btn s" id="tnovocurso">Novo treinamento</button>' : ''}</div>`;
+  if (!C) return lista + '<div class="card"><div class="empty">Nenhum treinamento ainda.</div></div>';
+  const bloco = (nome, i) => {
+    const it = MAT.filter((x) => x.curso_id === C.id && x.secao === i);
+    return `<div class="card mb"><div class="row mb"><h2 style="margin:0">${esc(nome)}</h2><span class="sp"></span>${ger ? `<button class="btn s p" data-tnovo="${i}">Adicionar</button>` : ''}</div>
+      ${it.length ? `<div class="list">${it.map((x) => `<div class="li"><div class="tx"><b class="sm">${esc(x.titulo)}</b><div class="sm mut">${x.tipo === 'apresentacao' ? 'Apresentação' : 'Atividade'} · ${x.arquivo ? esc(x.nome_arquivo || 'arquivo') : linkDe(x.texto) ? 'link' : 'texto'}</div></div><button class="btn s" data-tver="${x.id}">Ver</button>${ger ? `<button class="btn s" data-tdel="${x.id}">Excluir</button>` : ''}</div>`).join('')}</div>` : '<div class="empty">Nada nesta seção ainda.</div>'}</div>`;
   };
-  return `<p class="sm mut">Os candidatos veem estes materiais na pasta de cada dia, só na tela (PDF e imagem abrem dentro do sistema, sem botão de baixar ou imprimir). Para a apresentação, dá para subir o PDF ou colar o link.</p>${bloco(1)}${bloco(2)}`;
+  return lista + `<div class="row mb" style="gap:8px"><p class="sm mut" style="margin:0;flex:1">${C.inicial ? 'Este é o treinamento que os candidatos veem na área deles (só na tela: PDF e imagem abrem dentro do sistema, sem botão de baixar ou imprimir).' : 'Treinamento interno: visível para suporte, heads, STO e diretoria.'}</p>
+    ${ger ? `<button class="btn s" data-tedcurso="${C.id}">Editar treinamento</button>` : ''}</div>${(C.secoes || []).map(bloco).join('')}`;
 }
 
-function formMaterial(dia, render) {
-  modal(`<h2>Adicionar ao dia ${dia}</h2><form class="form" id="ftmat">
+function formCurso(C, render) {
+  modal(`<h2>${C ? 'Editar treinamento' : 'Novo treinamento'}</h2><form class="form" id="ftcur">
+    <label class="f">Nome<input id="tcn" required maxlength="80" value="${esc(C?.nome || '')}" placeholder="Ex.: Reciclagem de objeções"></label>
+    <label class="f">Seções (uma por linha)<textarea id="tcs" rows="4" placeholder="Dia 1&#10;Dia 2">${esc((C?.secoes || ['Dia 1', 'Dia 2']).join('\n'))}</textarea><small class="mut">Ex.: Dia 1, Dia 2, ou Módulo 1, Módulo 2. Tirar uma seção não apaga os materiais, mas eles somem da tela.</small></label>
+    <div class="err" id="tcerr"></div><div class="foot">${C && !C.inicial ? '<button type="button" class="btn dng" id="tcdel">Excluir treinamento</button>' : ''}<button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
+  $('#tcdel')?.addEventListener('click', async () => {
+    if (!confirm(`Excluir o treinamento ${C.nome} e todos os materiais dele?`)) return;
+    const arqs = MAT.filter((x) => x.curso_id === C.id && x.arquivo).map((x) => x.arquivo);
+    const { error } = await sb.from('treino_cursos').delete().eq('id', C.id); if (error) return toast(error.message);
+    if (arqs.length) await sb.storage.from('treinamento').remove(arqs);
+    UI.curso = ''; closeM(); toast('Treinamento excluído.'); render();
+  });
+  $('#ftcur').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const secoes = $('#tcs').value.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 20);
+    if (!secoes.length) return ($('#tcerr').textContent = 'Informe pelo menos uma seção.');
+    const dados = { nome: $('#tcn').value.trim(), secoes };
+    const r = C ? await sb.from('treino_cursos').update(dados).eq('id', C.id) : await sb.from('treino_cursos').insert({ ...dados, ordem: CUR.length }).select('id').single();
+    if (r.error) return ($('#tcerr').textContent = r.error.message);
+    if (!C) UI.curso = r.data.id; closeM(); toast('Treinamento salvo.'); render();
+  });
+}
+
+function formMaterial(secao, render) {
+  const C = CUR.find((c) => c.id === UI.curso); if (!C) return;
+  modal(`<h2>Adicionar · ${esc(C.nome)} · ${esc(C.secoes[secao] || '')}</h2><form class="form" id="ftmat">
     <div class="fr"><label class="f">Tipo<select id="tmt"><option value="apresentacao">Apresentação (tópicos para revisão)</option><option value="atividade" selected>Atividade</option></select></label>
     <label class="f">Título<input id="tmn" required maxlength="120"></label></div>
     <label class="f">Arquivo (PDF ou imagem, opcional)<input type="file" id="tma" accept=".pdf,image/*"></label>
@@ -118,11 +151,11 @@ function formMaterial(dia, render) {
     err.textContent = 'Salvando…';
     let arquivo = null;
     if (f) {
-      arquivo = `dia${dia}/${crypto.randomUUID()}-${f.name.normalize('NFD').replace(/[^\w.-]+/g, '_')}`;
+      arquivo = `${C.id}/${crypto.randomUUID()}-${f.name.normalize('NFD').replace(/[^\w.-]+/g, '_')}`;
       const up = await sb.storage.from('treinamento').upload(arquivo, f, { contentType: f.type || undefined });
       if (up.error) return (err.textContent = up.error.message);
     }
-    const { error } = await sb.from('treino_materiais').insert({ dia, tipo: $('#tmt').value, titulo: $('#tmn').value.trim(), arquivo, nome_arquivo: f?.name || null, texto: txt || null, ordem: MAT.filter((x) => x.dia === dia).length });
+    const { error } = await sb.from('treino_materiais').insert({ curso_id: C.id, secao, dia: C.inicial && secao < 2 ? secao + 1 : null, tipo: $('#tmt').value, titulo: $('#tmn').value.trim(), arquivo, nome_arquivo: f?.name || null, texto: txt || null, ordem: MAT.filter((x) => x.curso_id === C.id && x.secao === secao).length });
     if (error) return (err.textContent = error.message);
     closeM(); toast('Material adicionado.'); render();
   });
@@ -155,6 +188,9 @@ export async function acoesTreinamento(e, ctx, render) {
   if (b.dataset.tab) { UI.aba = b.dataset.tab; return render(); }
   if (b.dataset.tmver || b.dataset.tver) { const m = MAT.find((x) => x.id === (b.dataset.tmver || b.dataset.tver)); if (m) verMaterial(m); return; }
   if (b.dataset.tnovo) return formMaterial(+b.dataset.tnovo, render);
+  if (b.dataset.tcurso) { UI.curso = b.dataset.tcurso; return render(); }
+  if (b.id === 'tnovocurso') return formCurso(null, render);
+  if (b.dataset.tedcurso) return formCurso(CUR.find((c) => c.id === b.dataset.tedcurso), render);
   if (b.dataset.tdel) {
     const m = MAT.find((x) => x.id === b.dataset.tdel); if (!m || !confirm(`Excluir "${m.titulo}"?`)) return;
     const { error } = await sb.from('treino_materiais').delete().eq('id', m.id); if (error) return toast(error.message);

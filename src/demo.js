@@ -23,10 +23,12 @@ async function base() {
   if (p === 'lider') DB.funcionarios = (DB.funcionarios || []).filter((f) => f.equipe_id === 'tit');
   gerarPonto(p);
   // treinamento: materiais de exemplo e uma presença de outro candidato para a ata
+  DB.treino_cursos = [{ id: 'cur0', nome: 'Treinamento inicial', secoes: ['Dia 1', 'Dia 2'], inicial: true, ordem: 0 }, { id: 'cur1', nome: 'Reciclagem de objeções', secoes: ['Módulo 1'], inicial: false, ordem: 1 }];
   DB.treino_materiais = [
-    { id: 'tm1', dia: 1, tipo: 'apresentacao', titulo: 'Boas-vindas e cultura VORA', texto: 'Tópicos: quem somos, como funciona a operação, metas e promoções.', ordem: 0 },
-    { id: 'tm2', dia: 1, tipo: 'atividade', titulo: 'Atividade 1 · Escuta de ligação', texto: 'Ouça a ligação de exemplo e anote 3 pontos fortes e 1 ponto a melhorar no bloco de notas.', ordem: 1 },
-    { id: 'tm3', dia: 2, tipo: 'apresentacao', titulo: 'Contorno de objeções', texto: 'Tópicos: preço, tempo, confiança e concorrência.', ordem: 0 },
+    { id: 'tm1', curso_id: 'cur0', secao: 0, tipo: 'apresentacao', titulo: 'Boas-vindas e cultura VORA', texto: 'Tópicos: quem somos, como funciona a operação, metas e promoções.', ordem: 0 },
+    { id: 'tm2', curso_id: 'cur0', secao: 0, tipo: 'atividade', titulo: 'Atividade 1 · Escuta de ligação', texto: 'Ouça a ligação de exemplo e anote 3 pontos fortes e 1 ponto a melhorar no bloco de notas.', ordem: 1 },
+    { id: 'tm3', curso_id: 'cur0', secao: 1, tipo: 'apresentacao', titulo: 'Contorno de objeções', texto: 'Tópicos: preço, tempo, confiança e concorrência.', ordem: 0 },
+    { id: 'tm4', curso_id: 'cur1', secao: 0, tipo: 'atividade', titulo: 'Simulação de objeção de preço', texto: 'Em dupla, simulem 3 objeções de preço.', ordem: 0 },
   ];
   DB.treino_presencas = [{ id: 'tp1', candidato_id: 'cx', turma_id: 'tx', dia: 1, data: new Date().toLocaleDateString('sv'), nome_completo: 'Maria Exemplo da Silva', whatsapp: '(81) 98888-0000', pix: 'maria@exemplo.com', valor: 50, pago_em: null }];
   DB.treino_notas = [];
@@ -119,6 +121,7 @@ function rpc(nome, b) {
   switch (nome) {
     case 'assinar_presenca': { const P = tab('treino_presencas').filter((x) => x.candidato_id === 'eu'); const hoje = new Date().toLocaleDateString('sv'); if (P.some((x) => x.data === hoje)) return { __erro: 'Você já assinou a presença de hoje.' }; const dia = P.length + 1; tab('treino_presencas').push({ id: 'tp' + Date.now(), candidato_id: 'eu', turma_id: 'tx', dia, data: hoje, nome_completo: b.p_nome, whatsapp: b.p_whatsapp, pix: b.p_pix, valor: 50 }); return dia; }
     case 'admissao_pendente': return false;
+    case 'turmas_da_ata': return [{ id: 'tx', nome: 'Turma 12 · dezembro', ajuda_dia: 50 }];
     case 'agora': return new Date().toISOString();
     case 'pote_ganho': { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7); return [{ semana: d.toLocaleDateString('sv'), equipe: 'ALFA', cofre: 350, minha: !['admin', 'diretoria', 'suporte'].includes(DB.perfis[0].perfil) }]; }
     case 'lider_semana': { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7); const eu = DB.perfis[0]; return [{ agente_id: 'a0', nome: (tab('agentes').find((x) => x.id === 'a0') || {}).nome || 'Bianca Prado', feminino: null, contas: 6, semana: d.toLocaleDateString('sv'), voce: eu.agente_id === 'a0' }]; }
