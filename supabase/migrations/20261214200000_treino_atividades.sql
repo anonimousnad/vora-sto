@@ -6,7 +6,7 @@ update public.treino_materiais set secao = 0 where curso_id in (select id from p
 -- atividade "Lidando com o dinheiro" (banco digital simulado)
 insert into public.treino_materiais (curso_id, secao, tipo, chave, titulo, texto, ordem)
 select c.id, 0, 'atividade', 'dinheiro', 'Lidando com o dinheiro',
-       'Você recebeu um saldo na sua conta. Escolha no que gastar ou investir e explique o porquê.', 10
+       'Você recebeu um saldo na sua conta. Escolha no que gastar ou investir.', 10
   from public.treino_cursos c where c.inicial
 on conflict (curso_id, chave) do nothing;
 

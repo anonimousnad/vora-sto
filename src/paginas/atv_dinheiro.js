@@ -38,10 +38,9 @@ export async function telaDinheiro(m, ctx) {
         <div class="bkbar"><i id="bkbar"></i></div>
         <div class="bkrow"><span>Orçamento</span><b>${brl(SALDO)}</b></div><div class="bkrow"><span>Total das escolhas</span><b id="bktot"></b></div>
         <div class="bklb" style="margin-top:18px">Extrato</div><div id="bkext" class="bkext"></div></section>
-      <section><h2 class="bkh">Onde usar seu dinheiro</h2><p class="sm mut" style="margin-top:0">${esc(m.texto || 'Escolha no que gastar ou investir. O saldo não pode ficar negativo.')}</p>
+      <section><h2 class="bkh">Onde usar seu dinheiro</h2><p class="sm mut" style="margin-top:0">Você recebeu um saldo na sua conta. Escolha no que gastar ou investir. O saldo não pode ficar negativo.</p>
         <div class="bkits" id="bkits"></div>
-        <label class="f" style="margin-top:14px">Por que você fez essas escolhas?<textarea id="bkpq" rows="3" maxlength="800" placeholder="Explique o seu raciocínio">${esc(r?.dados?.porque || '')}</textarea></label>
-        <div class="row" style="margin-top:10px"><span class="sm mut" id="bkst"></span><span class="sp"></span><button class="btn p" id="bkok">Confirmar escolhas</button></div>
+        <div class="row" style="margin-top:14px"><span class="sm mut" id="bkst"></span><span class="sp"></span><button class="btn p" id="bkok">Confirmar escolhas</button></div>
       </section></div></div></div>`;
   return {
     html,
@@ -56,7 +55,7 @@ export async function telaDinheiro(m, ctx) {
           const on = sel.has(x.id), cabe = on || x.preco <= sd;
           return `<button class="bkit ${on ? 'on' : ''}" data-bkit="${x.id}" ${feito || !cabe ? 'disabled' : ''}><span class="bkico">${x.ico}</span><span class="tx"><b>${esc(x.nome)}</b><span>${brl(x.preco)}</span></span><span class="bkac">${on ? 'Escolhido ✓' : cabe ? 'Escolher' : 'Sem saldo'}</span></button>`;
         }).join('');
-        document.getElementById('bkok').hidden = feito; document.getElementById('bkpq').disabled = feito;
+        document.getElementById('bkok').hidden = feito;
         document.getElementById('bkst').textContent = feito ? `Escolhas enviadas${r?.criado_em ? ' em ' + fdy(r.criado_em.slice(0, 10)) : ''}. Obrigado!` : '';
       };
       document.querySelector('.bk').addEventListener('click', async (e) => {
@@ -64,12 +63,10 @@ export async function telaDinheiro(m, ctx) {
         if (b.dataset.bkit) { const id = b.dataset.bkit; sel.has(id) ? sel.delete(id) : sel.add(id); return desenha(); }
         if (b.dataset.bkrm) { sel.delete(b.dataset.bkrm); return desenha(); }
         if (b.id === 'bkok') {
-          const porque = document.getElementById('bkpq').value.trim();
           if (!sel.size) return toast('Faça pelo menos uma escolha.');
-          if (porque.length < 10) return toast('Conte em poucas palavras por que fez essas escolhas.');
           if (!confirm('Confirmar? Depois de enviar não dá para mudar.')) return;
           if (!cand) { feito = true; desenha(); return toast('Prévia: nada foi salvo.'); }
-          const { data, error } = await sb.from('treino_respostas').insert({ material_id: m.id, dados: { escolhas: [...sel], porque, saldo_inicial: SALDO } }).select('*').single();
+          const { data, error } = await sb.from('treino_respostas').insert({ material_id: m.id, dados: { escolhas: [...sel], saldo_inicial: SALDO } }).select('*').single();
           if (error) return toast(error.message);
           r = data; feito = true; desenha(); toast('Escolhas enviadas.');
         }

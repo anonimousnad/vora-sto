@@ -204,16 +204,32 @@ function formMaterial(secao, render, M) {
 
 /* ---------- apresentação aberta numa página própria ---------- */
 const BLOQUEIO = `<style>@media print{html,body{display:none!important}}</style><script>(function(){document.addEventListener('keydown',function(e){var k=(e.key||'').toLowerCase();if((e.ctrlKey||e.metaKey)&&(k==='p'||k==='s')){e.preventDefault();e.stopPropagation();}},true);document.addEventListener('contextmenu',function(e){e.preventDefault();},true);document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="#ferramenta:"]');if(!a)return;e.preventDefault();e.stopPropagation();parent.postMessage({vora:'ferramenta',chave:a.getAttribute('href').slice(12)},'*');},true);})();<\/script>`;
+/* Treinamento inicial para o candidato: só os slides dos dias liberados.
+   O slide que começa com "Dia N" abre o conteúdo daquele dia; o que vem antes do primeiro é do dia 1. */
+function slidesAteDia(html, dia) {
+  // roda dentro da apresentação, antes do script que monta os slides: tira os slides dos dias ainda não liberados
+  const corta = `<script>document.addEventListener('DOMContentLoaded',function(){var dia=${+dia || 1};var l=[].slice.call(document.querySelectorAll('.deck-slide'));if(!l.length)l=[].slice.call(document.querySelectorAll('.slide'));var d=1,fora=[];l.forEach(function(x,i){var m=(x.textContent||'').trim().match(/^Dia\\s*(\\d+)/i);if(m)d=+m[1];if(d>dia)fora.push(i);});if(!fora.length)return;fora.forEach(function(i){l[i].remove();});var mo=document.getElementById('deck-motion');if(mo){try{var c=JSON.parse(mo.textContent);if(c.slides)c.slides=c.slides.filter(function(_,i){return fora.indexOf(i)<0;});mo.textContent=JSON.stringify(c);}catch(e){}}});<\/script>`;
+  const k = html.lastIndexOf('<script>(function');
+  return k > 0 ? html.slice(0, k) + corta + html.slice(k) : html.replace(/<\/body>/i, corta + '</body>');
+}
 function comBloqueio(html) {
   return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (h) => h + BLOQUEIO) : BLOQUEIO + html;
 }
 export async function telaApresentacao(id, ctx) {
   const { data: m, error } = await sb.from('treino_materiais').select('id, curso_id, chave, titulo, html, texto').eq('id', id).maybeSingle();
   if (m?.chave === 'dinheiro') return telaDinheiro(m, ctx);
+  let aviso = '';
+  if (m?.html && ctx?.perfil?.perfil === 'candidato') {
+    const { data: pr } = await sb.from('treino_presencas').select('dia');
+    const dia = Math.max(1, ...(pr || []).map((x) => +x.dia || 0));
+    const temDia = new RegExp('>\\s*Dia\\s*' + (dia + 1) + '\\s*<').test(m.html);
+    m.html = slidesAteDia(m.html, dia);
+    if (temDia) { aviso = `<span class="sm" style="color:#b8b4ac">O conteúdo do dia ${dia + 1} libera quando você assinar a presença do dia ${dia + 1}.</span>`; }
+  }
   if (error || !m) return { html: `<div class="apv"><div class="apvbar"><a class="btn s" href="#treinamento">‹ Treinamento</a></div><div class="card" style="margin:24px">Material não encontrado ou sem acesso.</div></div>` };
   if (!m.html) return { html: `<div class="apv"><div class="apvbar"><a class="btn s" href="#treinamento">‹ Treinamento</a><b>${esc(m.titulo)}</b></div><div class="card" style="margin:24px;white-space:pre-wrap">${esc(m.texto || 'Sem conteúdo.')}</div></div>` };
   return {
-    html: `<div class="apv"><div class="apvbar"><a class="btn s" href="#treinamento">‹ Treinamento</a><b>${esc(m.titulo)}</b><span class="sp"></span><button class="btn s" id="apvtc">Tela cheia</button></div>
+    html: `<div class="apv"><div class="apvbar"><a class="btn s" href="#treinamento">‹ Treinamento</a><b>${esc(m.titulo)}</b><span class="sp"></span>${aviso}<button class="btn s" id="apvtc">Tela cheia</button></div>
       <div class="apvcorpo"><iframe id="apvf" title="${esc(m.titulo)}" sandbox="allow-scripts" allow="fullscreen" allowfullscreen></iframe><div class="apvfer" id="apvfer" hidden></div></div></div>`,
     ligar() {
       const f = document.getElementById('apvf');
