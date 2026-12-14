@@ -38,7 +38,7 @@ async function paginaCandidato(ctx) {
     sb.from('treino_notas').select('texto').maybeSingle(),
   ]);
   CUR = cu.data || []; const ini = CUR[0];
-  MAT = (m.data || []).filter((x) => !ini || !x.curso_id || x.curso_id === ini.id); PRE = (p.data || []).filter((x) => !ctx.perfil.candidato_id || x.candidato_id === ctx.perfil.candidato_id); NOTA = n.data?.texto || '';
+  MAT = (m.data || []).filter((x) => (!ini || !x.curso_id || x.curso_id === ini.id) && x.tipo !== 'ferramenta'); PRE = (p.data || []).filter((x) => !ctx.perfil.candidato_id || x.candidato_id === ctx.perfil.candidato_id); NOTA = n.data?.texto || '';
   const hoje = today(), assinouHoje = PRE.some((x) => x.data === hoje), prox = PRE.length + 1, ult = PRE[PRE.length - 1];
   const ata = PRE.length >= 2
     ? `<div class="card mb"><h2>Ata de presença</h2><p class="sm" style="margin:0">As duas presenças estão assinadas. ${PRE.map((x) => `Dia ${x.dia}: ${fdy(x.data)}`).join(' · ')}</p></div>`
@@ -50,10 +50,9 @@ async function paginaCandidato(ctx) {
         <label class="f">Chave PIX<input id="tap" required maxlength="120" value="${esc(ult?.pix || '')}" placeholder="CPF, telefone, e-mail ou chave aleatória"></label></div>
         <div class="err" id="taerr"></div><div class="row"><span class="sp"></span><button class="btn p">${prox === 1 ? 'Assinar presença' : 'Confirmar presença do dia 2'}</button></div></form></div>`;
   const pasta = (d) => {
-    const ap = MAT.filter((x) => x.secao === d && x.tipo === 'apresentacao'), at = MAT.filter((x) => x.secao === d && x.tipo === 'atividade'), fe = MAT.filter((x) => x.secao === d && x.tipo === 'ferramenta');
+    const ap = MAT.filter((x) => x.secao === d && x.tipo === 'apresentacao'), at = MAT.filter((x) => x.secao === d && x.tipo === 'atividade');
     const item = (x) => `<button class="li tmit" data-tmver="${x.id}" style="width:100%;text-align:left;background:none;border:0;cursor:pointer"><div class="tx"><b class="sm">${esc(x.titulo)}</b><div class="sm mut">${formato(x)}</div></div><span class="sm" style="color:var(--co)">Abrir ›</span></button>`;
     return `<div class="card mb"><h2>Apresentação · tópicos para revisão</h2>${ap.length ? `<div class="list">${ap.map(item).join('')}</div>` : '<div class="empty">Ainda não disponível.</div>'}</div>
-      ${fe.length ? `<div class="card mb"><h2>Ferramentas</h2><div class="list">${fe.map(item).join('')}</div></div>` : ''}
       <div class="card mb"><h2>Atividades</h2>${at.length ? `<div class="list">${at.map(item).join('')}</div>` : '<div class="empty">Ainda não disponível.</div>'}</div>`;
   };
   const notas = `<div class="card mb"><h2>Bloco de notas</h2><p class="sm mut" style="margin-top:0">Só você vê. Salva sozinho enquanto você escreve.</p>
@@ -95,7 +94,7 @@ async function paginaGestao(ctx, modo) {
     veMat ? sb.from('treino_materiais').select('*').order('secao').order('tipo').order('ordem').order('criado_em') : Promise.resolve({ data: [] }),
     veMat ? sb.from('treino_cursos').select('*').order('inicial', { ascending: false }).order('ordem').order('criado_em') : Promise.resolve({ data: [] }),
   ]);
-  PRE = p.data || []; MAT = m.data || []; CUR = (cu.data || []).filter((c) => (modo === 'class' ? !c.inicial : c.inicial));
+  PRE = p.data || []; MAT = (m.data || []).filter((x) => x.tipo !== 'ferramenta'); CUR = (cu.data || []).filter((c) => (modo === 'class' ? !c.inicial : c.inicial));
   if (modo === 'class') { if (!CUR.some((c) => c.id === UI.curso)) UI.curso = CUR[0]?.id || ''; return topoClass(ger) + materiaisGestao(ger); }
   const tIds = new Set(PRE.map((x) => x.turma_id));
   TUR = (t.data || []).filter((x) => tIds.has(x.id) || pf !== 'financeiro');
@@ -159,7 +158,7 @@ function formMaterial(secao, render, M) {
   if (M) secao = M.secao;
   const temHtml = !!M?.html, cls = !C.inicial;
   modal(`<h2>${M ? 'Editar material' : 'Adicionar'} · ${esc(C.nome)} · ${esc(C.secoes[secao] || '')}</h2><form class="form" id="ftmat">
-    <div class="fr"><label class="f">Tipo<select id="tmt">${cls ? `<option value="material" ${M?.tipo === 'material' || !M ? 'selected' : ''}>Material (vídeo, PDF, arquivo)</option>` : ''}<option value="apresentacao" ${M?.tipo === 'apresentacao' || (!M && !cls) ? 'selected' : ''}>Apresentação</option><option value="ferramenta" ${M?.tipo === 'ferramenta' ? 'selected' : ''}>Ferramenta (simulador, cronômetro…)</option><option value="atividade" ${M?.tipo === 'atividade' ? 'selected' : ''}>Atividade</option></select></label>
+    <div class="fr"><label class="f">Tipo<select id="tmt">${cls ? `<option value="material" ${M?.tipo === 'material' || !M ? 'selected' : ''}>Material (vídeo, PDF, arquivo)</option>` : ''}<option value="apresentacao" ${M?.tipo === 'apresentacao' || (!M && !cls) ? 'selected' : ''}>Apresentação</option><option value="atividade" ${M?.tipo === 'atividade' ? 'selected' : ''}>Atividade</option></select></label>
     <label class="f">Título<input id="tmn" required maxlength="120" value="${esc(M?.titulo || '')}"></label></div>
     <label class="f">Apresentação (arquivo .html, opcional)<input type="file" id="tmh" accept=".html,.htm,text/html">
       <small class="mut">${temHtml ? 'Já tem uma apresentação. Escolha outro arquivo só se quiser trocar.' : 'O conteúdo vai para dentro do sistema e abre numa página do navegador. Ninguém baixa o arquivo.'}</small></label>
@@ -205,21 +204,26 @@ export async function telaApresentacao(id) {
   if (!m.html) return { html: `<div class="apv"><div class="apvbar"><a class="btn s" href="#treinamento">‹ Treinamento</a><b>${esc(m.titulo)}</b></div><div class="card" style="margin:24px;white-space:pre-wrap">${esc(m.texto || 'Sem conteúdo.')}</div></div>` };
   return {
     html: `<div class="apv"><div class="apvbar"><a class="btn s" href="#treinamento">‹ Treinamento</a><b>${esc(m.titulo)}</b><span class="sp"></span><button class="btn s" id="apvtc">Tela cheia</button></div>
-      <iframe id="apvf" title="${esc(m.titulo)}" sandbox="allow-scripts" allow="fullscreen" allowfullscreen></iframe></div>`,
+      <div class="apvcorpo"><iframe id="apvf" title="${esc(m.titulo)}" sandbox="allow-scripts" allow="fullscreen" allowfullscreen></iframe><div class="apvfer" id="apvfer" hidden></div></div></div>`,
     ligar() {
       const f = document.getElementById('apvf');
       f.srcdoc = comBloqueio(m.html);
       f.addEventListener('load', () => f.focus());
       // links da apresentação para as ferramentas do mesmo treinamento (simulador, cronômetro…)
+      // simulador e cronômetro abrem por cima da própria apresentação, na mesma página
       window.onmessage = async (ev) => {
         if (ev.source !== f.contentWindow || ev.data?.vora !== 'ferramenta') return;
-        const w = window.open('', '_blank');
-        const { data: fm } = await sb.from('treino_materiais').select('id').eq('curso_id', m.curso_id).eq('chave', String(ev.data.chave || '')).maybeSingle();
-        if (!fm) { w?.close(); return toast('Ferramenta não encontrada neste treinamento.'); }
-        const url = location.pathname + location.search + '#apresentacao?m=' + fm.id;
-        if (w) w.location.href = url; else location.hash = 'apresentacao?m=' + fm.id;
+        const { data: fm } = await sb.from('treino_materiais').select('titulo, html').eq('curso_id', m.curso_id).eq('chave', String(ev.data.chave || '')).maybeSingle();
+        if (!fm?.html) return toast('Ferramenta não encontrada neste treinamento.');
+        const box = document.getElementById('apvfer');
+        box.innerHTML = `<div class="apvfbar"><b>${esc(fm.titulo)}</b><span class="sp"></span><button class="btn s" id="apvfx">Voltar à apresentação</button></div><iframe title="${esc(fm.titulo)}" sandbox="allow-scripts" allow="fullscreen" allowfullscreen></iframe>`;
+        const fi = box.querySelector('iframe'); fi.srcdoc = comBloqueio(fm.html); fi.addEventListener('load', () => fi.focus());
+        box.hidden = false;
+        const fecha = () => { box.hidden = true; box.innerHTML = ''; f.focus(); };
+        document.getElementById('apvfx').onclick = fecha;
+        document.addEventListener('keydown', function esc1(e) { if (e.key === 'Escape') { document.removeEventListener('keydown', esc1); fecha(); } });
       };
-      document.getElementById('apvtc').addEventListener('click', () => (f.requestFullscreen ? f.requestFullscreen() : null)?.catch?.(() => {}));
+      document.getElementById('apvtc').addEventListener('click', () => { const c = document.querySelector('.apvcorpo'); c.requestFullscreen?.()?.catch?.(() => {}); });
       document.title = m.titulo + ' · VORA STO';
     },
   };
