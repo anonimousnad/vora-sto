@@ -4,7 +4,7 @@
 import { sb } from '../sb.js';
 import { esc, fdy, toast } from '../ui.js';
 
-export const SALDO = 2000;
+export const SALDO = 3000;
 // cat: futuro (constrói renda ou reserva), consumo, casca (armadilha). A categoria nunca aparece para o candidato.
 export const ITENS = [
   { id: 'carro', nome: 'Carro muito velho', preco: 1200, ico: '🚗', cat: 'casca', nota: 'Barato na compra, caro na manutenção.' },
