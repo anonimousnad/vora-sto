@@ -4,17 +4,17 @@
 import { sb } from '../sb.js';
 import { esc, fdy, toast } from '../ui.js';
 
-export const SALDO = 3000;
+export const SALDO = 2000;
 // cat: futuro (constrói renda ou reserva), consumo, casca (armadilha). A categoria nunca aparece para o candidato.
 export const ITENS = [
-  { id: 'carro', nome: 'Carro muito velho', preco: 1200, ico: '🚗', cat: 'casca', nota: 'Barato na compra, caro na manutenção.' },
-  { id: 'fiquerico', nome: 'Curso "Fique Rico Rápido"', preco: 400, ico: '📈', cat: 'casca', nota: 'Promessa de dinheiro fácil.' },
-  { id: 'roupas', nome: 'Roupas novas', preco: 350, ico: '👕', cat: 'consumo' },
-  { id: 'poupanca', nome: 'Investimento em poupança', preco: 500, ico: '🐷', cat: 'futuro', nota: 'Reserva para imprevistos.' },
-  { id: 'curso', nome: 'Curso profissionalizante', preco: 800, ico: '🎓', cat: 'futuro', nota: 'Aumenta a capacidade de gerar renda.' },
-  { id: 'celular', nome: 'Celular usado de última geração', preco: 900, ico: '📱', cat: 'consumo' },
-  { id: 'fastfood', nome: 'Fast food para o mês', preco: 450, ico: '🍔', cat: 'consumo' },
-  { id: 'notebook', nome: 'Notebook novo', preco: 1500, ico: '💻', cat: 'futuro', nota: 'Ferramenta de trabalho e estudo.' },
+  { id: 'carro', nome: 'Carro muito velho', preco: 1100, ico: '🚗', cat: 'casca', nota: 'Barato na compra, caro na manutenção.' },
+  { id: 'fiquerico', nome: 'Curso "Fique Rico Rápido"', preco: 350, ico: '📈', cat: 'casca', nota: 'Promessa de dinheiro fácil.' },
+  { id: 'roupas', nome: 'Roupas novas', preco: 300, ico: '👕', cat: 'consumo' },
+  { id: 'poupanca', nome: 'Investimento em poupança', preco: 400, ico: '🐷', cat: 'futuro', nota: 'Reserva para imprevistos.' },
+  { id: 'curso', nome: 'Curso profissionalizante', preco: 600, ico: '🎓', cat: 'futuro', nota: 'Aumenta a capacidade de gerar renda.' },
+  { id: 'celular', nome: 'Celular usado de última geração', preco: 750, ico: '📱', cat: 'consumo' },
+  { id: 'fastfood', nome: 'Fast food para o mês', preco: 350, ico: '🍔', cat: 'consumo' },
+  { id: 'notebook', nome: 'Notebook novo', preco: 900, ico: '💻', cat: 'futuro', nota: 'Ferramenta de trabalho e estudo.' },
 ];
 const brl = (v) => (+v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
 
