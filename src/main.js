@@ -55,6 +55,18 @@ const GRUPOS = [
   ['Gestão', ['caixa', 'folha', 'confirmacao', 'promocoes', 'documentos', 'inventario', 'importacoes', 'relatorios', 'configuracoes']],
 ];
 
+// heads, diretoria e STO: grupos por assunto, que abrem e fecham (o estado fica guardado)
+const GRUPOS_GESTAO = [
+  ['Visão geral', ['painel', 'resultados', 'head', 'pote', 'relatorios']],
+  ['Operação', ['produtividade', 'pontogestao', 'ponto', 'ligacoes', 'importacoes']],
+  ['Desenvolvimento', ['feedbacks', 'qualidade', 'habilidades', 'class']],
+  ['Pessoas', ['eu', 'agente', 'funcionarios', 'recrutamento']],
+  ['Financeiro', ['financeiro', 'folha', 'caixa', 'confirmacao', 'promocoes']],
+  ['Organização', ['tarefas', 'documentos', 'inventario', 'configuracoes']],
+];
+const menuAgrupado = (p) => ['admin', 'lider', 'diretoria'].includes(p.perfil);
+const grupoFechado = (g) => { try { return localStorage.getItem('sto.menu.' + g) === '0'; } catch { return false; } };
+
 const AUTO = { tela: Date.now(), rodando: false };   // atualização automática (fim do arquivo)
 export const ctx = { sessao: null, perfil: null, escopo: null, rota: 'login', col: localStorage.getItem('sto.col') === '1' };
 const pode = (r) => !!ctx.perfil && PERFIS[ctx.perfil.perfil]?.rotas.includes(r);
@@ -108,11 +120,18 @@ ${redef ? '' : '<p class="hint">O nome informado é o que você usará para entr
 /* ---------------- estrutura com menu ---------------- */
 function shell(corpo) {
   const p = ctx.perfil;
+  const ITEM = ([h, n0, i]) => { const n = h === 'eu' && p.perfil !== 'agente' ? 'Perfil do agente' : n0; return `<a href="#${h}" title="${n}" class="${ctx.rota === h || (h === 'importacoes' && ctx.rota === 'alertas') ? 'on' : ''}">${ic(i)}<span>${n}</span>${h === 'ligacoes' && ctx.naoOuvidas ? `<span class="bd">${ctx.naoOuvidas}</span>` : ''}${h === 'funcionarios' && ctx.admPend ? `<span class="bd">${ctx.admPend}</span>` : ''}${h === 'importacoes' && ctx.pendencias ? `<span class="bd">${ctx.pendencias}</span>` : ''}${((h === 'head' && ctx.perfil.perfil !== 'agente') || (h === 'eu' && ctx.perfil.perfil === 'agente')) && ctx.pagamentos ? `<span class="bd">${ctx.pagamentos}</span>` : ''}</a>`; };
   return `<div class="mbar"><button id="mopen" aria-label="Abrir menu">${ic('menu')}</button>${LOGO(20)}<span class="sp"></span><button class="sino" data-sino aria-label="Notificações de hoje" title="Notificações de hoje"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0"/></svg><span class="sinobd" hidden></span></button></div>
  <div class="shell ${ctx.col ? 'col' : ''}"><aside class="side" id="side"><div class="brand"><span class="bfull">${LOGO(26)}</span><span class="bmini" aria-label="VORA STO"><svg viewBox="0 0 36 36" width="30" height="30" aria-hidden="true"><path d="M24.6 6.6A13.2 13.2 0 1 1 11.4 6.6" fill="none" stroke="#FF5A3C" stroke-width="5" stroke-linecap="round"/><circle cx="18" cy="4.6" r="2.8" fill="#F4F1EC"/></svg></span><button class="sino" data-sino aria-label="Notificações de hoje" title="Notificações de hoje"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0"/></svg><span class="sinobd" hidden></span></button><button class="colb" id="colbtn" aria-label="${ctx.col ? 'Expandir menu' : 'Recolher menu'}" title="${ctx.col ? 'Expandir menu' : 'Recolher menu'}">${ic('chev', 18)}</button></div>
- <nav class="nav">${GRUPOS.map(([gn, hs]) => {
-    const it = ROTAS.filter(([h]) => hs.includes(h) && pode(h) && (ctx.pontoAtivo || !(h === 'ponto' || (h === 'pontogestao' && p.perfil !== 'admin'))) && !(h === 'eu' && (gn === 'Resultado') !== (p.perfil === 'agente')) && !(h === 'agente' && !['financeiro', 'suporte'].includes(p.perfil)));
-    return it.length ? `<div class="ng">${gn}</div>` + it.map(([h, n0, i]) => { const n = h === 'eu' && p.perfil !== 'agente' ? 'Perfil do agente' : n0; return `<a href="#${h}" title="${n}" class="${ctx.rota === h || (h === 'importacoes' && ctx.rota === 'alertas') ? 'on' : ''}">${ic(i)}<span>${n}</span>${h === 'ligacoes' && ctx.naoOuvidas ? `<span class="bd">${ctx.naoOuvidas}</span>` : ''}${h === 'funcionarios' && ctx.admPend ? `<span class="bd">${ctx.admPend}</span>` : ''}${h === 'importacoes' && ctx.pendencias ? `<span class="bd">${ctx.pendencias}</span>` : ''}${((h === 'head' && ctx.perfil.perfil !== 'agente') || (h === 'eu' && ctx.perfil.perfil === 'agente')) && ctx.pagamentos ? `<span class="bd">${ctx.pagamentos}</span>` : ''}</a>`; }).join('') : '';
+ <nav class="nav ${menuAgrupado(p) ? 'agr' : ''}">${(menuAgrupado(p) ? GRUPOS_GESTAO : GRUPOS).map(([gn, hs]) => {
+    const it = (menuAgrupado(p) ? hs.map((h) => ROTAS.find((r) => r[0] === h)).filter(Boolean) : ROTAS.filter(([h]) => hs.includes(h))).filter(([h]) => pode(h) && (ctx.pontoAtivo || !(h === 'ponto' || (h === 'pontogestao' && p.perfil !== 'admin'))) && !(h === 'eu' && (gn === 'Resultado') !== (p.perfil === 'agente')) && !(h === 'agente' && !['financeiro', 'suporte'].includes(p.perfil)));
+    if (!it.length) return '';
+    if (menuAgrupado(p)) {
+      const ativo = it.some(([h]) => ctx.rota === h || (h === 'importacoes' && ctx.rota === 'alertas')), fech = !ativo && grupoFechado(gn);
+      const bd = it.some(([h]) => (h === 'ligacoes' && ctx.naoOuvidas) || (h === 'funcionarios' && ctx.admPend) || (h === 'importacoes' && ctx.pendencias) || (h === 'head' && ctx.pagamentos));
+      return `<div class="ngw ${fech ? 'fech' : ''}"><button class="ngb" data-ngrupo="${esc(gn)}" aria-expanded="${!fech}"><span>${gn}</span>${fech && bd ? '<i class="ngdot" aria-label="tem pendência"></i>' : ''}<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="ngi">` + it.map(ITEM).join('') + '</div></div>';
+    }
+    return `<div class="ng">${gn}</div>` + it.map(ITEM).join('');
   }).join('')}</nav>
  <div class="me"><span class="av">${esc(ini(p.nome))}</span><div><b>${esc(p.nome)}</b><span>${PERFIS[p.perfil].nome}${p.reserva ? ' · reserva' : ''}</span></div>${p.perfil === 'admin' && !demoAtivo() ? '<button id="verComo" title="Ver as telas de outro perfil com dados fictícios">Ver como</button>' : ''}<button id="vertour" title="Ver o tour do sistema">Tour</button><button id="sair">Sair</button></div></aside>
  <main class="main">${corpo}</main></div>`;
@@ -296,6 +315,12 @@ document.addEventListener('click', async (e) => {
   if (t.id === 'sair') { esquecerTelas(); await sb.auth.signOut(); ctx.perfil = null; location.hash = 'login'; render(); return; }
   if (t.id === 'colbtn') { ctx.col = !ctx.col; localStorage.setItem('sto.col', ctx.col ? '1' : '0'); document.querySelector('.shell')?.classList.toggle('col', ctx.col); return; }
   if (t.id === 'mopen') { $('#side')?.classList.toggle('open'); return; }
+  if (t.dataset.ngrupo) {
+    const w = t.closest('.ngw'), fech = !w.classList.contains('fech');
+    w.classList.toggle('fech', fech); t.setAttribute('aria-expanded', String(!fech));
+    try { localStorage.setItem('sto.menu.' + t.dataset.ngrupo, fech ? '0' : '1'); } catch { /* ignora */ }
+    return;
+  }
   if (ctx.rota === 'configuracoes' && ctx.perfil?.perfil === 'admin') {
     if (t.closest('#tcfg') && t.dataset.v) { ctx.tabCfg = t.dataset.v; render(); return; }
     if ((ctx.tabCfg || 'cad') === 'cad') { acoesCadastro(e, render); return; }
