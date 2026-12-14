@@ -57,12 +57,12 @@ const GRUPOS = [
 
 // heads, diretoria e STO: grupos por assunto, que abrem e fecham (o estado fica guardado)
 const GRUPOS_GESTAO = [
-  ['Visão geral', ['painel', 'resultados', 'head', 'pote', 'relatorios']],
-  ['Operação', ['produtividade', 'pontogestao', 'ponto', 'ligacoes', 'importacoes']],
+  ['Visão geral', ['painel', 'resultados', 'head', 'pote', 'documentos']],
+  ['Operação', ['produtividade', 'pontogestao', 'ponto', 'ligacoes', 'relatorios', 'importacoes']],
   ['Desenvolvimento', ['feedbacks', 'qualidade', 'habilidades', 'class']],
   ['Pessoas', ['eu', 'agente', 'funcionarios', 'recrutamento']],
   ['Financeiro', ['financeiro', 'folha', 'caixa', 'confirmacao', 'promocoes']],
-  ['Organização', ['tarefas', 'documentos', 'inventario', 'configuracoes']],
+  ['Organização', ['tarefas', 'inventario', 'configuracoes']],
 ];
 const menuAgrupado = (p) => ['admin', 'lider', 'diretoria'].includes(p.perfil);
 const grupoFechado = (g) => { try { return localStorage.getItem('sto.menu.' + g) === '0'; } catch { return false; } };
