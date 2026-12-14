@@ -12,8 +12,8 @@ import { curta } from '../datas.js';
 
 export const TIPOS = [['entrada', 'Entrada'], ['almoco_saida', 'Saída para almoço'], ['almoco_volta', 'Volta do almoço'], ['pausa_saida', 'Saída para pausa'], ['pausa_volta', 'Volta da pausa'], ['saida', 'Saída']];
 const CURTO = { entrada: 'Entrada', almoco_saida: 'Almoço', almoco_volta: 'Volta', pausa_saida: 'Pausa', pausa_volta: 'Volta', saida: 'Saída' };
-const PADRAO = { entrada: '10:00', almoco_saida: '13:00', almoco_volta: '14:00', pausa_saida: '17:00', pausa_volta: '17:10', saida: '19:00', almoco_min: 60, pausa_min: 10, jornada_min: 480, tolerancia_atrasos: 2, tolerancia_pausas: 2 };
-const JUST = ['Atestado', 'Férias', 'Folga', 'Feriado', 'Afastamento', 'Falta justificada', 'Falta'];
+const PADRAO = { entrada: '10:00', almoco_saida: '13:00', almoco_volta: '14:00', pausa_saida: '17:00', pausa_volta: '17:10', saida: '19:00', almoco_min: 60, pausa_min: 10, jornada_min: 480, entrada_sabado: '09:00', saida_sabado: '', tolerancia_atrasos: 2, tolerancia_pausas: 2 };
+const JUST = ['Atestado', 'Férias', 'Folga', 'Feriado', 'Afastamento', 'Falta justificada', 'Falta', 'Trabalhado'];
 const nomeTipo = (t) => TIPOS.find(([k]) => k === t)?.[1] || t;
 const UI = lembrar('ponto', { mes: null, aba: 'hoje', pessoa: '' }, ['mes', 'aba', 'pessoa']);
 const UIm = lembrar('meuponto', { mes: null }, ['mes']);
@@ -47,12 +47,12 @@ async function ligarPonto(ativo, render) {
    Usado pela promoção Primeira do dia (a janela do sábado começa no início do expediente). */
 async function formEscala(render) {
   const cfg = await config();
-  const { data: E } = await sb.from('escala_dias').select('*').gte('data', today()).order('data');
-  modal(`<h2>Escala do sábado</h2><form class="form" id="fesc">
-    <label class="f">Início do expediente aos sábados (padrão)<input type="time" id="escpad" value="${cfg.entrada_sabado || '09:00'}" required></label>
-    <div class="lsec" style="margin-top:6px">Sábados com horário diferente</div>
-    <div class="list" id="esclist">${(E || []).map((x) => `<div class="li"><div class="tx"><b class="sm">${fdy(x.data)}</b><div class="sm mut">início às ${String(x.entrada).slice(0, 5)}${x.obs ? ' · ' + esc(x.obs) : ''}</div></div><button type="button" class="btn s" data-escdel="${x.data}">Tirar</button></div>`).join('') || '<div class="sm mut">Nenhum. Todos os sábados seguem o padrão.</div>'}</div>
-    <div class="fr" style="margin-top:8px"><label class="f">Sábado<input type="date" id="escd"></label><label class="f">Início<input type="time" id="esch"></label></div>
+  const { data: E } = await sb.from('escala_dias').select('*').gte('data', addD(today(), -31)).order('data');
+  modal(`<h2>Escala e horários</h2><p class="sm mut" style="margin-top:0">Antes de ativar o ponto, as horas pagas de cada dia saem daqui: o dia com horário próprio usa esse horário; o sábado sem horário próprio usa o padrão do sábado; os outros dias, a jornada do padrão (${fmtMin(cfg.jornada_min)}). Acima de 6h desconta o almoço.</p><form class="form" id="fesc">
+    <div class="fr"><label class="f">Sábado padrão · início<input type="time" id="escpad" value="${cfg.entrada_sabado || '09:00'}" required></label><label class="f">Saída (vazio = jornada do padrão)<input type="time" id="escpads" value="${cfg.saida_sabado || ''}"></label></div>
+    <div class="lsec" style="margin-top:6px">Dias com horário diferente</div>
+    <div class="list" id="esclist">${(E || []).map((x) => `<div class="li"><div class="tx"><b class="sm">${fdy(x.data)}</b><div class="sm mut">${String(x.entrada).slice(0, 5)}${x.saida ? ' às ' + String(x.saida).slice(0, 5) : ''}${x.obs ? ' · ' + esc(x.obs) : ''}</div></div><button type="button" class="btn s" data-escdel="${x.data}">Tirar</button></div>`).join('') || '<div class="sm mut">Nenhum. Todos os sábados seguem o padrão.</div>'}</div>
+    <div class="fr" style="margin-top:8px"><label class="f">Dia<input type="date" id="escd"></label><label class="f">Início<input type="time" id="esch"></label><label class="f">Saída<input type="time" id="escs"></label></div>
     <label class="f">Observação (opcional)<input id="esco" maxlength="80" placeholder="Ex.: mutirão de fim de mês"></label>
     <div class="err" id="escerr"></div><div class="foot"><button type="button" class="btn" data-close>Fechar</button><button class="btn p">Salvar</button></div></form>`);
   document.querySelectorAll('[data-escdel]').forEach((b) => b.addEventListener('click', async () => {
@@ -62,13 +62,13 @@ async function formEscala(render) {
   $('#fesc').addEventListener('submit', async (ev) => {
     ev.preventDefault(); const err = $('#escerr');
     const { data: atual } = await sb.from('configuracoes').select('valor').eq('chave', 'ponto_horarios').maybeSingle();
-    const r1 = await sb.from('configuracoes').upsert({ chave: 'ponto_horarios', valor: { ...PADRAO, ...(atual?.valor || {}), entrada_sabado: $('#escpad').value } });
+    const r1 = await sb.from('configuracoes').upsert({ chave: 'ponto_horarios', valor: { ...PADRAO, ...(atual?.valor || {}), entrada_sabado: $('#escpad').value, saida_sabado: $('#escpads').value } });
     if (r1.error) return (err.textContent = r1.error.message);
-    const d = $('#escd').value, h = $('#esch').value;
-    if (d || h) {
-      if (!d || !h) return (err.textContent = 'Para um sábado específico, preencha a data e o horário.');
-      if (new Date(d + 'T12:00:00').getDay() !== 6) return (err.textContent = 'Essa data não é sábado.');
-      const r2 = await sb.from('escala_dias').upsert({ data: d, entrada: h, obs: $('#esco').value.trim() || null });
+    const d = $('#escd').value, h = $('#esch').value, sd = $('#escs').value;
+    if (d || h || sd) {
+      if (!d || !h) return (err.textContent = 'Para um dia específico, preencha a data e o início.');
+      if (sd && sd <= h) return (err.textContent = 'A saída precisa ser depois do início.');
+      const r2 = await sb.from('escala_dias').upsert({ data: d, entrada: h, saida: sd || null, obs: $('#esco').value.trim() || null });
       if (r2.error) return (err.textContent = r2.error.message);
     }
     toast('Escala salva.'); formEscala(render);
@@ -113,6 +113,7 @@ export function analisarPeriodo(pid, ini, fim, BAT, J, EXP, cfg, { agenteId = nu
     dias.push({ dia: d, B, ...r });
     if (r.atraso) { tot.atrasos++; tot.minAtraso += r.atraso; }
     tot.estouros += (r.estAlm ? 1 : 0) + (r.estPau ? 1 : 0);
+    if (r.semProd) tot.semProd = (tot.semProd || 0) + 1;
     if (r.falta) tot.faltas++;
     if (r.incompleto) tot.incompletos++;
     if (r.saldo != null) { tot.saldo += r.saldo; tot.trab += r.trab; tot.dias++; }
@@ -320,7 +321,7 @@ export async function paginaPonto(ctx) {
   const alertas = calcularAlertas();
   const abas = [['hoje', 'Hoje'], ['alertas', `Alertas${alertas.length ? ` (${alertas.length})` : ''}`], ['correcoes', `Correções${pendentes.length ? ` (${pendentes.length})` : ''}`], ['justificativas', 'Justificativas'], ['espelho', 'Espelho'], ['banco', 'Banco de horas']];
   const top = `<div class="top"><div><h1>Ponto</h1><div class="sub">${gere ? 'Presença, atrasos, faltas, correções e justificativas.' : ctx.perfil.perfil === 'lider' ? 'Ponto da sua equipe: ajuste batidas e decida as correções pedidas.' : 'Acompanhamento da presença.'} · ${nomeMes(mes)}</div></div>
-    <div class="ctrls">${gere ? '<button class="btn s" id="pgescala">Escala do sábado</button>' : ''}${souSto ? '<button class="btn s" id="pgdesativar" title="Para de contar faltas, atrasos e alertas">Desativar ponto</button>' : ''}<select id="pgmes">${meses().map((m) => `<option value="${m}" ${m === mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select></div></div>
+    <div class="ctrls">${gere ? '<button class="btn s" id="pgescala">Escala e horários</button>' : ''}${souSto ? '<button class="btn s" id="pgdesativar" title="Para de contar faltas, atrasos e alertas">Desativar ponto</button>' : ''}<select id="pgmes">${meses().map((m) => `<option value="${m}" ${m === mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select></div></div>
     <div class="segm mb" style="flex-wrap:wrap">${abas.map(([k, n]) => `<button data-pga="${k}" class="${UI.aba === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
   if (!P.length) return top + '<div class="card"><div class="empty">Nenhum agente, closer, suporte ou TI ativo.</div></div>';
   const corpo = { hoje: abaHoje, alertas: () => abaAlertas(alertas), correcoes: abaCorrecoes, justificativas: abaJustificativas, espelho: abaEspelho, banco: abaBanco }[UI.aba] || abaHoje;
@@ -495,19 +496,32 @@ export function acoesPonto(e, ctx, render) {
    e justificativa de improdutividade): um registro só, visto nas duas telas.
    ===================================================================================== */
 const UIp = lembrar('preponto', { mes: null, aba: 'resumo', pessoa: '' }, ['mes', 'aba', 'pessoa']);
+const todasLinhas = async (q) => { const out = []; for (let i = 0; ; i += 1000) { const { data, error } = await q().range(i, i + 999); if (error) throw error; out.push(...(data || [])); if (!data || data.length < 1000) return out; } };
 const SEM_DIA = ['Não escalado', 'Desligamento'];                 // dia que não entra na conta
 const NAO_PAGO = ['Falta'];                                       // dia sem pagamento
 let PRE = null;
+// minutos pagos no dia: horário próprio do dia (escala), senão o sábado padrão, senão a jornada
+const hm2min = (t) => { const [h, m] = String(t || '').slice(0, 5).split(':').map(Number); return h * 60 + (m || 0); };
+function minutosDia(d, X) {
+  const e = X.ESC[d], sab = dow(d) === 6;
+  const ent = e?.entrada || (sab ? X.cfg.entrada_sabado : null), sai = e?.saida || (sab && !e ? X.cfg.saida_sabado || null : null);
+  if (!ent || !sai) return X.cfg.jornada_min;
+  const bruto = hm2min(sai) - hm2min(ent); if (bruto <= 0) return X.cfg.jornada_min;
+  return bruto > 360 ? bruto - (X.cfg.almoco_min || 60) : bruto;
+}
 function diaPre(p, d, X) {
   const just = justDe(X.J, p.id, d, p.agente_id), mk = p.agente_id ? X.MK[d]?.[p.agente_id] : null, jp = p.agente_id ? X.JP[d]?.[p.agente_id] : null;
   if (mk && SEM_DIA.includes(mk)) return null;
   if (dow(d) === 0 && !just && !mk) return null;
   const mot = just || mk;
+  if (mot === 'Trabalhado') return { dia: d, st: 'Horas pagas', cls: 'ok', trab: true, min: minutosDia(d, X), jp, obs: 'lançado como trabalhado' };
+  // dia com a produtividade importada e sem nenhuma discagem do agente: não paga (precisa de um motivo)
+  if (!mot && p.agente_id && X.IMP.has(d) && !X.PD[d]?.has(p.agente_id)) return { dia: d, st: 'Sem produtividade', cls: 'co', semProd: true, min: 0, jp };
   if (mot) {
     const falta = NAO_PAGO.includes(mot);
     return { dia: d, st: mot, cls: falta ? 'co' : mot === 'Atestado' ? 'yl' : 'ln', falta, atestado: mot === 'Atestado', abono: !falta && mot !== 'Atestado', min: 0, onde: just ? 'Ponto' : 'Produtividade', jp };
   }
-  return { dia: d, st: 'Horas pagas', cls: 'ok', trab: true, min: X.cfg.jornada_min, jp };
+  return { dia: d, st: 'Horas pagas', cls: 'ok', trab: true, min: minutosDia(d, X), jp };
 }
 function periodoPre(p, ini, fim, X) {
   const dias = [], tot = { trab: 0, min: 0, faltas: 0, atestados: 0, abonos: 0, justs: 0 };
@@ -525,13 +539,15 @@ const jpTxt = (j) => j ? `${j.motivo}${j.de ? ` ${String(j.de).slice(0, 5)}${j.a
 async function paginaPrePonto(ctx) {
   const mes = UIp.mes || mesAtual(), ini = `${mes}-01`, fim = fimMes(mes);
   const cfg = await config();
-  let ps, j, mk, jp, ag;
+  let ps, j, mk, jp, ag, pd, es;
   try {
-    [ps, j, mk, jp, ag] = await Promise.all([sb.rpc('ponto_pessoas'),
+    [ps, j, mk, jp, ag, pd, es] = await Promise.all([sb.rpc('ponto_pessoas'),
       sb.from('ponto_justificativas').select('*').lte('inicio', fim).gte('fim', ini).order('inicio', { ascending: false }),
       sb.from('marcacoes_dia').select('data, agente_id, status').gte('data', ini).lte('data', fim),
       sb.from('justificativas_prod').select('*').gte('data', ini).lte('data', fim),
-      sb.from('agentes').select('id, agente_ramais(desde)')]);
+      sb.from('agentes').select('id, agente_ramais(desde)'),
+      todasLinhas(() => sb.from('produtividade_dia').select('data, agente_id, discagens, tempo').gte('data', ini).lte('data', fim)).then((d) => ({ data: d }), () => ({ data: [] })),
+      sb.from('escala_dias').select('*').gte('data', ini).lte('data', fim).then((r) => r, () => ({ data: [] }))]);
     const er = [ps, j, mk].find((r) => r.error)?.error; if (er) throw er;
   } catch (e) { return `<div class="card">Não foi possível carregar o ponto: ${esc(e.message)}</div>`; }
   const MK = {}; for (const x of mk.data || []) (MK[x.data] ??= {})[x.agente_id] = x.status;
@@ -539,11 +555,14 @@ async function paginaPrePonto(ctx) {
   // começa a contar no primeiro ramal do agente (quem entrou no meio do mês não ganha dias antes de entrar)
   const desde = Object.fromEntries((ag.data || []).map((a) => [a.id, (a.agente_ramais || []).map((r) => r.desde).filter(Boolean).sort()[0] || null]));
   const P = (ps.data || []).filter((p) => ['agente', 'closer'].includes(p.perfil)).map((p) => ({ ...p, desde: p.agente_id ? desde[p.agente_id] : null }));
-  const X = { J: j.data || [], MK, JP, cfg };
+  // produtividade: dias já importados e quem teve atividade em cada dia
+  const PD = {}, IMP = new Set(); for (const x of pd.data || []) { IMP.add(x.data); if ((x.discagens || 0) + (x.tempo || 0) > 0) (PD[x.data] ??= new Set()).add(x.agente_id); }
+  const ESC = Object.fromEntries((es.data || []).map((x) => [x.data, x]));
+  const X = { J: j.data || [], MK, JP, cfg, PD, IMP, ESC };
   const AN = Object.fromEntries(P.map((p) => [p.id, periodoPre(p, ini, fim, X)]));
   PRE = { ctx, mes, ini, fim, P, X, AN, cfg };
   const abas = [['resumo', 'Horas pagas'], ['espelho', 'Espelho'], ['justificativas', 'Faltas e atestados']];
-  const top = `<div class="top"><div><h1>Ponto</h1><div class="sub">Os agentes ainda não batem ponto. Todo dia de segunda a sábado conta como trabalhado (${fmtMin(cfg.jornada_min)} pagas), menos os dias com falta, atestado ou outro motivo. · ${nomeMes(mes)}</div></div>
+  const top = `<div class="top"><div><h1>Ponto</h1><div class="sub">Os agentes ainda não batem ponto. Todo dia de segunda a sábado conta como trabalhado, com as horas do horário do dia, menos os dias com falta, atestado, outro motivo ou sem produtividade. · ${nomeMes(mes)}</div></div>
     <div class="ctrls"><button class="btn s" id="pgescala">Escala do sábado</button><button class="btn s" id="pgativar">Ativar o ponto para todos</button><select id="ppmes2">${meses().map((m) => `<option value="${m}" ${m === mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select></div></div>
     <div class="segm mb" style="flex-wrap:wrap">${abas.map(([k, n]) => `<button data-ppa="${k}" class="${UIp.aba === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
   if (!P.length) return top + '<div class="card"><div class="empty">Nenhum agente ou closer ativo.</div></div>';
@@ -556,7 +575,7 @@ function preResumo() {
     ${P.map((p) => { const t = AN[p.id].tot; return `<tr class="clk" data-ppver="${p.id}"><td>${pessoaCel(p)}</td><td class="n">${t.trab}</td><td class="n"><b>${fmtMin(t.min)}</b></td>
       <td class="n">${t.faltas ? `<span class="tag co">${t.faltas}</span>` : 0}</td><td class="n">${t.atestados ? `<span class="tag yl">${t.atestados}</span>` : 0}</td><td class="n">${t.abonos}</td>
       <td><button class="btn s" data-ppjust="${p.id}">Lançar falta ou atestado</button></td></tr>`; }).join('')}</tbody></table></div>
-    <p class="sm mut">Dia trabalhado = ${fmtMin(cfg.jornada_min)} pagas. Faltas e atestados lançados aqui ou na Produtividade (motivo do dia) aparecem nas duas telas. Clique numa pessoa para ver o espelho.</p></div>`;
+    <p class="sm mut">Horas pagas pelo horário de cada dia (Escala e horários). Dia com a produtividade importada e sem atividade do agente não é pago até ter um motivo ("Trabalhado" paga mesmo assim). Faltas e atestados lançados aqui ou na Produtividade (motivo do dia) aparecem nas duas telas. Clique numa pessoa para ver o espelho.</p></div>`;
 }
 
 function tabelaPre(A) {
