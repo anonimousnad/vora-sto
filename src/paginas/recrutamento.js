@@ -134,7 +134,7 @@ function verCandidato(c, render) {
   const prox = c.situacao === 'ativo' ? (c.etapa < t.etapas.length - 1 ? String(c.etapa + 1) : 'cont') : null;
   const rot = { etapa: 'Mudou de etapa', aprovado: 'Aprovado', reprovado: 'Saiu do processo', contratado: 'Contratado', comentario: 'Comentário', feedback: 'Feedback' };
   modal(`<div class="row" style="gap:10px"><span class="av">${esc(ini(c.nome))}</span><div><h2 style="margin:0">${esc(c.nome)}</h2><div class="sm mut">${esc(nomeCol(t, k))}${c.contato ? ' · ' + esc(c.contato) : ''}${c.origem ? ' · ' + esc(c.origem) : ''}${c.indicado_por ? ' (' + esc(c.indicado_por) + ')' : ''}</div></div><span class="sp"></span>${GER ? '<button class="btn s" id="rscedt">Editar</button>' : ''}</div>
-    ${c.situacao === 'ativo' ? `<div class="row" style="gap:8px;margin:14px 0 4px;flex-wrap:wrap"><button class="btn p" id="rsapr">${prox === 'cont' ? (GER ? 'Aprovar e contratar' : 'Aprovar') : `Aprovar → ${esc(t.etapas[+prox])}`}</button><button class="btn" id="rsrep">Reprovar ou desistência</button></div>` : c.situacao === 'fora' ? `<p class="sm"><span class="tag ln">fora do processo</span> ${esc(c.motivo || '')}</p>` : `<div class="row" style="gap:8px;margin:12px 0 4px"><span class="tag ok">contratado</span><span class="sm">cadastrado como agente</span><span class="sp"></span>${EU.perfil === 'suporte' ? '<button class="btn s" id="rsadm">Link de admissão</button>' : ''}</div>`}
+    ${c.situacao === 'ativo' ? `<div class="row" style="gap:8px;margin:14px 0 4px;flex-wrap:wrap"><button class="btn p" id="rsapr">${prox === 'cont' ? (GER ? 'Aprovar e contratar' : 'Aprovar') : `Aprovar → ${esc(t.etapas[+prox])}`}</button><button class="btn" id="rsrep">Reprovar ou desistência</button>${GER ? '<button class="btn" id="rstrl">Link do treinamento</button>' : ''}</div>` : c.situacao === 'fora' ? `<p class="sm"><span class="tag ln">fora do processo</span> ${esc(c.motivo || '')}</p>` : `<div class="row" style="gap:8px;margin:12px 0 4px"><span class="tag ok">contratado</span><span class="sm">cadastrado como agente</span><span class="sp"></span>${EU.perfil === 'suporte' ? '<button class="btn s" id="rsadm">Link de admissão</button>' : ''}</div>`}
     <form class="form" id="frsev" style="margin-top:12px"><div class="row" style="gap:8px"><select id="rsevt" style="max-width:160px"><option value="comentario">Comentário</option><option value="feedback">Feedback</option></select><span class="sp"></span></div>
       <textarea id="rsevx" rows="2" placeholder="Escreva um comentário ou feedback sobre o candidato"></textarea><div class="row"><span class="sp"></span><button class="btn s p">Enviar</button></div></form>
     <div class="rstl">${evs.map((e) => `<div class="${e.tipo}"><div class="sm"><b>${rot[e.tipo]}${e.data ? ' do treinamento · ' + fdy(e.data) : ''}</b> ${tagAv(e.avaliacao)} <span class="mut">· ${esc(e.autor_nome || '')} · ${fdt(new Date(e.criado_em).toLocaleString('sv').replace(' ', 'T'))}</span>${e.autor === EU.id || GER ? ` <button class="lgh" data-rsevdel="${e.id}">apagar</button>` : ''}</div>${e.texto ? `<div>${esc(e.texto).replace(/\n/g, '<br>')}</div>` : ''}</div>`).join('') || '<p class="sm mut">Sem histórico ainda.</p>'}</div>
@@ -143,6 +143,7 @@ function verCandidato(c, render) {
   $('#rsadm')?.addEventListener('click', () => linkParaCandidato(c));
   $('#rsapr')?.addEventListener('click', async () => { if (prox === 'cont' && !GER) { await evento(c.id, 'aprovado', `Aprovado em ${t.etapas[c.etapa]} (aguardando contratação)`); toast('Aprovação registrada.'); closeM(); return render(); } closeM(); moverPara(c, prox, render); });
   $('#rsrep')?.addEventListener('click', () => formFora(c, render));
+  $('#rstrl')?.addEventListener('click', () => linkTreinamento(c));
   $('#frsev').addEventListener('submit', async (ev) => {
     ev.preventDefault(); const tx = $('#rsevx').value.trim(); if (!tx) return;
     const { error } = await evento(c.id, $('#rsevt').value, tx); if (error) return toast(error.message);
@@ -151,18 +152,30 @@ function verCandidato(c, render) {
   document.querySelector('.rstl').addEventListener('click', async (ev) => { const id = ev.target.closest('[data-rsevdel]')?.dataset.rsevdel; if (!id) return; const { error } = await sb.from('candidato_eventos').delete().eq('id', id); if (error) return toast(error.message); await render(); const c2 = C.find((x) => x.id === c.id); if (c2) verCandidato(c2, render); });
 }
 
+/* login temporário do candidato: link individual de primeiro acesso à área de treinamento */
+async function linkTreinamento(c) {
+  const { data: tk, error } = await sb.rpc('criar_convite_candidato', { p_candidato: c.id });
+  if (error) return toast(error.message);
+  const url = `${location.origin}${location.pathname}#/primeiro-acesso?t=${tk}`;
+  modal(`<h2>Link do treinamento · ${esc(c.nome)}</h2><p class="sm mut" style="margin-top:0">Envie só para esta pessoa. Ela cria a senha e entra na Área de treinamento (ata de presença, pastas dos dias e bloco de notas). Se sair do processo, o acesso é bloqueado na hora; se for contratada, o mesmo login vira login de agente.</p>
+    <div class="fulk"><input readonly id="rstrv" value="${esc(url)}"><button class="btn p s" id="rstrc">Copiar</button><a class="btn s" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`Olá, ${c.nome.split(' ')[0]}! Este é o seu acesso à área de treinamento da VORA. Crie sua senha por este link: ${url}`)}">WhatsApp</a></div>
+    <div class="sm mut">O link vale uma vez. Se perder, gere outro.</div><div class="foot"><button class="btn" data-close>Fechar</button></div>`);
+  $('#rstrc').addEventListener('click', async () => { try { await navigator.clipboard.writeText(url); toast('Link copiado.'); } catch { $('#rstrv').select(); } });
+}
+
 function formTurma(render, t) {
   modal(`<h2>${t ? 'Editar turma' : 'Nova turma'}</h2><form class="form" id="frst">
     <label class="f">Nome<input id="rstn" required maxlength="80" value="${esc(t?.nome || '')}" placeholder="Ex.: Turma 12 · janeiro"></label>
     <div class="fr"><label class="f">Equipe de destino<select id="rste"><option value="">—</option>${EQ.map((e) => `<option value="${e.id}" ${t?.equipe_id === e.id ? 'selected' : ''}>${esc(e.nome)}</option>`).join('')}</select></label>
     <label class="f">Início<input type="date" id="rsti" value="${t?.inicio || ''}"></label></div>
+    <label class="f">Ajuda de custo por dia de treinamento (R$)<input type="number" id="rsta" min="0" step="0.01" value="${t?.ajuda_dia ?? ''}" placeholder="Ex.: 50"><small class="mut">Vai para a ata de presença; o Financeiro paga por presença.</small></label>
     <div class="f"><span>Heads responsáveis</span><div class="chips" style="margin-top:6px">${LID.map((l) => `<label class="chip nb" style="cursor:pointer"><input type="checkbox" name="rsth" value="${l.id}" ${t?.heads?.includes(l.id) ? 'checked' : ''} style="margin:0 6px 0 0">${esc(l.nome)}</label>`).join('') || '<span class="sm mut">Nenhum head cadastrado.</span>'}</div></div>
     ${t ? '' : '<label class="f">Quantas etapas<input type="number" id="rstq" min="1" max="12" value="5"><small class="mut">Começam como "Etapa 1, Etapa 2…" e dá para renomear depois em Etapas.</small></label>'}
     <div class="err" id="rsterr"></div><div class="foot">${t ? '<button type="button" class="btn dng" id="rstdel">Excluir turma</button>' : ''}<button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
   $('#rstdel')?.addEventListener('click', async () => { if (!confirm(`Excluir a turma ${t.nome}, os candidatos e os feedbacks?`)) return; const { error } = await sb.from('turmas').delete().eq('id', t.id); if (error) return toast(error.message); UI.turma = null; closeM(); render(); });
   $('#frst').addEventListener('submit', async (ev) => {
     ev.preventDefault(); const nome = $('#rstn').value.trim(); if (!nome) return ($('#rsterr').textContent = 'Dê um nome.');
-    const dados = { nome, equipe_id: $('#rste').value || null, inicio: $('#rsti').value || null, heads: [...document.querySelectorAll('[name=rsth]:checked')].map((x) => x.value) };
+    const dados = { nome, equipe_id: $('#rste').value || null, inicio: $('#rsti').value || null, ajuda_dia: $('#rsta').value === '' ? null : +$('#rsta').value, heads: [...document.querySelectorAll('[name=rsth]:checked')].map((x) => x.value) };
     if (!t) { const q = Math.min(12, Math.max(1, +$('#rstq').value || 5)); dados.etapas = [...Array(q)].map((_, i) => `Etapa ${i + 1}`); }
     const r = t ? await sb.from('turmas').update(dados).eq('id', t.id) : await sb.from('turmas').insert(dados).select('id').single();
     if (r.error) return ($('#rsterr').textContent = r.error.message);

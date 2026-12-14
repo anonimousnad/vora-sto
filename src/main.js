@@ -1,4 +1,5 @@
 /* VORA STO · entrada do sistema: login, primeiro acesso, menu por perfil e rotas */
+import { paginaTreinamento, acoesTreinamento } from './paginas/treinamento.js';
 import { carregarTitulos } from './titulo.js';
 import './styles.css';
 import { sb, configurado, loginDe, emailDe, REGRAS, PERFIS } from './sb.js';
@@ -42,13 +43,13 @@ import { paginaProdutividade, paginaImportacoes, paginaPendencias, acoesProdutiv
 const ROTAS = [
   ['eu', 'Meu perfil', 'lid'], ['minhaequipe', 'Equipe', 'lid'], ['minhaprod', 'Minha produtividade', 'prod'], ['resultados', 'Dashboard', 'star'], ['financeiro', 'Financeiro', 'rel'], ['head', 'Meu perfil', 'lid'], ['folha', 'Folha', 'check'], ['caixa', 'Caixa', 'rel'], ['confirmacao', 'Confirmação salarial', 'check'], ['promocoes', 'Promoções', 'star'], ['pote', 'Pote de ouro', 'star'], ['painel', 'Resumo', 'painel'], ['produtividade', 'Produtividade', 'prod'],
   ['importacoes', 'Importações', 'imp'], ['feedbacks', 'Feedbacks', 'fb'], ['habilidades', 'Habilidades', 'hab'],
-  ['ligacoes', 'Ligações', 'audio'], ['tarefas', 'Tarefas', 'check'], ['meusfeedbacks', 'Feedbacks', 'fb'], ['minhasocorrencias', 'Ocorrências', 'qual'], ['qualidade', 'Qualidade e auditorias', 'qual'], ['recrutamento', 'Recrutamento', 'lid'], ['funcionarios', 'Funcionários', 'lid'], ['agente', 'Agentes', 'lid'], ['inventario', 'Inventário', 'box'], ['ponto', 'Meu ponto', 'clock'], ['pontogestao', 'Ponto', 'clock'],
+  ['ligacoes', 'Ligações', 'audio'], ['tarefas', 'Tarefas', 'check'], ['meusfeedbacks', 'Feedbacks', 'fb'], ['minhasocorrencias', 'Ocorrências', 'qual'], ['qualidade', 'Qualidade e auditorias', 'qual'], ['recrutamento', 'Recrutamento', 'lid'], ['treinamento', 'Treinamento', 'hab'], ['funcionarios', 'Funcionários', 'lid'], ['agente', 'Agentes', 'lid'], ['inventario', 'Inventário', 'box'], ['ponto', 'Meu ponto', 'clock'], ['pontogestao', 'Ponto', 'clock'],
   ['relatorios', 'Relatórios', 'rel'], ['configuracoes', 'Configurações', 'cfg'],
 ];
 const GRUPOS = [
   ['Ponto', ['ponto', 'pontogestao']],
   ['Resultado', ['eu', 'minhaequipe', 'minhaprod', 'resultados', 'pote', 'financeiro', 'head', 'painel', 'produtividade']],
-  ['Pessoas', ['feedbacks', 'eu', 'agente', 'tarefas', 'meusfeedbacks', 'minhasocorrencias', 'ligacoes', 'habilidades', 'qualidade', 'recrutamento', 'funcionarios']],
+  ['Pessoas', ['feedbacks', 'eu', 'agente', 'tarefas', 'meusfeedbacks', 'minhasocorrencias', 'ligacoes', 'habilidades', 'qualidade', 'recrutamento', 'treinamento', 'funcionarios']],
   ['Gestão', ['caixa', 'folha', 'confirmacao', 'promocoes', 'inventario', 'importacoes', 'relatorios', 'configuracoes']],
 ];
 
@@ -132,6 +133,7 @@ async function pagina(r) {
   if (r === 'inventario') return paginaInventario(ctx);
   if (r === 'ponto') return paginaMeuPonto(ctx);
   if (r === 'pontogestao') return paginaPonto(ctx);
+  if (r === 'treinamento') return paginaTreinamento(ctx);
   if (r === 'meusfeedbacks') return paginaMeusFeedbacks(ctx);
   if (r === 'minhasocorrencias') return paginaMinhasOcorrencias(ctx);
   if (r === 'feedbacks') return paginaFeedbacks(ctx);
@@ -141,7 +143,12 @@ async function pagina(r) {
   if (r === 'relatorios') return paginaRelatorios(ctx);
   if (r === 'ligacoes') return paginaLigacoes(ctx);
   if (r === 'head') return paginaHead(ctx);
-  if (r === 'eu') return paginaEu(ctx);
+  if (r === 'eu') {
+    // veio do treinamento e foi contratado: ficha de admissão para preencher no topo do Meu perfil
+    const adm = ctx.perfil.perfil === 'agente' && ctx.perfil.candidato_id ? (await sb.rpc('admissao_pendente').then((x) => x.data, () => false)) : false;
+    const faixa = adm ? `<div class="card mb" style="border:2px solid var(--co)"><div class="row" style="gap:12px;flex-wrap:wrap"><div style="flex:1;min-width:220px"><h2 style="margin:0">Parabéns, você foi aprovado(a)!</h2><div class="sm mut">Preencha a sua ficha de contratação para concluir a admissão.</div></div><button class="btn p" id="minhaadm">Preencher ficha de contratação</button></div></div>` : '';
+    return faixa + await paginaEu(ctx);
+  }
   if (r === 'tarefas') return paginaTarefas(ctx);
   if (r === 'financeiro') return paginaFinanceiro(ctx);
   if (r === 'promocoes') return paginaPromocoes(ctx);
@@ -223,6 +230,7 @@ export async function render() {
 }
 
 /* ---------------- eventos ---------------- */
+document.addEventListener('submit', (e) => { if (e.target.id === 'ftata') acoesTreinamento(e, ctx, render); });
 document.addEventListener('submit', async (e) => {
   const f = e.target;
   if (f.id === 'flogin') {
@@ -263,6 +271,7 @@ document.addEventListener('submit', async (e) => {
 });
 
 document.addEventListener('input', (e) => {
+  acoesTreinamento(e, ctx, render);
   acoesCaixa(e, ctx, render);
   acoesLigacoes(e, ctx, render); acoesHead(e, ctx, render); acoesEu(e, ctx, render); acoesInventario(e, ctx, render); acoesMeuPonto(e, ctx, render); acoesPonto(e, ctx, render);
   if (e.target.id === 'ps1' || e.target.id === 'ps2') { atualizaRegras($('#pwr1'), $('#ps1').value, $('#ps2').value); if ($('#perr')) $('#perr').textContent = ''; }
@@ -272,6 +281,11 @@ document.addEventListener('click', async (e) => {
   const t = e.target.closest('button,a,[data-close],[data-pag],[data-mv],[data-ficha],[data-fnp],[data-rsc],[data-fu],[data-mfb],[data-moc],[data-iv],[data-pgver],[data-fsver],summary');
   if (!t) return;
   if (t.matches('[data-close]') || e.target.id === 'ov') { closeM(); return; }
+  if (t.id === 'minhaadm') {
+    const { data: tk, error } = await sb.rpc('minha_admissao');
+    if (error || !tk) return toast(error?.message || 'A ficha já foi enviada.');
+    location.hash = 'admissao?t=' + tk; return;
+  }
   if (t.id === 'sair' && demoAtivo()) return sairDemo();
   if (t.id === 'sair') { esquecerTelas(); await sb.auth.signOut(); ctx.perfil = null; location.hash = 'login'; render(); return; }
   if (t.id === 'colbtn') { ctx.col = !ctx.col; localStorage.setItem('sto.col', ctx.col ? '1' : '0'); document.querySelector('.shell')?.classList.toggle('col', ctx.col); return; }
@@ -300,6 +314,7 @@ document.addEventListener('click', async (e) => {
   acoesRecrutamento(e, ctx, render);
   acoesFuncionarios(e, ctx, render);
   acoesMeus(e, ctx, render);
+  acoesTreinamento(e, ctx, render);
   acoesMinhaProd(e, ctx, render);
   acoesInventario(e, ctx, render);
   acoesMeuPonto(e, ctx, render); acoesPonto(e, ctx, render);
@@ -308,7 +323,7 @@ document.addEventListener('click', async (e) => {
   acoesCaixa(e, ctx, render);
   acoesPagamento(e, ctx, render);
 });
-document.addEventListener('change', (e) => { acoesCaixa(e, ctx, render); acoesLigacoes(e, ctx, render); acoesHead(e, ctx, render); acoesEu(e, ctx, render); acoesTarefas(e, ctx, render); acoesFinanceiro(e, ctx, render); acoesPromocoes(e, ctx, render); acoesPote(e, ctx, render); acoesRecrutamento(e, ctx, render); acoesFuncionarios(e, ctx, render); acoesFolha(e, ctx, render); acoesProdutividade(e, ctx, render); acoesResultados(e, ctx, render); acoesResumo(e, ctx, render); acoesHabilidades(e, ctx, render); acoesAgente(e, ctx, render); acoesRelatorios(e, ctx, render); acoesInventario(e, ctx, render); acoesMeuPonto(e, ctx, render); acoesPonto(e, ctx, render); });
+document.addEventListener('change', (e) => { acoesTreinamento(e, ctx, render); acoesCaixa(e, ctx, render); acoesLigacoes(e, ctx, render); acoesHead(e, ctx, render); acoesEu(e, ctx, render); acoesTarefas(e, ctx, render); acoesFinanceiro(e, ctx, render); acoesPromocoes(e, ctx, render); acoesPote(e, ctx, render); acoesRecrutamento(e, ctx, render); acoesFuncionarios(e, ctx, render); acoesFolha(e, ctx, render); acoesProdutividade(e, ctx, render); acoesResultados(e, ctx, render); acoesResumo(e, ctx, render); acoesHabilidades(e, ctx, render); acoesAgente(e, ctx, render); acoesRelatorios(e, ctx, render); acoesInventario(e, ctx, render); acoesMeuPonto(e, ctx, render); acoesPonto(e, ctx, render); });
 $('#ov').addEventListener('click', (e) => { if (e.target.id === 'ov') closeM(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeM(); else if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.fq[data-ficha]')) { e.preventDefault(); acoesEquipes(e); } });
 window.addEventListener('hashchange', render);

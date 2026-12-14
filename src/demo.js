@@ -4,7 +4,7 @@
 
 export const PERFIS_DEMO = [
   ['lider', 'Head (equipe ALFA)'], ['diretoria', 'Diretoria'], ['closer', 'Closer'], ['agente', 'Agente'],
-  ['suporte', 'Suporte'], ['financeiro', 'Financeiro'],
+  ['suporte', 'Suporte'], ['financeiro', 'Financeiro'], ['candidato', 'Candidato em treinamento'],
 ];
 export const demoAtivo = () => { try { return sessionStorage.getItem('sto.demo') || ''; } catch { return ''; } };
 export function entrarDemo(perfil) { Object.keys(sessionStorage).filter((x) => x.startsWith('sto.ui.') || x === 'sto.ficha').forEach((x) => sessionStorage.removeItem(x)); sessionStorage.setItem('sto.demo', perfil); location.hash = ''; location.reload(); }
@@ -19,9 +19,17 @@ async function base() {
   DB = d.tabelas; POTE = d.pote;
   const p = demoAtivo();
   DB.perfis = [{ id: UID, nome: 'Demonstração', login: 'demo', perfil: p, ativo: true, reserva: false,
-    lideranca_id: p === 'lider' ? 'L1' : null, agente_id: p === 'agente' ? 'a0' : p === 'closer' ? 'c1' : null }];
+    lideranca_id: p === 'lider' ? 'L1' : null, agente_id: p === 'agente' ? 'a0' : p === 'closer' ? 'c1' : null, candidato_id: p === 'candidato' ? 'eu' : null }];
   if (p === 'lider') DB.funcionarios = (DB.funcionarios || []).filter((f) => f.equipe_id === 'tit');
   gerarPonto(p);
+  // treinamento: materiais de exemplo e uma presença de outro candidato para a ata
+  DB.treino_materiais = [
+    { id: 'tm1', dia: 1, tipo: 'apresentacao', titulo: 'Boas-vindas e cultura VORA', texto: 'Tópicos: quem somos, como funciona a operação, metas e promoções.', ordem: 0 },
+    { id: 'tm2', dia: 1, tipo: 'atividade', titulo: 'Atividade 1 · Escuta de ligação', texto: 'Ouça a ligação de exemplo e anote 3 pontos fortes e 1 ponto a melhorar no bloco de notas.', ordem: 1 },
+    { id: 'tm3', dia: 2, tipo: 'apresentacao', titulo: 'Contorno de objeções', texto: 'Tópicos: preço, tempo, confiança e concorrência.', ordem: 0 },
+  ];
+  DB.treino_presencas = [{ id: 'tp1', candidato_id: 'cx', turma_id: 'tx', dia: 1, data: new Date().toLocaleDateString('sv'), nome_completo: 'Maria Exemplo da Silva', whatsapp: '(81) 98888-0000', pix: 'maria@exemplo.com', valor: 50, pago_em: null }];
+  DB.treino_notas = [];
   // férias que terminam hoje: para a demonstração do aviso de volta
   { const h = new Date(), i = new Date(h); i.setDate(h.getDate() - 9); (DB.ferias ??= []).push({ id: 'vhoje', funcionario_id: 'f2', tipo: 'gozo', status: 'confirmada', inicio: i.toLocaleDateString('sv'), fim: h.toLocaleDateString('sv'), dias: 10 }); }
   return DB;
@@ -109,6 +117,8 @@ const resp = (corpo, st = 200, extra = {}) => new Response(corpo === undefined ?
 function rpc(nome, b) {
   const p = demoAtivo();
   switch (nome) {
+    case 'assinar_presenca': { const P = tab('treino_presencas').filter((x) => x.candidato_id === 'eu'); const hoje = new Date().toLocaleDateString('sv'); if (P.some((x) => x.data === hoje)) return { __erro: 'Você já assinou a presença de hoje.' }; const dia = P.length + 1; tab('treino_presencas').push({ id: 'tp' + Date.now(), candidato_id: 'eu', turma_id: 'tx', dia, data: hoje, nome_completo: b.p_nome, whatsapp: b.p_whatsapp, pix: b.p_pix, valor: 50 }); return dia; }
+    case 'admissao_pendente': return false;
     case 'agora': return new Date().toISOString();
     case 'pote_ganho': { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7); return [{ semana: d.toLocaleDateString('sv'), equipe: 'ALFA', cofre: 350, minha: !['admin', 'diretoria', 'suporte'].includes(DB.perfis[0].perfil) }]; }
     case 'lider_semana': { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7); const eu = DB.perfis[0]; return [{ agente_id: 'a0', nome: (tab('agentes').find((x) => x.id === 'a0') || {}).nome || 'Bianca Prado', feminino: null, contas: 6, semana: d.toLocaleDateString('sv'), voce: eu.agente_id === 'a0' }]; }

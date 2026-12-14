@@ -57,7 +57,7 @@ const TELA = {
 const FIM = 'Avisos aparecem no canto da tela quando chega algo para você: tarefa nova, ligação, demonstrativo ou venda fechada. Para rever este tour, use o botão "Tour" no rodapé do menu.';
 
 const chave = (p) => 'sto.tour.' + p.id;
-export function tourPendente(p) { try { return !sessionStorage.getItem('sto.demo') && !localStorage.getItem(chave(p)); } catch { return false; } }
+export function tourPendente(p) { if (p?.perfil === 'candidato') return false; try { return !sessionStorage.getItem('sto.demo') && !localStorage.getItem(chave(p)); } catch { return false; } }
 
 export function iniciarTour(ctx, rotulo) {
   const p = ctx.perfil; if (!p) return;
