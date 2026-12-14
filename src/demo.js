@@ -4,7 +4,7 @@
 
 export const PERFIS_DEMO = [
   ['lider', 'Head (equipe ALFA)'], ['diretoria', 'Diretoria'], ['closer', 'Closer'], ['agente', 'Agente'],
-  ['suporte', 'Suporte'], ['financeiro', 'Financeiro'], ['candidato', 'Candidato em treinamento'],
+  ['suporte', 'Suporte'], ['financeiro', 'Financeiro'], ['ti', 'T.I.'], ['candidato', 'Candidato em treinamento'],
 ];
 export const demoAtivo = () => { try { return sessionStorage.getItem('sto.demo') || ''; } catch { return ''; } };
 export function entrarDemo(perfil) { Object.keys(sessionStorage).filter((x) => x.startsWith('sto.ui.') || x === 'sto.ficha').forEach((x) => sessionStorage.removeItem(x)); sessionStorage.setItem('sto.demo', perfil); location.hash = ''; location.reload(); }
@@ -38,6 +38,9 @@ async function base() {
   ];
   DB.treino_presencas = [{ id: 'tp1', candidato_id: 'cx', turma_id: 'tx', dia: 1, data: new Date().toLocaleDateString('sv'), nome_completo: 'Maria Exemplo da Silva', whatsapp: '(81) 98888-0000', pix: 'maria@exemplo.com', valor: 50, pago_em: null }];
   DB.treino_notas = [];
+  DB.chamados = [{ id: 1, aberto_por: 'u4', aberto_nome: 'Agente Exemplo', categoria: 'Headset e áudio', prioridade: 'Urgente', titulo: 'Headset sem som no ramal', descricao: 'Desde a volta do almoço o cliente não me ouve.', status: 'aberto', criado_em: new Date(Date.now() - 36e5).toISOString() },
+    { id: 2, aberto_por: UID, aberto_nome: 'Demonstração', categoria: 'Sistema VORA STO', prioridade: 'Normal', titulo: 'Não aparece minha produtividade de ontem', status: 'resolvido', atendente_nome: 'T.I. Exemplo', resposta: 'A importação de ontem foi feita hoje cedo; já aparece.', criado_em: new Date(Date.now() - 864e5).toISOString(), resolvido_em: new Date(Date.now() - 6e7).toISOString() }];
+  DB.funcionario_movimentos = [];
   DB.class_perguntas = [
     ...[['Quando o cliente diz "tá caro", o primeiro passo é…', ['Entender com o que ele está comparando', 'Dar desconto na hora', 'Mudar de assunto'], 0], ['Objeção é, na maioria das vezes…', ['Um pedido de mais informação', 'Um não definitivo', 'Falta de educação'], 0], ['Antes de responder uma objeção, você deve…', ['Ouvir até o fim e confirmar o que entendeu', 'Interromper para ganhar tempo', 'Repetir o preço'], 0], ['O que mostra que você ouviu o cliente?', ['Resumir o que ele disse', 'Falar mais alto', 'Ler o roteiro'], 0], ['Responder rápido demais a uma objeção…', ['Passa a impressão de que você não ouviu', 'Sempre fecha a venda', 'É obrigatório'], 0]].flatMap((q) => [q, q, q, q, q]).slice(0, 22).map(([e, o, c], i) => ({ id: 'qp' + i, material_id: 'cm1', enunciado: e + (i >= 5 ? ` (${Math.floor(i / 5) + 1})` : ''), opcoes: o, correta: c })),
   ];
@@ -146,6 +149,9 @@ function rpc(nome, b) {
   switch (nome) {
     case 'assinar_presenca': { const P = tab('treino_presencas').filter((x) => x.candidato_id === 'eu'); const hoje = new Date().toLocaleDateString('sv'); if (P.some((x) => x.data === hoje)) return { __erro: 'Você já assinou a presença de hoje.' }; const dia = P.length + 1; tab('treino_presencas').push({ id: 'tp' + Date.now(), candidato_id: 'eu', turma_id: 'tx', dia, data: hoje, nome_completo: b.p_nome, whatsapp: b.p_whatsapp, pix: b.p_pix, valor: 50 }); return dia; }
     case 'admissao_pendente': return false;
+    case 'aplicar_movimentos': return 0;
+    case 'ti_contas': return [{ id: 'u4', nome: 'Agente Exemplo', login: 'agente.exemplo', perfil: 'agente', ativo: true, equipe: 'ALFA', protegida: false }, { id: 'u1', nome: 'Head Exemplo', login: 'head.exemplo', perfil: 'lider', ativo: true, equipe: 'ALFA', protegida: false }, { id: 'ux', nome: 'Diretoria Exemplo', login: 'dir', perfil: 'diretoria', ativo: true, equipe: null, protegida: true }];
+    case 'ti_conta_ativa': return null;
     case 'class_quiz_qtd': { const m = {}; for (const q of tab('class_perguntas')) m[q.material_id] = (m[q.material_id] || 0) + 1; const cria = ['admin', 'suporte', 'lider', 'diretoria'].includes(DB.perfis[0].perfil); return Object.entries(m).filter(([, qtd]) => cria || qtd >= 20).map(([material_id, qtd]) => ({ material_id, qtd })); }
     case 'class_meus': { const pr = tab('class_progresso').filter((x) => x.perfil_id === UID && x.concluido_em).length * 10; const best = {}; for (const t of tab('class_tentativas')) if (t.acertos != null) best[t.material_id] = Math.max(best[t.material_id] || 0, t.acertos); const pf = DB.perfis[0].perfil; return { pontos: pr + Object.values(best).reduce((s, x) => s + x * 5, 0), obrigatorios: tab('treino_cursos').filter((c) => !c.inicial && c.publicado && (c.obrig_perfis || []).includes(pf)).map((c) => ({ curso_id: c.id, prazo: c.prazo })) }; }
     case 'class_marcar': { const P = tab('class_progresso'); let r = P.find((x) => x.perfil_id === UID && x.material_id === b.p_material); if (!r) { r = { perfil_id: UID, material_id: b.p_material, pct: 0 }; P.push(r); } r.pct = Math.max(r.pct, b.p_pct); if (r.pct >= 100 && !r.concluido_em) r.concluido_em = new Date().toISOString(); r.atualizado_em = new Date().toISOString(); return r.pct; }

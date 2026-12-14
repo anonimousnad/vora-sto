@@ -2,6 +2,7 @@
 import { paginaDocumentos, acoesDocumentos } from './paginas/documentos.js';
 import { paginaTreinamento, acoesTreinamento, telaApresentacao } from './paginas/treinamento.js';
 import { paginaClass, acoesClass, posClass } from './paginas/vora_class.js';
+import { paginaChamados, paginaTiAcessos, acoesChamados } from './paginas/chamados.js';
 import { carregarTitulos } from './titulo.js';
 import './styles.css';
 import { sb, configurado, loginDe, emailDe, REGRAS, PERFIS } from './sb.js';
@@ -46,13 +47,13 @@ const ROTAS = [
   ['eu', 'Meu perfil', 'lid'], ['minhaequipe', 'Equipe', 'lid'], ['minhaprod', 'Minha produtividade', 'prod'], ['resultados', 'Dashboard', 'star'], ['financeiro', 'Financeiro', 'rel'], ['head', 'Meu perfil', 'lid'], ['folha', 'Folha', 'check'], ['caixa', 'Caixa', 'rel'], ['confirmacao', 'Confirmação salarial', 'check'], ['promocoes', 'Promoções', 'star'], ['pote', 'Pote de ouro', 'star'], ['painel', 'Resumo', 'painel'], ['produtividade', 'Produtividade', 'prod'],
   ['importacoes', 'Importações', 'imp'], ['feedbacks', 'Feedbacks', 'fb'], ['habilidades', 'Habilidades', 'hab'],
   ['ligacoes', 'Ligações', 'audio'], ['tarefas', 'Tarefas', 'check'], ['meusfeedbacks', 'Feedbacks', 'fb'], ['minhasocorrencias', 'Ocorrências', 'qual'], ['qualidade', 'Qualidade e auditorias', 'qual'], ['recrutamento', 'Recrutamento e treinamento', 'lid'], ['treinamento', 'Treinamento', 'hab'], ['class', 'Vora Class', 'hab'], ['documentos', 'Documentos', 'rel'], ['funcionarios', 'Funcionários', 'lid'], ['agente', 'Agentes', 'lid'], ['inventario', 'Inventário', 'box'], ['ponto', 'Meu ponto', 'clock'], ['pontogestao', 'Ponto', 'clock'],
-  ['relatorios', 'Relatórios', 'rel'], ['configuracoes', 'Configurações', 'cfg'],
+  ['relatorios', 'Relatórios', 'rel'], ['configuracoes', 'Configurações', 'cfg'], ['chamados', 'Chamados', 'cfg'], ['tiacessos', 'Acessos e contas', 'lid'],
 ];
 const GRUPOS = [
   ['Ponto', ['ponto', 'pontogestao']],
   ['Resultado', ['eu', 'minhaequipe', 'minhaprod', 'resultados', 'pote', 'financeiro', 'head', 'painel', 'produtividade']],
   ['Pessoas', ['feedbacks', 'eu', 'agente', 'tarefas', 'meusfeedbacks', 'minhasocorrencias', 'ligacoes', 'habilidades', 'qualidade', 'recrutamento', 'treinamento', 'class', 'funcionarios']],
-  ['Gestão', ['caixa', 'folha', 'confirmacao', 'promocoes', 'documentos', 'inventario', 'importacoes', 'relatorios', 'configuracoes']],
+  ['Gestão', ['caixa', 'folha', 'confirmacao', 'promocoes', 'documentos', 'inventario', 'importacoes', 'relatorios', 'configuracoes', 'tiacessos', 'chamados']],
 ];
 
 // heads, diretoria e STO: grupos por assunto, que abrem e fecham (o estado fica guardado)
@@ -62,7 +63,7 @@ const GRUPOS_GESTAO = [
   ['Desenvolvimento', ['feedbacks', 'qualidade', 'habilidades', 'class']],
   ['Pessoas', ['eu', 'agente', 'funcionarios', 'recrutamento']],
   ['Financeiro', ['financeiro', 'folha', 'caixa', 'confirmacao', 'promocoes']],
-  ['Organização', ['tarefas', 'inventario', 'configuracoes']],
+  ['Organização', ['tarefas', 'inventario', 'chamados', 'configuracoes']],
 ];
 // telas que viraram abas de outra: some do menu quando a principal está liberada e ganha a faixa de abas no topo
 const FAMILIAS = [
@@ -170,6 +171,8 @@ async function pagina(r) {
   if (r === 'pontogestao') return paginaPonto(ctx);
   if (r === 'treinamento') return paginaTreinamento(ctx);
   if (r === 'class') return paginaClass(ctx);
+  if (r === 'chamados') return paginaChamados(ctx);
+  if (r === 'tiacessos') return paginaTiAcessos(ctx);
   if (r === 'documentos') return paginaDocumentos(ctx);
   if (r === 'meusfeedbacks') return paginaMeusFeedbacks(ctx);
   if (r === 'minhasocorrencias') return paginaMinhasOcorrencias(ctx);
@@ -215,6 +218,8 @@ async function carregarPerfil() {
   ctx.sessao = session;
   ctx.perfil = null;
   if (!session) return;
+  // mudanças de setor com data de hoje (ex.: agente que passa para o T.I.) entram antes de ler o perfil
+  if (!demoAtivo()) await sb.rpc('aplicar_movimentos').then(() => {}, () => {});
   const { data } = await sb.from('perfis').select('*').eq('id', session.user.id).maybeSingle();
   if (data && data.ativo) ctx.perfil = data;
   ctx.escopo = null; ctx.equipeLider = null;
@@ -364,7 +369,7 @@ document.addEventListener('click', async (e) => {
   acoesRecrutamento(e, ctx, render);
   acoesFuncionarios(e, ctx, render);
   acoesMeus(e, ctx, render);
-  acoesTreinamento(e, ctx, render); acoesClass(e, ctx, render);
+  acoesTreinamento(e, ctx, render); acoesClass(e, ctx, render); acoesChamados(e, ctx, render);
   acoesDocumentos(e, ctx, render);
   acoesMinhaProd(e, ctx, render);
   acoesInventario(e, ctx, render);

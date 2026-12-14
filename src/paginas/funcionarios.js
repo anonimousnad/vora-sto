@@ -181,6 +181,46 @@ export async function paginaFuncionarios(ctx) {
 }
 
 /* ---------- ficha ---------- */
+/* ---------- mudança de setor com data ---------- */
+const PERFIL_DO_CARGO = { Agente: 'agente', Closer: 'closer', Head: 'lider', Suporte: 'suporte', TI: 'ti', Financeiro: 'financeiro', Diretoria: 'diretoria', STO: 'admin' };
+const NOME_PERFIL = { agente: 'Agente', closer: 'Closer', lider: 'Head', suporte: 'Suporte', ti: 'T.I.', financeiro: 'Financeiro', diretoria: 'Diretoria', admin: 'STO' };
+async function movimentosDaFicha(f, render) {
+  const box = document.getElementById('fumov'); if (!box) return;
+  const { data } = await sb.from('funcionario_movimentos').select('*').eq('funcionario_id', f.id).neq('status', 'cancelada').order('data', { ascending: false });
+  if (!data?.length || !document.getElementById('fumov')) return;
+  box.innerHTML = `<div class="lsec" style="margin-top:12px">Mudanças de setor</div><div class="list">${data.map((m) => `<div class="li"><div class="tx sm"><b>${fdy(m.data)}</b> · ${esc(nomeSetor(m.setor_de, m.equipe_de))} → <b>${esc(nomeSetor(m.setor_para, m.equipe_para))}</b>${m.cargo_para ? ' · ' + esc(m.cargo_para) : ''}${m.perfil_para ? ' · acesso ' + esc(NOME_PERFIL[m.perfil_para] || m.perfil_para) : ''}${m.obs ? `<div class="mut">${esc(m.obs)}</div>` : ''}</div>
+    ${m.status === 'agendada' ? `<span class="tag yl">agendada</span>${GER ? `<button class="btn s" data-mvcan="${m.id}">Cancelar</button>` : ''}` : '<span class="tag ok">aplicada</span>'}</div>`).join('')}</div>`;
+  box.querySelectorAll('[data-mvcan]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('Cancelar esta mudança de setor agendada?')) return;
+    const { error } = await sb.from('funcionario_movimentos').update({ status: 'cancelada' }).eq('id', b.dataset.mvcan); if (error) return toast(error.message);
+    toast('Mudança cancelada.'); movimentosDaFicha(f, render);
+  }));
+}
+function formMudanca(f, render) {
+  const ativos = SET.filter((s) => s.ativo), ag = AGS.find((a) => a.id === f.agente_id);
+  modal(`<h2>Mudar de setor · ${esc(f.nome)}</h2><p class="sm mut" style="margin-top:0">Hoje: ${esc(nomeSetor(f.setor_id, f.equipe_id))}${f.cargo ? ' · ' + esc(f.cargo) : ''}. Até a véspera da data, tudo segue como está. No dia, a ficha muda de setor${ag ? ', a pessoa sai da produtividade e do ranking da equipe (as contas já fechadas continuam na equipe e a meta não muda)' : ''} e o acesso passa para o perfil novo.</p>
+    <form class="form" id="fmud"><div class="fr"><label class="f">Vale a partir de<input id="fmd" required value="${curta(addD(today(), 1))}" ${DTA}></label>
+    <label class="f">Novo setor<select id="fms" required><option value="">Escolha</option>${ativos.filter((x) => x.id !== f.setor_id || x.por_equipe).map((x) => `<option value="${x.id}">${esc(x.nome)}</option>`).join('')}</select></label></div>
+    <div class="fr"><label class="f" id="fmew" style="display:none">Equipe<select id="fme"><option value="">Escolha</option>${EQS.map((e) => `<option value="${e.id}">${esc(e.nome)}</option>`).join('')}</select></label>
+    <label class="f">Novo cargo<select id="fmc" required><option value="">Escolha</option>${CARGOS.map((c) => `<option>${c}</option>`).join('')}</select></label></div>
+    <label class="f">Acesso ao sistema a partir da data<select id="fmp">${f.perfil_id ? `<option value="">Não mudar</option>${Object.entries(NOME_PERFIL).filter(([k]) => k !== 'admin').map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}` : '<option value="">Sem conta ligada à ficha</option>'}</select></label>
+    <label class="f">Observação (opcional)<input id="fmo" maxlength="200"></label>
+    <div class="err" id="fmerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Agendar mudança</button></div></form>`);
+  const ajusta = () => { const st = SET.find((x) => x.id === $('#fms').value); $('#fmew').style.display = st?.por_equipe ? '' : 'none'; $('#fme').required = !!st?.por_equipe; };
+  $('#fms').addEventListener('change', ajusta);
+  $('#fmc').addEventListener('change', () => { const p = PERFIL_DO_CARGO[$('#fmc').value]; if (p && f.perfil_id && p !== 'admin') $('#fmp').value = p; });
+  $('#fmud').addEventListener('submit', async (ev) => {
+    ev.preventDefault(); const err = $('#fmerr');
+    const d = lerData($('#fmd').value); if (!d) return (err.textContent = 'Confira a data (dd/mm/aa).');
+    const st = SET.find((x) => x.id === $('#fms').value);
+    const reg = { funcionario_id: f.id, data: d, setor_de: f.setor_id, equipe_de: f.equipe_id, setor_para: $('#fms').value, equipe_para: st?.por_equipe ? $('#fme').value || null : null,
+      cargo_para: $('#fmc').value || null, perfil_para: $('#fmp').value || null, obs: $('#fmo').value.trim() || null };
+    const { error } = await sb.from('funcionario_movimentos').insert(reg); if (error) return (err.textContent = error.message);
+    if (d <= today()) await sb.rpc('aplicar_movimentos');
+    closeM(); toast(d <= today() ? 'Mudança de setor aplicada.' : `Mudança agendada para ${fdy(d)}.`); render();
+  });
+}
+
 function verFicha(f, render) {
   const fr = f.status === 'ativo' ? calcFerias(f, lancDe(f.id)) : null, L = lancDe(f.id);
   const end = [f.logradouro && `${f.logradouro}${f.numero ? ', ' + f.numero : ''}`, f.complemento, f.bairro, f.cidade && `${f.cidade}${f.uf ? '/' + f.uf : ''}`, f.cep && 'CEP ' + fmtCep(f.cep)].filter(Boolean).join(' · ');
@@ -200,8 +240,11 @@ function verFicha(f, render) {
       ${it('Contato de emergência', [f.emergencia_nome, f.emergencia_parentesco && `(${f.emergencia_parentesco})`, f.emergencia_telefone && fmtTel(f.emergencia_telefone)].filter(Boolean).join(' '))}</div>
     <div class="fug1">${it('Endereço', end)}${f.obs ? it('Observações', f.obs) : ''}</div>
     ${ferias}
-    ${!GER ? '' : `<div class="foot">${f.status === 'ativo' ? '<button class="btn" id="fudesl">Registrar desligamento</button>' : f.status === 'desligado' ? '<button class="btn" id="fureat">Reativar</button>' : ''}<button class="btn dng" id="fuexc" title="Para cadastro feito por engano (duplicado). Quem saiu da empresa: use o desligamento.">Excluir cadastro</button><span class="sp"></span><button class="btn p" id="fuedt">Editar</button></div>`}`, true);
+    <div id="fumov"></div>
+    ${!GER ? '' : `<div class="foot">${f.status === 'ativo' ? '<button class="btn" id="fumud">Mudar de setor</button><button class="btn" id="fudesl">Registrar desligamento</button>' : f.status === 'desligado' ? '<button class="btn" id="fureat">Reativar</button>' : ''}<button class="btn dng" id="fuexc" title="Para cadastro feito por engano (duplicado). Quem saiu da empresa: use o desligamento.">Excluir cadastro</button><span class="sp"></span><button class="btn p" id="fuedt">Editar</button></div>`}`, true);
   $('#fuedt')?.addEventListener('click', () => formFuncionario(render, f));
+  $('#fumud')?.addEventListener('click', () => formMudanca(f, render));
+  movimentosDaFicha(f, render);
   $('#fusalb').onclick = () => formSalario(f, render);
   $('#fuativar')?.addEventListener('click', () => formFuncionario(render, f, true));
   $('#fufer')?.addEventListener('click', () => formFerias(f, render, fr));

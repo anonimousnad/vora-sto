@@ -1,0 +1,121 @@
+/* Chamados de suporte técnico e Acessos do T.I.
+   Chamados: qualquer pessoa abre (computador, headset, internet, discador, sistema, acesso); o T.I. e o STO assumem e resolvem.
+   Acessos e contas (T.I.): link de primeiro acesso, link de nova senha e ativar/desativar contas. Contas do STO e da diretoria
+   ficam fora (só o STO mexe nelas). Nomes: sempre o nome no sistema. */
+import { sb } from '../sb.js';
+import { $, esc, fdy, toast, modal, closeM, lembrar } from '../ui.js';
+
+const CATS = ['Computador', 'Headset e áudio', 'Internet e rede', 'Telefonia e discador', 'Sistema VORA STO', 'Acesso e senha', 'Outro'];
+const PRI = ['Baixa', 'Normal', 'Urgente'];
+const ST = { aberto: ['Aberto', 'yl'], andamento: ['Em andamento', 'co'], resolvido: ['Resolvido', 'ok'], cancelado: ['Cancelado', 'ln'] };
+const UI = lembrar('chamados', { filtro: 'abertos' }, ['filtro']);
+const dt = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
+let CH = [], ATENDE = false;
+
+export async function paginaChamados(ctx) {
+  ATENDE = ['ti', 'admin'].includes(ctx.perfil.perfil);
+  const { data, error } = await sb.from('chamados').select('*').order('criado_em', { ascending: false }).limit(500);
+  if (error) return `<div class="card">Não foi possível carregar os chamados: ${esc(error.message)}</div>`;
+  CH = data || [];
+  const abertos = CH.filter((c) => ['aberto', 'andamento'].includes(c.status));
+  const lista = ATENDE ? (UI.filtro === 'abertos' ? abertos : CH.filter((c) => !['aberto', 'andamento'].includes(c.status))) : CH.filter((c) => c.aberto_por === ctx.perfil.id);
+  const urg = abertos.filter((c) => c.prioridade === 'Urgente').length;
+  const linha = (c) => `<button class="li chl" data-chver="${c.id}" style="width:100%;text-align:left;background:none;border:0;cursor:pointer">
+    <div class="tx"><div class="row" style="gap:6px;flex-wrap:wrap"><b>#${c.id} · ${esc(c.titulo)}</b>${c.prioridade === 'Urgente' ? '<span class="tag co">urgente</span>' : ''}</div>
+    <div class="sm mut">${esc(c.categoria)}${ATENDE ? ' · ' + esc(c.aberto_nome || '') : ''} · aberto em ${dt(c.criado_em)}${c.atendente_nome ? ' · ' + esc(c.atendente_nome) : ''}</div></div>
+    <span class="tag ${ST[c.status][1]}">${ST[c.status][0]}</span></button>`;
+  return `<div class="top"><div><h1>Chamados</h1><div class="sub">${ATENDE ? `Suporte técnico: ${abertos.length} em aberto${urg ? ` · <b style="color:var(--cot)">${urg} urgente${urg > 1 ? 's' : ''}</b>` : ''}.` : 'Problema com computador, headset, internet, discador, sistema ou acesso? Abra um chamado para o T.I.'}</div></div>
+    <div class="ctrls"><button class="btn p" id="chnovo">Abrir chamado</button></div></div>
+    ${ATENDE ? `<div class="tabs mb">${[['abertos', `Em aberto (${abertos.length})`], ['fechados', 'Resolvidos e cancelados']].map(([k, n]) => `<button data-chf="${k}" class="${UI.filtro === k ? 'on' : ''}">${n}</button>`).join('')}</div>` : '<h2 class="vh">Meus chamados</h2>'}
+    <div class="card">${lista.length ? `<div class="list">${lista.map(linha).join('')}</div>` : `<div class="empty">${ATENDE ? 'Nenhum chamado aqui.' : 'Você ainda não abriu chamados.'}</div>`}</div>`;
+}
+
+function formNovo(render) {
+  modal(`<h2>Abrir chamado</h2><form class="form" id="fch">
+    <div class="fr"><label class="f">Assunto<select id="chc" required>${CATS.map((c) => `<option>${c}</option>`).join('')}</select></label>
+    <label class="f">Prioridade<select id="chp">${PRI.map((p) => `<option ${p === 'Normal' ? 'selected' : ''}>${p}</option>`).join('')}</select></label></div>
+    <label class="f">Título<input id="cht" required maxlength="120" placeholder="Ex.: headset sem som no ramal"></label>
+    <label class="f">O que está acontecendo<textarea id="chd" rows="4" maxlength="2000" placeholder="Descreva o problema e desde quando acontece"></textarea></label>
+    <div class="err" id="cherr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Abrir chamado</button></div></form>`);
+  $('#fch').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const { error } = await sb.from('chamados').insert({ categoria: $('#chc').value, prioridade: $('#chp').value, titulo: $('#cht').value.trim(), descricao: $('#chd').value.trim() || null });
+    if (error) return ($('#cherr').textContent = error.message);
+    closeM(); toast('Chamado aberto. O T.I. vai responder por aqui.'); render();
+  });
+}
+
+function verChamado(c, ctx, render) {
+  const meu = c.aberto_por === ctx.perfil.id;
+  modal(`<div class="row" style="gap:8px;padding-right:40px"><h2 style="margin:0;flex:1">#${c.id} · ${esc(c.titulo)}</h2><span class="tag ${ST[c.status][1]}">${ST[c.status][0]}</span></div>
+    <dl class="meta" style="margin-top:10px"><dt>Assunto</dt><dd>${esc(c.categoria)} · ${esc(c.prioridade)}</dd><dt>Aberto por</dt><dd>${esc(c.aberto_nome || '')} em ${dt(c.criado_em)}</dd>
+    ${c.atendente_nome ? `<dt>Atendimento</dt><dd>${esc(c.atendente_nome)}${c.resolvido_em ? ' · resolvido em ' + dt(c.resolvido_em) : ''}</dd>` : ''}</dl>
+    ${c.descricao ? `<div class="lobs" style="margin-top:10px;white-space:pre-wrap">${esc(c.descricao)}</div>` : ''}
+    ${c.resposta && !ATENDE ? `<div class="sec" style="margin-top:10px"><div class="lbl">Resposta do T.I.</div><p style="white-space:pre-wrap">${esc(c.resposta)}</p></div>` : ''}
+    ${ATENDE && !['resolvido', 'cancelado'].includes(c.status) ? `<form class="form" id="fcha" style="margin-top:12px"><label class="f">Resposta / o que foi feito<textarea id="char" rows="3" maxlength="2000">${esc(c.resposta || '')}</textarea></label>
+      <div class="foot">${c.status === 'aberto' ? '<button type="button" class="btn" id="chass">Assumir</button>' : ''}<button type="button" class="btn" id="chcan">Cancelar chamado</button><button class="btn p">Marcar como resolvido</button></div></form>`
+      : ATENDE && c.resposta ? `<div class="sec" style="margin-top:10px"><div class="lbl">Resposta</div><p style="white-space:pre-wrap">${esc(c.resposta)}</p></div>` : ''}
+    ${!ATENDE && meu && c.status === 'aberto' ? '<div class="foot"><button class="btn" id="chcan">Cancelar chamado</button><button class="btn p" data-close>Fechar</button></div>' : !ATENDE || ['resolvido', 'cancelado'].includes(c.status) ? '<div class="foot"><button class="btn p" data-close>Fechar</button></div>' : ''}`, true);
+  const upd = async (dados, msg) => { const { error } = await sb.from('chamados').update(dados).eq('id', c.id); if (error) return toast(error.message); closeM(); toast(msg); render(); };
+  $('#chass')?.addEventListener('click', () => upd({ status: 'andamento', resposta: $('#char').value.trim() || null }, 'Chamado assumido.'));
+  $('#chcan')?.addEventListener('click', () => { if (confirm('Cancelar este chamado?')) upd({ status: 'cancelado', ...(ATENDE ? { resposta: $('#char')?.value.trim() || null } : {}) }, 'Chamado cancelado.'); });
+  $('#fcha')?.addEventListener('submit', (ev) => { ev.preventDefault(); const r = $('#char').value.trim(); if (!r) return toast('Escreva o que foi feito.'); upd({ status: 'resolvido', resposta: r }, 'Chamado resolvido.'); });
+}
+
+/* ---------- Acessos e contas (T.I.) ---------- */
+const PERFIS_TI = [['agente', 'Agente'], ['closer', 'Closer'], ['lider', 'Head'], ['suporte', 'Suporte'], ['financeiro', 'Financeiro'], ['ti', 'T.I.']];
+const NOME_P = { admin: 'STO', diretoria: 'Diretoria', agente: 'Agente', closer: 'Closer', lider: 'Head', suporte: 'Suporte', financeiro: 'Financeiro', ti: 'T.I.' };
+let CT = [], AGT = [], LID = [];
+export async function paginaTiAcessos() {
+  const [c, a, l] = await Promise.all([sb.rpc('ti_contas'), sb.from('agentes').select('id, nome, papel, ativo').eq('ativo', true).order('nome'), sb.from('liderancas').select('id, nome, ativo').eq('ativo', true).order('nome')]);
+  if (c.error) return `<div class="card">Não foi possível carregar as contas: ${esc(c.error.message)}</div>`;
+  CT = c.data || []; AGT = a.data || []; LID = l.data || [];
+  return `<div class="top"><div><h1>Acessos e contas</h1><div class="sub">Link de primeiro acesso, link de nova senha e ativar ou desativar contas. Contas do STO e da diretoria só o STO altera.</div></div>
+    <div class="ctrls"><button class="btn p" id="tinovo">Novo link de acesso</button></div></div>
+    <div class="card"><div class="scroll"><table class="t fut"><thead><tr><th>Nome no sistema</th><th>Login</th><th>Perfil</th><th>Equipe</th><th>Situação</th><th></th></tr></thead><tbody>
+    ${CT.map((x) => `<tr><td><b>${esc(x.nome)}</b></td><td class="sm">${esc(x.login || '')}</td><td>${esc(NOME_P[x.perfil] || x.perfil)}</td><td>${esc(x.equipe || '—')}</td><td>${x.ativo ? '<span class="tag ok">ativa</span>' : '<span class="tag ln">desativada</span>'}</td>
+      <td>${x.protegida ? '<span class="sm mut">só o STO</span>' : `<button class="btn s" data-tisenha="${x.id}">Link de nova senha</button> <button class="btn s" data-tiat="${x.id}" data-v="${x.ativo ? 0 : 1}">${x.ativo ? 'Desativar' : 'Ativar'}</button>`}</td></tr>`).join('')}</tbody></table></div></div>`;
+}
+function mostrarLink(tk, titulo) {
+  const url = `${location.origin}${location.pathname}#/primeiro-acesso?t=${tk}`;
+  modal(`<h2>${esc(titulo)}</h2><p class="sm mut" style="margin-top:0">Envie para a pessoa. O link vale uma vez.</p><div class="row" style="gap:8px"><input id="tilk" readonly value="${esc(url)}" style="flex:1"><button class="btn p" id="ticp">Copiar</button></div><div class="foot"><button class="btn" data-close>Fechar</button></div>`);
+  $('#ticp').onclick = async () => { try { await navigator.clipboard.writeText(url); toast('Link copiado.'); } catch { $('#tilk').select(); } };
+}
+function formLink() {
+  modal(`<h2>Novo link de acesso</h2><form class="form" id="ftil"><label class="f">Perfil<select id="tip">${PERFIS_TI.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
+    <label class="f" id="tiagw">Agente<select id="tiag"></select></label><label class="f" id="tildw" hidden>Head<select id="tild">${LID.map((l) => `<option value="${l.id}">${esc(l.nome)}</option>`).join('')}</select></label>
+    <label class="f">Identificação do link (opcional)<input id="tirot" maxlength="60" placeholder="Ex.: nome da pessoa"></label>
+    <div class="err" id="tierr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Gerar link</button></div></form>`);
+  const aj = () => {
+    const p = $('#tip').value, ag = p === 'agente' || p === 'closer';
+    $('#tiagw').hidden = !ag; $('#tildw').hidden = p !== 'lider';
+    if (ag) $('#tiag').innerHTML = AGT.filter((a) => a.papel === p).map((a) => `<option value="${a.id}">${esc(a.nome)}</option>`).join('');
+  };
+  $('#tip').addEventListener('change', aj); aj();
+  $('#ftil').addEventListener('submit', async (ev) => {
+    ev.preventDefault(); const p = $('#tip').value;
+    const { data, error } = await sb.rpc('criar_convite', { p_perfil: p, p_lideranca: p === 'lider' ? $('#tild').value : null, p_agente: ['agente', 'closer'].includes(p) ? $('#tiag').value : null, p_reserva: false, p_rotulo: $('#tirot').value.trim() || null });
+    if (error) return ($('#tierr').textContent = error.message);
+    mostrarLink(data, 'Link de primeiro acesso');
+  });
+}
+
+export async function acoesChamados(e, ctx, render) {
+  if (!['chamados', 'tiacessos'].includes(ctx.rota) || e.type !== 'click') return;
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'chnovo') return formNovo(render);
+  if (b.dataset.chf) { UI.filtro = b.dataset.chf; return render(); }
+  if (b.dataset.chver) { const c = CH.find((x) => String(x.id) === b.dataset.chver); if (c) verChamado(c, ctx, render); return; }
+  if (b.id === 'tinovo') return formLink();
+  if (b.dataset.tisenha) {
+    const x = CT.find((y) => y.id === b.dataset.tisenha);
+    const { data, error } = await sb.rpc('criar_redefinicao', { p_usuario: x.id }); if (error) return toast(error.message);
+    return mostrarLink(data, `Link de nova senha · ${x.nome}`);
+  }
+  if (b.dataset.tiat) {
+    const x = CT.find((y) => y.id === b.dataset.tiat), ativo = b.dataset.v === '1';
+    if (!ativo && !confirm(`Desativar a conta de ${x.nome}? A pessoa não consegue mais entrar até ser ativada de novo.`)) return;
+    const { error } = await sb.rpc('ti_conta_ativa', { p_id: x.id, p_ativo: ativo }); if (error) return toast(error.message);
+    toast(ativo ? 'Conta ativada.' : 'Conta desativada.'); return render();
+  }
+}
