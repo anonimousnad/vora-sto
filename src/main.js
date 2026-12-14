@@ -1,6 +1,6 @@
 /* VORA STO · entrada do sistema: login, primeiro acesso, menu por perfil e rotas */
 import { paginaDocumentos, acoesDocumentos } from './paginas/documentos.js';
-import { paginaTreinamento, acoesTreinamento } from './paginas/treinamento.js';
+import { paginaTreinamento, paginaClass, acoesTreinamento, telaApresentacao } from './paginas/treinamento.js';
 import { carregarTitulos } from './titulo.js';
 import './styles.css';
 import { sb, configurado, loginDe, emailDe, REGRAS, PERFIS } from './sb.js';
@@ -44,13 +44,13 @@ import { paginaProdutividade, paginaImportacoes, paginaPendencias, acoesProdutiv
 const ROTAS = [
   ['eu', 'Meu perfil', 'lid'], ['minhaequipe', 'Equipe', 'lid'], ['minhaprod', 'Minha produtividade', 'prod'], ['resultados', 'Dashboard', 'star'], ['financeiro', 'Financeiro', 'rel'], ['head', 'Meu perfil', 'lid'], ['folha', 'Folha', 'check'], ['caixa', 'Caixa', 'rel'], ['confirmacao', 'Confirmação salarial', 'check'], ['promocoes', 'Promoções', 'star'], ['pote', 'Pote de ouro', 'star'], ['painel', 'Resumo', 'painel'], ['produtividade', 'Produtividade', 'prod'],
   ['importacoes', 'Importações', 'imp'], ['feedbacks', 'Feedbacks', 'fb'], ['habilidades', 'Habilidades', 'hab'],
-  ['ligacoes', 'Ligações', 'audio'], ['tarefas', 'Tarefas', 'check'], ['meusfeedbacks', 'Feedbacks', 'fb'], ['minhasocorrencias', 'Ocorrências', 'qual'], ['qualidade', 'Qualidade e auditorias', 'qual'], ['recrutamento', 'Recrutamento', 'lid'], ['treinamento', 'Treinamento', 'hab'], ['documentos', 'Documentos', 'rel'], ['funcionarios', 'Funcionários', 'lid'], ['agente', 'Agentes', 'lid'], ['inventario', 'Inventário', 'box'], ['ponto', 'Meu ponto', 'clock'], ['pontogestao', 'Ponto', 'clock'],
+  ['ligacoes', 'Ligações', 'audio'], ['tarefas', 'Tarefas', 'check'], ['meusfeedbacks', 'Feedbacks', 'fb'], ['minhasocorrencias', 'Ocorrências', 'qual'], ['qualidade', 'Qualidade e auditorias', 'qual'], ['recrutamento', 'Recrutamento e treinamento', 'lid'], ['treinamento', 'Treinamento', 'hab'], ['class', 'Vora Class', 'hab'], ['documentos', 'Documentos', 'rel'], ['funcionarios', 'Funcionários', 'lid'], ['agente', 'Agentes', 'lid'], ['inventario', 'Inventário', 'box'], ['ponto', 'Meu ponto', 'clock'], ['pontogestao', 'Ponto', 'clock'],
   ['relatorios', 'Relatórios', 'rel'], ['configuracoes', 'Configurações', 'cfg'],
 ];
 const GRUPOS = [
   ['Ponto', ['ponto', 'pontogestao']],
   ['Resultado', ['eu', 'minhaequipe', 'minhaprod', 'resultados', 'pote', 'financeiro', 'head', 'painel', 'produtividade']],
-  ['Pessoas', ['feedbacks', 'eu', 'agente', 'tarefas', 'meusfeedbacks', 'minhasocorrencias', 'ligacoes', 'habilidades', 'qualidade', 'recrutamento', 'treinamento', 'funcionarios']],
+  ['Pessoas', ['feedbacks', 'eu', 'agente', 'tarefas', 'meusfeedbacks', 'minhasocorrencias', 'ligacoes', 'habilidades', 'qualidade', 'recrutamento', 'treinamento', 'class', 'funcionarios']],
   ['Gestão', ['caixa', 'folha', 'confirmacao', 'promocoes', 'documentos', 'inventario', 'importacoes', 'relatorios', 'configuracoes']],
 ];
 
@@ -135,6 +135,7 @@ async function pagina(r) {
   if (r === 'ponto') return paginaMeuPonto(ctx);
   if (r === 'pontogestao') return paginaPonto(ctx);
   if (r === 'treinamento') return paginaTreinamento(ctx);
+  if (r === 'class') return paginaClass(ctx);
   if (r === 'documentos') return paginaDocumentos(ctx);
   if (r === 'meusfeedbacks') return paginaMeusFeedbacks(ctx);
   if (r === 'minhasocorrencias') return paginaMinhasOcorrencias(ctx);
@@ -199,6 +200,7 @@ export async function render() {
   const { rota, params } = lerHash();
   if (rota === 'admissao') { ctx.rota = rota; const tk = params.get('t') || ''; app.innerHTML = await telaAdmissao(tk); fixLogos(); ativarMascaras(); ligarAdmissao(tk); return; }
   if (rota === 'primeiro-acesso') { ctx.rota = rota; app.innerHTML = await telaPrimeiroAcesso(params.get('t') || ''); fixLogos(); return; }
+  if (rota === 'apresentacao' && ctx.perfil) { ctx.rota = rota; const v = await telaApresentacao(params.get('m') || ''); app.innerHTML = v.html; v.ligar?.(); return; }
   if (!ctx.perfil) { ctx.rota = 'login'; app.innerHTML = telaLogin(); fixLogos(); $('#lnome')?.focus(); return; }
   const anterior = ctx.rota;
   if (rota === 'liderancas' || rota === 'equipes') { history.replaceState(null, '', '#feedbacks'); return render(); }
@@ -345,7 +347,7 @@ window.addEventListener('hashchange', render);
 /* ---------------- atualização automática ----------------
    A cada minuto confere se chegou algo novo (avisos.js) e mostra em pop-up.
    A cada 3 minutos a tela aberta busca os dados de novo, sem atrapalhar quem está digitando ou com uma janela aberta. */
-const ocupado = () => !ctx.perfil || ['login', 'primeiro-acesso', 'admissao'].includes(ctx.rota) || document.hidden
+const ocupado = () => !ctx.perfil || ['login', 'primeiro-acesso', 'admissao', 'apresentacao'].includes(ctx.rota) || document.hidden
   || $('#ov')?.classList.contains('on') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
 async function novidades() {
   if (!ctx.perfil || document.hidden || AUTO.rodando) return;

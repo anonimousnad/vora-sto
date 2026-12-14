@@ -4,8 +4,9 @@
 import { sb } from '../sb.js';
 import { $, esc, fdy, fdt, today, toast, modal, closeM, ini, lembrar } from '../ui.js';
 import { linkParaCandidato } from './funcionarios.js';
+import { paginaTreinoInicial } from './treinamento.js';
 
-const UI = lembrar('recrutamento', { turma: null, aba: 'funil', filtro: 'abertas', diaT: null }, ['turma', 'aba', 'filtro']);
+const UI = lembrar('recrutamento', { turma: null, aba: 'funil', filtro: 'abertas', diaT: null, sec: 'turmas' }, ['turma', 'aba', 'filtro', 'sec']);
 const AV = { bom: ['Bom', 'ok'], regular: ['Regular', 'yl'], atencao: ['Atenção', 'co'] };
 const tagAv = (a) => a && AV[a] ? `<span class="tag ${AV[a][1]}">${AV[a][0]}</span>` : '';
 // etapa de treinamento: a marcada na turma; se não houver, a primeira com "trein" no nome
@@ -17,7 +18,11 @@ let T = [], C = [], EV = [], FBT = [], EQ = [], LID = [], AGN = [], GER = false,
 
 const col = (c) => (c.situacao === 'contratado' ? 'cont' : c.situacao === 'fora' ? 'fora' : String(c.etapa));
 
+const secoes = (ctx) => `<div class="tabs mb">${[['turmas', 'Turmas'], ['treino', 'Treinamento inicial']].map(([k, n]) => `<button data-rssec="${k}" class="${UI.sec === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
 export async function paginaRecrutamento(ctx) {
+  // financeiro vê só a ata (para pagar a ajuda de custo)
+  if (ctx.perfil.perfil === 'financeiro') return `<div class="top"><div><h1>Treinamento inicial</h1></div></div>` + await paginaTreinoInicial(ctx);
+  if (UI.sec === 'treino' && !UI.turma) return `<div class="top"><div><h1>Recrutamento e treinamento</h1></div></div>` + secoes(ctx) + await paginaTreinoInicial(ctx);
   GER = ['admin', 'suporte'].includes(ctx.perfil.perfil); EU = ctx.perfil;
   const [t, eq, ld, ag] = await Promise.all([
     sb.from('turmas').select('*').order('criado_em', { ascending: false }),
@@ -48,8 +53,8 @@ function telaTurmas() {
       <div class="sm mut">${esc(EQ.find((e) => e.id === t.equipe_id)?.nome || 'Sem equipe')}${t.inicio ? ' · início ' + fdy(t.inicio) : ''}</div>
       ${miniFunil(t)}
       <div class="sm">${cs.filter((c) => c.situacao === 'ativo').length} no processo · ${cs.filter((c) => c.situacao === 'contratado').length} contratados${t.heads?.length ? ` · <span class="mut">${t.heads.map((h) => esc(LID.find((l) => l.id === h)?.nome || '')).filter(Boolean).join(', ')}</span>` : ''}</div></button>`; };
-  return `<div class="top"><div><h1>Recrutamento</h1><div class="sub">Turmas de seleção e treinamento.</div></div><div class="ctrls">${GER ? '<button class="btn p" id="rsnova">Nova turma</button>' : ''}</div></div>
-    <div class="tabs">${[['abertas', 'Em andamento'], ['encerradas', 'Encerradas']].map(([k, n]) => `<button data-rsf="${k}" class="${UI.filtro === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+  return `<div class="top"><div><h1>Recrutamento e treinamento</h1><div class="sub">Turmas de seleção e treinamento.</div></div><div class="ctrls">${GER ? '<button class="btn p" id="rsnova">Nova turma</button>' : ''}</div></div>
+    ${secoes()}<div class="tabs">${[['abertas', 'Em andamento'], ['encerradas', 'Encerradas']].map(([k, n]) => `<button data-rsf="${k}" class="${UI.filtro === k ? 'on' : ''}">${n}</button>`).join('')}</div>
     ${lista.length ? `<div class="rsg">${lista.map(card).join('')}</div>` : `<div class="card"><div class="empty">${UI.filtro === 'abertas' ? (GER ? 'Nenhuma turma em andamento. Crie a primeira em "Nova turma".' : 'Nenhuma turma para você acompanhar agora.') : 'Nenhuma turma encerrada.'}</div></div>`}`;
 }
 
@@ -248,6 +253,7 @@ export async function acoesRecrutamento(e, ctx, render) {
   }
   if (e.type !== 'click') return;
   const b = e.target.closest('button, [data-rsc]'); if (!b) return;
+  if (b.dataset.rssec) { UI.sec = b.dataset.rssec; return render(); }
   if (b.dataset.rsf) { UI.filtro = b.dataset.rsf; return render(); }
   if (b.dataset.rst) { UI.turma = b.dataset.rst; UI.aba = 'funil'; return render(); }
   if (b.id === 'rsvolta') { UI.turma = null; return render(); }

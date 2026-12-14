@@ -14,7 +14,7 @@ const paginas = (id) => G.filter((x) => x.pasta_id === id).sort((a, b) => a.orde
 const pasta = (id) => P.find((x) => x.id === id);
 const caminho = (id) => { const c = []; for (let p = pasta(id); p; p = pasta(p.pai_id)) c.unshift(p); return c; };
 const gerencia = (p) => PF === 'diretoria' || PF === 'admin' || p.criado_por === EU;
-const podeRaiz = () => PF === 'diretoria' || PF === 'admin';
+const podeRaiz = () => PF === 'diretoria';
 const restrita = (p) => p.pai_id && !p.herda;
 
 /* HTML do editor: só tags de texto, sem scripts, estilos ou eventos */
