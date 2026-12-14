@@ -16,6 +16,7 @@ async function urlArq(m) {
 }
 const ehImg = (n) => /\.(png|jpe?g|gif|webp)$/i.test(n || ''), ehPdf = (n) => /\.pdf$/i.test(n || '');
 const linkDe = (t) => (String(t || '').match(/https?:\/\/\S+/) || [])[0];
+const TIPOS = { apresentacao: 'Apresentação', ferramenta: 'Ferramenta', atividade: 'Atividade' };
 const formato = (x) => x.html ? 'Apresentação no sistema' : x.arquivo ? (ehPdf(x.nome_arquivo) ? 'PDF' : ehImg(x.nome_arquivo) ? 'Imagem' : 'Arquivo') : linkDe(x.texto) ? 'Link' : 'Texto';
 const abrirApresentacao = (id) => window.open(location.pathname + location.search + '#apresentacao?m=' + id, '_blank');
 
@@ -40,9 +41,10 @@ async function paginaCandidato(ctx) {
         <label class="f">Chave PIX<input id="tap" required maxlength="120" value="${esc(ult?.pix || '')}" placeholder="CPF, telefone, e-mail ou chave aleatória"></label></div>
         <div class="err" id="taerr"></div><div class="row"><span class="sp"></span><button class="btn p">${prox === 1 ? 'Assinar presença' : 'Confirmar presença do dia 2'}</button></div></form></div>`;
   const pasta = (d) => {
-    const ap = MAT.filter((x) => x.secao === d && x.tipo === 'apresentacao'), at = MAT.filter((x) => x.secao === d && x.tipo === 'atividade');
+    const ap = MAT.filter((x) => x.secao === d && x.tipo === 'apresentacao'), at = MAT.filter((x) => x.secao === d && x.tipo === 'atividade'), fe = MAT.filter((x) => x.secao === d && x.tipo === 'ferramenta');
     const item = (x) => `<button class="li tmit" data-tmver="${x.id}" style="width:100%;text-align:left;background:none;border:0;cursor:pointer"><div class="tx"><b class="sm">${esc(x.titulo)}</b><div class="sm mut">${formato(x)}</div></div><span class="sm" style="color:var(--co)">Abrir ›</span></button>`;
     return `<div class="card mb"><h2>Apresentação · tópicos para revisão</h2>${ap.length ? `<div class="list">${ap.map(item).join('')}</div>` : '<div class="empty">Ainda não disponível.</div>'}</div>
+      ${fe.length ? `<div class="card mb"><h2>Ferramentas</h2><div class="list">${fe.map(item).join('')}</div></div>` : ''}
       <div class="card mb"><h2>Atividades</h2>${at.length ? `<div class="list">${at.map(item).join('')}</div>` : '<div class="empty">Ainda não disponível.</div>'}</div>`;
   };
   const notas = `<div class="card mb"><h2>Bloco de notas</h2><p class="sm mut" style="margin-top:0">Só você vê. Salva sozinho enquanto você escreve.</p>
@@ -111,7 +113,7 @@ function materiaisGestao(ger) {
   const bloco = (nome, i) => {
     const it = MAT.filter((x) => x.curso_id === C.id && x.secao === i);
     return `<div class="card mb"><div class="row mb"><h2 style="margin:0">${esc(nome)}</h2><span class="sp"></span>${ger ? `<button class="btn s p" data-tnovo="${i}">Adicionar</button>` : ''}</div>
-      ${it.length ? `<div class="list">${it.map((x) => `<div class="li"><div class="tx"><b class="sm">${esc(x.titulo)}</b><div class="sm mut">${x.tipo === 'apresentacao' ? 'Apresentação' : 'Atividade'} · ${formato(x).toLowerCase()}</div></div><button class="btn s" data-tver="${x.id}">${x.html ? 'Abrir' : 'Ver'}</button>${ger ? `<button class="btn s" data-tedmat="${x.id}">Editar</button><button class="btn s" data-tdel="${x.id}">Excluir</button>` : ''}</div>`).join('')}</div>` : '<div class="empty">Nada nesta seção ainda.</div>'}</div>`;
+      ${it.length ? `<div class="list">${it.map((x) => `<div class="li"><div class="tx"><b class="sm">${esc(x.titulo)}</b><div class="sm mut">${TIPOS[x.tipo] || 'Atividade'} · ${formato(x).toLowerCase()}</div></div><button class="btn s" data-tver="${x.id}">${x.html ? 'Abrir' : 'Ver'}</button>${ger ? `<button class="btn s" data-tedmat="${x.id}">Editar</button><button class="btn s" data-tdel="${x.id}">Excluir</button>` : ''}</div>`).join('')}</div>` : '<div class="empty">Nada nesta seção ainda.</div>'}</div>`;
   };
   return lista + `<div class="row mb" style="gap:8px"><p class="sm mut" style="margin:0;flex:1">${C.inicial ? 'Este é o treinamento que os candidatos veem na área deles. As apresentações abrem numa página do sistema, sem baixar nem imprimir.' : 'Visível para suporte, heads, STO e diretoria.'}</p>
     ${ger ? `<button class="btn s" data-tedcurso="${C.id}">Editar treinamento</button>` : ''}</div>${(C.secoes || []).map(bloco).join('')}`;
@@ -145,7 +147,7 @@ function formMaterial(secao, render, M) {
   if (M) secao = M.secao;
   const temHtml = !!M?.html;
   modal(`<h2>${M ? 'Editar material' : 'Adicionar'} · ${esc(C.nome)} · ${esc(C.secoes[secao] || '')}</h2><form class="form" id="ftmat">
-    <div class="fr"><label class="f">Tipo<select id="tmt"><option value="apresentacao" ${M?.tipo === 'apresentacao' || !M ? 'selected' : ''}>Apresentação</option><option value="atividade" ${M?.tipo === 'atividade' ? 'selected' : ''}>Atividade</option></select></label>
+    <div class="fr"><label class="f">Tipo<select id="tmt"><option value="apresentacao" ${M?.tipo === 'apresentacao' || !M ? 'selected' : ''}>Apresentação</option><option value="ferramenta" ${M?.tipo === 'ferramenta' ? 'selected' : ''}>Ferramenta (simulador, cronômetro…)</option><option value="atividade" ${M?.tipo === 'atividade' ? 'selected' : ''}>Atividade</option></select></label>
     <label class="f">Título<input id="tmn" required maxlength="120" value="${esc(M?.titulo || '')}"></label></div>
     <label class="f">Apresentação (arquivo .html, opcional)<input type="file" id="tmh" accept=".html,.htm,text/html">
       <small class="mut">${temHtml ? 'Já tem uma apresentação. Escolha outro arquivo só se quiser trocar.' : 'O conteúdo vai para dentro do sistema e abre numa página do navegador. Ninguém baixa o arquivo.'}</small></label>
@@ -170,12 +172,12 @@ function formMaterial(secao, render, M) {
 }
 
 /* ---------- apresentação aberta numa página própria ---------- */
-const BLOQUEIO = `<style>@media print{html,body{display:none!important}}</style><script>(function(){document.addEventListener('keydown',function(e){var k=(e.key||'').toLowerCase();if((e.ctrlKey||e.metaKey)&&(k==='p'||k==='s')){e.preventDefault();e.stopPropagation();}},true);document.addEventListener('contextmenu',function(e){e.preventDefault();},true);})();<\/script>`;
+const BLOQUEIO = `<style>@media print{html,body{display:none!important}}</style><script>(function(){document.addEventListener('keydown',function(e){var k=(e.key||'').toLowerCase();if((e.ctrlKey||e.metaKey)&&(k==='p'||k==='s')){e.preventDefault();e.stopPropagation();}},true);document.addEventListener('contextmenu',function(e){e.preventDefault();},true);document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="#ferramenta:"]');if(!a)return;e.preventDefault();e.stopPropagation();parent.postMessage({vora:'ferramenta',chave:a.getAttribute('href').slice(12)},'*');},true);})();<\/script>`;
 function comBloqueio(html) {
   return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (h) => h + BLOQUEIO) : BLOQUEIO + html;
 }
 export async function telaApresentacao(id) {
-  const { data: m, error } = await sb.from('treino_materiais').select('id, titulo, html, texto').eq('id', id).maybeSingle();
+  const { data: m, error } = await sb.from('treino_materiais').select('id, curso_id, titulo, html, texto').eq('id', id).maybeSingle();
   if (error || !m) return { html: `<div class="apv"><div class="apvbar"><a class="btn s" href="#treinamento">‹ Treinamento</a></div><div class="card" style="margin:24px">Material não encontrado ou sem acesso.</div></div>` };
   if (!m.html) return { html: `<div class="apv"><div class="apvbar"><a class="btn s" href="#treinamento">‹ Treinamento</a><b>${esc(m.titulo)}</b></div><div class="card" style="margin:24px;white-space:pre-wrap">${esc(m.texto || 'Sem conteúdo.')}</div></div>` };
   return {
@@ -185,6 +187,15 @@ export async function telaApresentacao(id) {
       const f = document.getElementById('apvf');
       f.srcdoc = comBloqueio(m.html);
       f.addEventListener('load', () => f.focus());
+      // links da apresentação para as ferramentas do mesmo treinamento (simulador, cronômetro…)
+      window.onmessage = async (ev) => {
+        if (ev.source !== f.contentWindow || ev.data?.vora !== 'ferramenta') return;
+        const w = window.open('', '_blank');
+        const { data: fm } = await sb.from('treino_materiais').select('id').eq('curso_id', m.curso_id).eq('chave', String(ev.data.chave || '')).maybeSingle();
+        if (!fm) { w?.close(); return toast('Ferramenta não encontrada neste treinamento.'); }
+        const url = location.pathname + location.search + '#apresentacao?m=' + fm.id;
+        if (w) w.location.href = url; else location.hash = 'apresentacao?m=' + fm.id;
+      };
       document.getElementById('apvtc').addEventListener('click', () => (f.requestFullscreen ? f.requestFullscreen() : null)?.catch?.(() => {}));
       document.title = m.titulo + ' · VORA STO';
     },
