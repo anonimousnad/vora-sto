@@ -212,7 +212,7 @@ function slidesAteDia(html, dia) {
   const k = html.lastIndexOf('<script>(function');
   return k > 0 ? html.slice(0, k) + corta + html.slice(k) : html.replace(/<\/body>/i, corta + '</body>');
 }
-function comBloqueio(html) {
+export function comBloqueio(html) {
   return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (h) => h + BLOQUEIO) : BLOQUEIO + html;
 }
 export async function telaApresentacao(id, ctx) {
@@ -260,11 +260,9 @@ export async function paginaTreinamento(ctx) {
 }
 /* Recrutamento e treinamento → aba Treinamento inicial (ata + material dos candidatos) */
 export const paginaTreinoInicial = (ctx) => paginaGestao(ctx, 'inicial');
-/* Vora Class: os demais treinamentos */
-export const paginaClass = (ctx) => paginaGestao(ctx, 'class');
 
 export async function acoesTreinamento(e, ctx, render) {
-  if (!['treinamento', 'class', 'recrutamento'].includes(ctx.rota)) return;
+  if (!['treinamento', 'recrutamento'].includes(ctx.rota)) return;
   const t = e.target;
   if (e.type === 'input' && t.id === 'tnota') {
     clearTimeout(notaTimer); $('#tnst').textContent = 'Salvando…';

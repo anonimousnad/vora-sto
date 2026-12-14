@@ -1,6 +1,7 @@
 /* VORA STO · entrada do sistema: login, primeiro acesso, menu por perfil e rotas */
 import { paginaDocumentos, acoesDocumentos } from './paginas/documentos.js';
-import { paginaTreinamento, paginaClass, acoesTreinamento, telaApresentacao } from './paginas/treinamento.js';
+import { paginaTreinamento, acoesTreinamento, telaApresentacao } from './paginas/treinamento.js';
+import { paginaClass, acoesClass, posClass } from './paginas/vora_class.js';
 import { carregarTitulos } from './titulo.js';
 import './styles.css';
 import { sb, configurado, loginDe, emailDe, REGRAS, PERFIS } from './sb.js';
@@ -230,11 +231,12 @@ export async function render() {
   if (ctx.rota === 'resultados') desenharPotencial();
   if (ctx.rota === 'painel') desenharHoras();
   posInventario(ctx);
+  posClass(ctx, render);
   fixLogos();
 }
 
 /* ---------------- eventos ---------------- */
-document.addEventListener('submit', (e) => { if (e.target.id === 'ftata') acoesTreinamento(e, ctx, render); });
+document.addEventListener('submit', (e) => { if (e.target.id === 'ftata') acoesTreinamento(e, ctx, render); if (e.target.id === 'vqform') acoesClass(e, ctx, render); });
 document.addEventListener('submit', async (e) => {
   const f = e.target;
   if (f.id === 'flogin') {
@@ -275,14 +277,14 @@ document.addEventListener('submit', async (e) => {
 });
 
 document.addEventListener('input', (e) => {
-  acoesTreinamento(e, ctx, render); acoesDocumentos(e, ctx, render);
+  acoesTreinamento(e, ctx, render); acoesClass(e, ctx, render); acoesDocumentos(e, ctx, render);
   acoesCaixa(e, ctx, render);
   acoesLigacoes(e, ctx, render); acoesHead(e, ctx, render); acoesEu(e, ctx, render); acoesInventario(e, ctx, render); acoesMeuPonto(e, ctx, render); acoesPonto(e, ctx, render);
   if (e.target.id === 'ps1' || e.target.id === 'ps2') { atualizaRegras($('#pwr1'), $('#ps1').value, $('#ps2').value); if ($('#perr')) $('#perr').textContent = ''; }
 });
 
 document.addEventListener('click', async (e) => {
-  const t = e.target.closest('button,a,[data-close],[data-pag],[data-mv],[data-ficha],[data-fnp],[data-rsc],[data-fu],[data-mfb],[data-moc],[data-iv],[data-pgver],[data-fsver],summary');
+  const t = e.target.closest('button,a,[data-close],[data-pag],[data-mv],[data-ficha],[data-fnp],[data-rsc],[data-fu],[data-mfb],[data-moc],[data-iv],[data-pgver],[data-fsver],[data-vdet],summary');
   if (!t) return;
   if (t.matches('[data-close]') || e.target.id === 'ov') { closeM(); return; }
   if (t.id === 'minhaadm') {
@@ -318,7 +320,7 @@ document.addEventListener('click', async (e) => {
   acoesRecrutamento(e, ctx, render);
   acoesFuncionarios(e, ctx, render);
   acoesMeus(e, ctx, render);
-  acoesTreinamento(e, ctx, render);
+  acoesTreinamento(e, ctx, render); acoesClass(e, ctx, render);
   acoesDocumentos(e, ctx, render);
   acoesMinhaProd(e, ctx, render);
   acoesInventario(e, ctx, render);
@@ -328,7 +330,7 @@ document.addEventListener('click', async (e) => {
   acoesCaixa(e, ctx, render);
   acoesPagamento(e, ctx, render);
 });
-document.addEventListener('change', (e) => { acoesTreinamento(e, ctx, render); acoesDocumentos(e, ctx, render); acoesCaixa(e, ctx, render); acoesLigacoes(e, ctx, render); acoesHead(e, ctx, render); acoesEu(e, ctx, render); acoesTarefas(e, ctx, render); acoesFinanceiro(e, ctx, render); acoesPromocoes(e, ctx, render); acoesPote(e, ctx, render); acoesRecrutamento(e, ctx, render); acoesFuncionarios(e, ctx, render); acoesFolha(e, ctx, render); acoesProdutividade(e, ctx, render); acoesResultados(e, ctx, render); acoesResumo(e, ctx, render); acoesHabilidades(e, ctx, render); acoesAgente(e, ctx, render); acoesRelatorios(e, ctx, render); acoesInventario(e, ctx, render); acoesMeuPonto(e, ctx, render); acoesPonto(e, ctx, render); });
+document.addEventListener('change', (e) => { acoesTreinamento(e, ctx, render); acoesClass(e, ctx, render); acoesDocumentos(e, ctx, render); acoesCaixa(e, ctx, render); acoesLigacoes(e, ctx, render); acoesHead(e, ctx, render); acoesEu(e, ctx, render); acoesTarefas(e, ctx, render); acoesFinanceiro(e, ctx, render); acoesPromocoes(e, ctx, render); acoesPote(e, ctx, render); acoesRecrutamento(e, ctx, render); acoesFuncionarios(e, ctx, render); acoesFolha(e, ctx, render); acoesProdutividade(e, ctx, render); acoesResultados(e, ctx, render); acoesResumo(e, ctx, render); acoesHabilidades(e, ctx, render); acoesAgente(e, ctx, render); acoesRelatorios(e, ctx, render); acoesInventario(e, ctx, render); acoesMeuPonto(e, ctx, render); acoesPonto(e, ctx, render); });
 $('#ov').addEventListener('click', (e) => { if (e.target.id === 'ov') closeM(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeM(); else if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.fq[data-ficha]')) { e.preventDefault(); acoesEquipes(e); } });
 window.addEventListener('hashchange', render);
