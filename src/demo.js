@@ -38,7 +38,8 @@ async function base() {
   ];
   DB.treino_presencas = [{ id: 'tp1', candidato_id: 'cx', turma_id: 'tx', dia: 1, data: new Date().toLocaleDateString('sv'), nome_completo: 'Maria Exemplo da Silva', whatsapp: '(81) 98888-0000', pix: 'maria@exemplo.com', valor: 50, pago_em: null }];
   DB.treino_notas = [];
-  DB.chamados = [{ id: 1, aberto_por: 'u4', aberto_nome: 'Agente Exemplo', categoria: 'Headset e áudio', prioridade: 'Urgente', titulo: 'Headset sem som no ramal', descricao: 'Desde a volta do almoço o cliente não me ouve.', status: 'aberto', criado_em: new Date(Date.now() - 36e5).toISOString() },
+  DB.chamados = [{ id: 1, aberto_por: 'u4', aberto_nome: 'Agente Exemplo', categoria: 'Fone (headset)', prioridade: 'Urgente', nivel: 'agente', alcance: 'pessoa', titulo: 'Fone sem som no ramal', descricao: 'Desde a volta do almoço o cliente não me ouve.', status: 'aberto', criado_em: new Date(Date.now() - 36e5).toISOString() },
+    { id: 3, aberto_por: 'u4', aberto_nome: 'Head Exemplo', categoria: 'Internet e rede', prioridade: 'Urgente', nivel: 'operacao', alcance: 'operacao', titulo: 'Internet caiu na sala toda', status: 'aberto', criado_em: new Date(Date.now() - 9e5).toISOString() },
     { id: 2, aberto_por: UID, aberto_nome: 'Demonstração', categoria: 'Sistema VORA STO', prioridade: 'Normal', titulo: 'Não aparece minha produtividade de ontem', status: 'resolvido', atendente_nome: 'T.I. Exemplo', resposta: 'A importação de ontem foi feita hoje cedo; já aparece.', criado_em: new Date(Date.now() - 864e5).toISOString(), resolvido_em: new Date(Date.now() - 6e7).toISOString() }];
   DB.funcionario_movimentos = [];
   DB.class_liberacoes = [{ curso_id: 'cur1', equipe_id: 'alfa' }];

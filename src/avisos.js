@@ -237,3 +237,43 @@ export async function avisoPote(ctx) {
   aviso(`Pote de ouro: ${brl(P.cofre)} no cofre`, txt, p.perfil === 'lider' ? 'pote' : p.perfil === 'agente' ? 'eu' : 'promocoes', 'venda potav');
   somDinheiro();
 }
+
+/* ---- Chamados (T.I., financeiro e STO): som e aviso quando chega chamado, e alarme repetido enquanto houver
+   chamado urgente sem resolver. Confere a cada 30 s, mesmo com a aba em segundo plano. ---- */
+const CH = { ids: null, ultimoAlarme: 0 };
+function somChamado(forte) {
+  try {
+    _ac ||= new (window.AudioContext || window.webkitAudioContext)();
+    const tocar = () => {
+      const t0 = _ac.currentTime, seq = forte ? [[880, 0], [660, 0.22], [880, 0.44], [660, 0.66], [880, 0.88]] : [[740, 0], [988, 0.18]];
+      seq.forEach(([f, d]) => {
+        const o = _ac.createOscillator(), g = _ac.createGain();
+        o.type = forte ? 'square' : 'sine'; o.frequency.setValueAtTime(f, t0 + d);
+        g.gain.setValueAtTime(0.0001, t0 + d); g.gain.exponentialRampToValueAtTime(forte ? 0.12 : 0.18, t0 + d + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.2);
+        o.connect(g).connect(_ac.destination); o.start(t0 + d); o.stop(t0 + d + 0.22);
+      });
+    };
+    if (_ac.state === 'suspended') {
+      const uma = () => { _ac.resume().then(tocar); document.removeEventListener('click', uma, true); };
+      _ac.resume().then(() => (_ac.state === 'running' ? (document.removeEventListener('click', uma, true), tocar()) : null)).catch(() => {});
+      document.addEventListener('click', uma, true);
+    } else tocar();
+  } catch { /* sem áudio */ }
+}
+export async function vigiarChamados(ctx, render) {
+  const p = ctx.perfil; if (!p || !['ti', 'financeiro', 'admin'].includes(p.perfil)) return;
+  const { data, error } = await sb.from('chamados').select('id, titulo, categoria, nivel, prioridade, aberto_nome, status').in('status', ['aberto', 'andamento']).then((r) => r, () => ({ error: true }));
+  if (error || !data) return;
+  const nivel = (c) => c.nivel || (c.prioridade === 'Urgente' ? 'agente' : 'normal');
+  const novos = CH.ids ? data.filter((c) => !CH.ids.has(c.id)) : [];
+  const mudou = CH.ids && (novos.length || data.length !== CH.ids.size);
+  CH.ids = new Set(data.map((c) => c.id));
+  for (const c of novos.slice(0, 3)) aviso(nivel(c) === 'operacao' ? '🚨 Operação parada' : nivel(c) === 'agente' ? 'Agente parado' : 'Chamado novo', `#${c.id} · ${c.titulo}${c.aberto_nome ? ' · ' + c.aberto_nome : ''}`, 'chamados', nivel(c) === 'normal' ? '' : 'urg');
+  // som: chamado novo; e, enquanto houver urgente sem resolver, alarme a cada 2 minutos
+  const urg = data.filter((c) => nivel(c) !== 'normal');
+  if (novos.length) { somChamado(novos.some((c) => nivel(c) !== 'normal')); CH.ultimoAlarme = Date.now(); }
+  else if (urg.length && Date.now() - CH.ultimoAlarme > 120e3) { somChamado(true); CH.ultimoAlarme = Date.now(); }
+  if (mudou && ctx.rota === 'chamados' && !document.querySelector('#ov.on')) render();
+  // título da aba pisca com a contagem de urgentes
+  document.title = urg.length ? `(${urg.length}) Chamados urgentes · VORA STO` : document.title.replace(/^\(\d+\) Chamados urgentes · /, '');
+}

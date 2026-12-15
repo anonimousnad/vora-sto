@@ -5,8 +5,12 @@
 import { sb } from '../sb.js';
 import { $, esc, fdy, toast, modal, closeM, lembrar } from '../ui.js';
 
-const CATS = ['Computador', 'Headset e áudio', 'Internet e rede', 'Telefonia e discador', 'Sistema VORA STO', 'Acesso e senha', 'Outro'];
-const PRI = ['Baixa', 'Normal', 'Urgente'];
+const CATS = ['Internet e rede', 'Energia', 'Fone (headset)', 'Máquina virtual (VM)', 'Computador', 'Carregador', 'Telefonia e discador', 'Sistema VORA STO', 'Acesso e senha', 'Outro'];
+const ALC = [['pessoa', 'Só eu (ou uma pessoa) estou parado'], ['operacao', 'A operação inteira (ou várias pessoas) está parada'], ['ninguem', 'Ninguém está parado, mas precisa de ajuste']];
+/* nível calculado no servidor; aqui só para mostrar */
+const NIV = { operacao: ['Para a operação', 'co', 'Energia, ou algo que parou todo mundo'], agente: ['Para o agente', 'yl', 'Fone, VM, internet, computador, carregador, discador'], normal: ['Demais', 'ln', 'Sistema, acesso e ajustes'] };
+const nivelDe = (c) => c.nivel || (c.prioridade === 'Urgente' ? 'agente' : 'normal');
+const espera = (c) => { const m = Math.max(0, Math.round((Date.now() - new Date(c.criado_em)) / 60000)); return m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}` : `${Math.floor(m / 1440)} dia${m >= 2880 ? 's' : ''}`; };
 const ST = { aberto: ['Aberto', 'yl'], andamento: ['Em andamento', 'co'], resolvido: ['Resolvido', 'ok'], cancelado: ['Cancelado', 'ln'] };
 const UI = lembrar('chamados', { filtro: 'abertos' }, ['filtro']);
 const dt = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
@@ -20,27 +24,32 @@ export async function paginaChamados(ctx) {
   CH = data || [];
   const abertos = CH.filter((c) => ['aberto', 'andamento'].includes(c.status));
   const lista = TODOS ? (UI.filtro === 'abertos' ? abertos : CH.filter((c) => !['aberto', 'andamento'].includes(c.status))) : CH.filter((c) => c.aberto_por === ctx.perfil.id);
-  const urg = abertos.filter((c) => c.prioridade === 'Urgente').length;
-  const linha = (c) => `<button class="li chl" data-chver="${c.id}" style="width:100%;text-align:left;background:none;border:0;cursor:pointer">
-    <div class="tx"><div class="row" style="gap:6px;flex-wrap:wrap"><b>#${c.id} · ${esc(c.titulo)}</b>${c.prioridade === 'Urgente' ? '<span class="tag co">urgente</span>' : ''}</div>
+  const urg = abertos.filter((c) => nivelDe(c) === 'operacao').length;
+  const linha = (c) => `<button class="li chl${TODOS && nivelDe(c) !== 'normal' && ['aberto', 'andamento'].includes(c.status) ? ' pisca' : ''}" data-chver="${c.id}" style="width:100%;text-align:left;background:none;border:0;cursor:pointer">
+    <div class="tx"><div class="row" style="gap:6px;flex-wrap:wrap"><b>#${c.id} · ${esc(c.titulo)}</b>${nivelDe(c) !== 'normal' ? `<span class="tag ${NIV[nivelDe(c)][1]}">${NIV[nivelDe(c)][0].toLowerCase()}</span>` : ''}${['aberto', 'andamento'].includes(c.status) && TODOS ? `<span class="sm mut">há ${espera(c)}</span>` : ''}</div>
     <div class="sm mut">${esc(c.categoria)}${TODOS ? ' · ' + esc(c.aberto_nome || '') : ''} · aberto em ${dt(c.criado_em)}${c.atendente_nome ? ' · ' + esc(c.atendente_nome) : ''}</div></div>
     <span class="tag ${ST[c.status][1]}">${ST[c.status][0]}</span></button>`;
-  return `<div class="top"><div><h1>Chamados</h1><div class="sub">${TODOS ? `Suporte técnico: ${abertos.length} em aberto${urg ? ` · <b style="color:var(--cot)">${urg} urgente${urg > 1 ? 's' : ''}</b>` : ''}.` : 'Problema com computador, headset, internet, discador, sistema ou acesso? Abra um chamado para o T.I.'}</div></div>
+  return `<div class="top"><div><h1>Chamados</h1><div class="sub">${TODOS ? `Suporte técnico: ${abertos.length} em aberto${urg ? ` · <b style="color:var(--cot)">${urg} parando a operação</b>` : ''}.` : 'Problema com computador, headset, internet, discador, sistema ou acesso? Abra um chamado para o T.I.'}</div></div>
     <div class="ctrls"><button class="btn p" id="chnovo">Abrir chamado</button></div></div>
     ${TODOS ? `<div class="tabs mb">${[['abertos', `Em aberto (${abertos.length})`], ['fechados', 'Resolvidos e cancelados']].map(([k, n]) => `<button data-chf="${k}" class="${UI.filtro === k ? 'on' : ''}">${n}</button>`).join('')}</div>` : '<h2 class="vh">Meus chamados</h2>'}
-    <div class="card">${lista.length ? `<div class="list">${lista.map(linha).join('')}</div>` : `<div class="empty">${TODOS ? 'Nenhum chamado aqui.' : 'Você ainda não abriu chamados.'}</div>`}</div>`;
+    ${TODOS && UI.filtro === 'abertos'
+      ? ['operacao', 'agente', 'normal'].map((k) => { const L = lista.filter((c) => nivelDe(c) === k).sort((a, b) => a.criado_em.localeCompare(b.criado_em));
+          return `<div class="card mb chniv ${k}"><div class="row" style="gap:8px;flex-wrap:wrap"><h2 style="margin:0">${NIV[k][0]}</h2><span class="tag ${NIV[k][1]}">${L.length}</span><span class="sm mut">${NIV[k][2]}</span></div>
+            ${L.length ? `<div class="list" style="margin-top:8px">${L.map(linha).join('')}</div>` : '<div class="sm mut" style="margin-top:6px">Nada aqui.</div>'}</div>`; }).join('')
+      : `<div class="card">${lista.length ? `<div class="list">${lista.map(linha).join('')}</div>` : `<div class="empty">${TODOS ? 'Nenhum chamado aqui.' : 'Você ainda não abriu chamados.'}</div>`}</div>`}`;
 }
 
 function formNovo(render) {
   modal(`<h2>Abrir chamado</h2><form class="form" id="fch">
     <div class="fr"><label class="f">Assunto<select id="chc" required>${CATS.map((c) => `<option>${c}</option>`).join('')}</select></label>
-    <label class="f">Prioridade<select id="chp">${PRI.map((p) => `<option ${p === 'Normal' ? 'selected' : ''}>${p}</option>`).join('')}</select></label></div>
-    <label class="f">Título<input id="cht" required maxlength="120" placeholder="Ex.: headset sem som no ramal"></label>
+    <label class="f">Quem está parado?<select id="chp">${ALC.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label></div>
+    <p class="sm mut" style="margin:-4px 0 0">A urgência é definida sozinha: energia ou operação parada vem primeiro; fone, VM, internet, computador, carregador e discador de uma pessoa vêm em seguida.</p>
+    <label class="f">Título<input id="cht" required maxlength="120" placeholder="Ex.: fone sem som no ramal 2034"></label>
     <label class="f">O que está acontecendo<textarea id="chd" rows="4" maxlength="2000" placeholder="Descreva o problema e desde quando acontece"></textarea></label>
     <div class="err" id="cherr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Abrir chamado</button></div></form>`);
   $('#fch').addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    const { error } = await sb.from('chamados').insert({ categoria: $('#chc').value, prioridade: $('#chp').value, titulo: $('#cht').value.trim(), descricao: $('#chd').value.trim() || null });
+    const { error } = await sb.from('chamados').insert({ categoria: $('#chc').value, alcance: $('#chp').value, titulo: $('#cht').value.trim(), descricao: $('#chd').value.trim() || null });
     if (error) return ($('#cherr').textContent = error.message);
     closeM(); toast('Chamado aberto. O T.I. vai responder por aqui.'); render();
   });
@@ -49,7 +58,7 @@ function formNovo(render) {
 function verChamado(c, ctx, render) {
   const meu = c.aberto_por === ctx.perfil.id;
   modal(`<div class="row" style="gap:8px;padding-right:40px"><h2 style="margin:0;flex:1">#${c.id} · ${esc(c.titulo)}</h2><span class="tag ${ST[c.status][1]}">${ST[c.status][0]}</span></div>
-    <dl class="meta" style="margin-top:10px"><dt>Assunto</dt><dd>${esc(c.categoria)} · ${esc(c.prioridade)}</dd><dt>Aberto por</dt><dd>${esc(c.aberto_nome || '')} em ${dt(c.criado_em)}</dd>
+    <dl class="meta" style="margin-top:10px"><dt>Assunto</dt><dd>${esc(c.categoria)} · <span class="tag ${NIV[nivelDe(c)][1]}">${NIV[nivelDe(c)][0]}</span>${ATENDE && !['resolvido', 'cancelado'].includes(c.status) ? ` <select id="chniv" aria-label="Reclassificar" style="width:auto;margin-left:6px">${Object.entries(NIV).map(([k, v]) => `<option value="${k}" ${nivelDe(c) === k ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>` : ''}</dd><dt>Aberto por</dt><dd>${esc(c.aberto_nome || '')} em ${dt(c.criado_em)}</dd>
     ${c.atendente_nome ? `<dt>Atendimento</dt><dd>${esc(c.atendente_nome)}${c.resolvido_em ? ' · resolvido em ' + dt(c.resolvido_em) : ''}</dd>` : ''}</dl>
     ${c.descricao ? `<div class="lobs" style="margin-top:10px;white-space:pre-wrap">${esc(c.descricao)}</div>` : ''}
     ${c.resposta && !ATENDE ? `<div class="sec" style="margin-top:10px"><div class="lbl">Resposta do T.I.</div><p style="white-space:pre-wrap">${esc(c.resposta)}</p></div>` : ''}
@@ -58,6 +67,7 @@ function verChamado(c, ctx, render) {
       : ATENDE && c.resposta ? `<div class="sec" style="margin-top:10px"><div class="lbl">Resposta</div><p style="white-space:pre-wrap">${esc(c.resposta)}</p></div>` : ''}
     ${!ATENDE && meu && c.status === 'aberto' ? '<div class="foot"><button class="btn" id="chcan">Cancelar chamado</button><button class="btn p" data-close>Fechar</button></div>' : !ATENDE || ['resolvido', 'cancelado'].includes(c.status) ? '<div class="foot"><button class="btn p" data-close>Fechar</button></div>' : ''}`, true);
   const upd = async (dados, msg) => { const { error } = await sb.from('chamados').update(dados).eq('id', c.id); if (error) return toast(error.message); closeM(); toast(msg); render(); };
+  $('#chniv')?.addEventListener('change', (e) => upd({ nivel: e.target.value }, 'Chamado reclassificado.'));
   $('#chass')?.addEventListener('click', () => upd({ status: 'andamento', resposta: $('#char').value.trim() || null }, 'Chamado assumido.'));
   $('#chcan')?.addEventListener('click', () => { if (confirm('Cancelar este chamado?')) upd({ status: 'cancelado', ...(ATENDE ? { resposta: $('#char')?.value.trim() || null } : {}) }, 'Chamado cancelado.'); });
   $('#fcha')?.addEventListener('submit', (ev) => { ev.preventDefault(); const r = $('#char').value.trim(); if (!r) return toast('Escreva o que foi feito.'); upd({ status: 'resolvido', resposta: r }, 'Chamado resolvido.'); });

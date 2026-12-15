@@ -7,7 +7,7 @@ import { carregarTitulos } from './titulo.js';
 import './styles.css';
 import { sb, configurado, loginDe, emailDe, REGRAS, PERFIS } from './sb.js';
 import { $, esc, ic, LOGO, fixLogos, ini, toast, modal, closeM, esquecerTelas } from './ui.js';
-import { conferirAvisos, avisoPote } from './avisos.js';
+import { conferirAvisos, avisoPote, vigiarChamados } from './avisos.js';
 import { iniciarTour, tourPendente } from './tour.js';
 import { pendenciasMes, faixaPendencias, avisarPendencias, formDiasUteis } from './mesconfig.js';
 import { paginaAcessos, acoesAcessos } from './paginas/acessos.js';
@@ -292,7 +292,7 @@ document.addEventListener('submit', async (e) => {
     if (error) { err.textContent = 'Nome ou senha incorretos.'; return; }
     await carregarPerfil();
     if (!ctx.perfil) { await sb.auth.signOut(); err.textContent = 'Conta sem acesso ativo. Fale com a administradora do STO.'; return; }
-    location.hash = ctx.perfil?.perfil === 'suporte' ? 'painel' : 'resultados'; render();
+    location.hash = ctx.perfil?.perfil === 'suporte' ? 'painel' : ctx.perfil?.perfil === 'ti' ? 'chamados' : 'resultados'; render();
     return;
   }
   if (f.id === 'fpa') {
@@ -311,7 +311,7 @@ document.addEventListener('submit', async (e) => {
     const { error: e2 } = await sb.auth.signInWithPassword({ email: emailDe(loginDe(data.nome || nome)), password: s1 });
     if (e2) { location.hash = 'login'; render(); toast('Conta pronta. Entre com seu nome e senha.'); return; }
     await carregarPerfil();
-    location.hash = ctx.perfil?.perfil === 'suporte' ? 'painel' : 'resultados'; render();
+    location.hash = ctx.perfil?.perfil === 'suporte' ? 'painel' : ctx.perfil?.perfil === 'ti' ? 'chamados' : 'resultados'; render();
     toast(redef ? 'Senha alterada.' : 'Conta criada. O link foi invalidado.');
     return;
   }
@@ -409,6 +409,8 @@ async function atualizarTela() {
   AUTO.rodando = true; try { await render(); AUTO.tela = Date.now(); } finally { AUTO.rodando = false; }
 }
 setInterval(novidades, 60e3);
+setInterval(() => { if (ctx.perfil && !AUTO.rodando) vigiarChamados(ctx, render).catch(() => {}); }, 30e3);
+setTimeout(() => { if (ctx.perfil) vigiarChamados(ctx, render).catch(() => {}); }, 4e3);
 setTimeout(novidades, 8e3);   // primeira conferência logo depois de entrar (ex.: volta de férias amanhã)
 setInterval(() => { if (Date.now() - AUTO.tela >= 180e3) atualizarTela(); }, 30e3);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - AUTO.tela > 60e3) { atualizarTela(); novidades(); } });
