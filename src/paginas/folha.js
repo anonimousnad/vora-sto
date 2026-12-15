@@ -34,7 +34,7 @@ const segDe = (iso) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getD
 const somaD = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv'); };
 const dm = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 // data do fato de cada registro: "a..b" → b; "aaaa-mm-dd" ou "aaaa-mm-dd#k" → a data
-const dataRef = (r) => { const s = String(r.referencia || ''); return s.includes('..') ? s.split('..')[1] : s.slice(0, 10); };
+const dataRef = (r) => { const s = String(r.referencia || ''); return s.includes('..') ? s.split('..')[1].slice(0, 10) : s.slice(0, 10); };
 const STATP = { andamento: ['em andamento', 'ln'], carencia: ['em carência', 'yl'], validacao: ['em validação', 'yl'], revisao: ['em revisão', 'co'], validada: ['validada', 'ok'] };
 let SEM = [];
 

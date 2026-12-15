@@ -11,8 +11,8 @@ const COMO = ['Confirmado na call', 'Confirmado por WhatsApp', 'Confirmado na li
 const STAT = { andamento: ['em andamento', 'ln'], carencia: ['em carência', 'yl'], validacao: ['a validar', 'co'], revisao: ['conta saiu', 'co'], validada: ['validada', 'ok'], recusada: ['recusada', 'ln'], cancelada: ['cancelada', 'ln'] };
 /* minutos da janela da Primeira do dia (padrão: segunda 150, terça a sexta 120, sábado 90) */
 const minJ = (p, d) => p.parametros?.minutos?.[d] ?? ({ 1: 150, 6: 90 }[d] || 120);
-const TIPO = { alto: 'Perfil alto ou altíssimo', rei: 'Rei da semana', imparavel: 'Agente imparável', ultima: 'Última do dia', primeira: 'Primeira do dia', faixas: 'Faixa de contas no período', pote: 'Pote de ouro', percentual: 'Percentual sobre o valor das contas', goal: 'Bônus a cada N contas' };
-const PERIODO = ['faixas', 'percentual', 'goal'];
+const TIPO = { alto: 'Perfil alto ou altíssimo', rei: 'Rei da semana', imparavel: 'Agente imparável', ultima: 'Última do dia', primeira: 'Primeira do dia', faixas: 'Faixa de contas no período', pote: 'Pote de ouro', percentual: 'Percentual sobre o valor das contas', goal: 'Bônus a cada N contas', duplas: 'Duplas', manual: 'Regra livre (lançamento manual)' };
+const PERIODO = ['faixas', 'percentual', 'goal', 'duplas', 'manual'];
 let R = [], PROMOS = [], EQS = [], CAN = {}, PESS = { agentes: [], closers: [], heads: [] };
 
 export async function paginaPromocoes(ctx) {
@@ -34,7 +34,7 @@ export async function paginaPromocoes(ctx) {
   PROMOS = (pr.data || []).filter((x) => x.tipo !== 'pote' || CAN.pote); R = (rg.data || []).filter((r) => PROMOS.some((x) => x.id === r.promocao_id)); EQS = eq.data || []; PESS = { agentes: (ag.data || []).filter((a) => a.papel === 'agente'), closers: (ag.data || []).filter((a) => a.papel === 'closer'), heads: ld.data || [] };
   const quem = (r) => (r.agente_id ? (ag.data || []).find((a) => a.id === r.agente_id)?.nome : (ld.data || []).find((l) => l.id === r.lideranca_id)?.nome + ' (head)') || '';
   const promo = (r) => PROMOS.find((p) => p.id === r.promocao_id) || {};
-  const quando = (r) => (/^\d{4}-\d{2}-\d{2}(#\d+)?$/.test(r.referencia) ? (promo(r).tipo === 'alto' ? fdy(r.referencia.slice(0, 10)) : null) : null) || (/^\d{4}-\d{2}-\d{2}$/.test(r.referencia) ? (['rei', 'imparavel', 'pote'].includes(promo(r).tipo) ? 'semana de ' + fdy(r.referencia) : fdy(r.referencia)) : r.referencia.split('..').map(fdy).join(' a '));
+  const quando = (r) => (/^\d{4}-\d{2}-\d{2}(#\d+)?$/.test(r.referencia) ? (promo(r).tipo === 'alto' ? fdy(r.referencia.slice(0, 10)) : null) : null) || (/^\d{4}-\d{2}-\d{2}$/.test(r.referencia) ? (['rei', 'imparavel', 'pote'].includes(promo(r).tipo) ? 'semana de ' + fdy(r.referencia) : fdy(r.referencia)) : r.referencia.replace('#bonus', '').split('..').map(fdy).join(' a ') + (r.referencia.endsWith('#bonus') ? ' · bônus' : ''));
   const ok = (j) => (j && j.semana ? j : null);
   const vePote = ['diretoria', 'suporte'].includes(pf);
   const poteCard = vePote ? poteResumo(ok(pa.data)) : '';
@@ -62,14 +62,16 @@ export async function paginaPromocoes(ctx) {
       : p.tipo === 'pote' ? `equipes; meta do dia ${p.parametros.ponto_meta} pts e alto ${p.parametros.ponto_alto} pts (${brl0(p.parametros.cofre_meta)} e ${brl0(p.parametros.cofre_alto)} no cofre); mínimo ${p.parametros.minimo} pts; ${p.parametros.pct_agente}% / ${p.parametros.pct_escritorio}% / ${p.parametros.pct_time}% happy hour`
       : (p.tipo === 'percentual' ? `${String(p.parametros.pct).replace('.', ',')}% sobre o valor de cada conta do período`
         : p.tipo === 'goal' ? `${brl0(p.parametros.valor)} a cada ${p.parametros.a_cada} contas (acumula)`
+        : p.tipo === 'duplas' ? `${(p.parametros.grupos || []).length} duplas · ${p.parametros.meta} contas por dupla (mínimo ${p.parametros.minimo} ${p.parametros.minimo_modo === 'algum' ? 'de pelo menos um' : 'de cada um'}) = ${brl0(p.parametros.valor)} dividido${p.parametros.bonus_valor ? ` · a dupla que mais pontuar, a partir de ${p.parametros.bonus_minimo} contas, leva +${brl0(p.parametros.bonus_valor)} dividido (empate pelo faturamento)` : ''}`
+        : p.tipo === 'manual' ? `${p.parametros.regra || 'regra livre'} · ganhadores lançados à mão`
         : (p.parametros.faixas || []).map((f) => `${f.min} contas: ${brl0(f.valor)}`).join(' · ')) + (p.alvo === 'heads' ? ' (para os heads, contas da equipe)' : p.alvo === 'closers' ? ' (para os closers, contas em que entrou como auxílio)' : '') + (p.apuracao === 'semana' ? ' · por semana' : p.apuracao === 'dia' ? ' · por dia' : '')
         + (p.pagamento === 'semanal' ? ' · folha semanal' : ' · no salário')
         + (p.pessoas?.length ? ` · só ${p.pessoas.map((id) => (PESS[p.alvo] || []).find((x) => x.id === id)?.nome).filter(Boolean).join(', ')}` : '')
         + (p.contas_de?.length ? ` · contando só contas de ${p.contas_de.map((id) => PESS.agentes.find((x) => x.id === id)?.nome).filter(Boolean).join(', ')}` : '');
     corpo = `<div class="card">${CAN.cria ? '<div class="row mb"><span class="sp"></span><button class="btn p s" id="pnova">Nova campanha do mês</button></div>' : ''}
       ${PROMOS.map((p) => `<div class="prow"><div class="prt"><b>${esc(p.nome)}</b>${p.ativo ? '' : ' <span class="tag ln">encerrada</span>'}<span class="sm">${esc(desc(p))}</span>
-        <span class="sm mut">${p.inicio || p.fim ? `${p.inicio ? fdy(p.inicio) : '…'} a ${p.fim ? fdy(p.fim) : 'sem fim'}` : 'contínua'} · ${p.equipes ? p.equipes.map((e) => esc(EQS.find((x) => x.id === e)?.nome || e)).join(', ') : 'todas as equipes'}${['imparavel', 'ultima', 'primeira', 'rei', 'pote', ...PERIODO].includes(p.tipo) ? ' · 3 dias úteis de carência' : ''}</span></div>
-        ${CAN.cria ? `<div class="pra"><button class="btn s" data-pedit="${p.id}">Editar</button>${p.ativo ? `<button class="btn s" data-pfim="${p.id}">Encerrar</button>` : ''}</div>` : ''}</div>`).join('')}</div>`;
+        <span class="sm mut">${p.inicio || p.fim ? `${p.inicio ? fdy(p.inicio) : '…'} a ${p.fim ? fdy(p.fim) : 'sem fim'}` : 'contínua'} · ${p.equipes ? p.equipes.map((e) => esc(EQS.find((x) => x.id === e)?.nome || e)).join(', ') : 'todas as equipes'}${['imparavel', 'ultima', 'primeira', 'rei', 'pote', ...PERIODO].includes(p.tipo) && p.tipo !== 'manual' ? ' · 3 dias úteis de carência' : ''}</span></div>
+        ${CAN.cria ? `<div class="pra">${p.tipo === 'manual' && p.ativo ? `<button class="btn s p" data-plan="${p.id}">Lançar ganhador</button>` : ''}<button class="btn s" data-pedit="${p.id}">Editar</button>${p.ativo ? `<button class="btn s" data-pfim="${p.id}">Encerrar</button>` : ''}</div>` : ''}</div>`).join('')}</div>`;
   } else {
     const l = grupos[UI.aba];
     const vazio = { validar: 'Nada para validar neste mês.', revisao: 'Nenhuma conta que gerou promoção saiu da planilha.', espera: 'Nada em carência.', validadas: 'Nada decidido ainda.' }[UI.aba];
@@ -123,6 +125,25 @@ function formMotivo(id, acao, titulo, rotulo, render) {
   });
 }
 
+const linhaDupla = (g, i) => { const opt = (sel) => `<option value="">— escolha —</option>${(PESS.agentes || []).filter((x) => x.ativo !== false || sel === x.id).map((x) => `<option value="${x.id}" ${sel === x.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}`;
+  return `<div class="row pdl" style="gap:8px;margin-top:6px;flex-wrap:wrap"><input class="pdn" placeholder="Dupla ${i + 1}" value="${esc(g.nome || '')}" maxlength="40" style="width:130px"><select class="pda" style="flex:1;min-width:140px">${opt(g.agentes?.[0])}</select><select class="pda" style="flex:1;min-width:140px">${opt(g.agentes?.[1])}</select><button type="button" class="lgh" data-pdx aria-label="Tirar dupla">×</button></div>`; };
+
+function formLancar(p, render) {
+  const L = [...(PESS.agentes || []), ...(PESS.closers || [])].filter((x) => x.ativo !== false);
+  modal(`<h2>Lançar ganhador</h2><p class="sm mut" style="margin-top:0">${esc(p.nome)} · ${esc(p.parametros?.regra || '')}</p><form class="form" id="fpl">
+    <label class="f">Quem ganhou<select id="plq" required><option value="">— escolha —</option>${L.map((x) => `<option value="${x.id}">${esc(x.nome)}${x.papel === 'closer' ? ' (closer)' : ''}</option>`).join('')}</select></label>
+    <div class="fr"><label class="f">Valor (R$)<input id="plv" inputmode="decimal" required></label><label class="f">Data<input id="pld" type="date" value="${today()}"></label></div>
+    <label class="f">Detalhe (opcional)<input id="plo" maxlength="200" placeholder="Ex.: maior conta da semana, R$ 1.200"></label>
+    <div class="err" id="plerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Lançar</button></div></form>`);
+  $('#fpl').addEventListener('submit', async (ev) => {
+    ev.preventDefault(); const v = +String($('#plv').value).trim().replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.');
+    if (!$('#plq').value || !(v > 0)) return ($('#plerr').textContent = 'Escolha quem ganhou e o valor.');
+    const { error } = await sb.rpc('promo_lancar', { p_promo: p.id, p_agente: $('#plq').value, p_valor: v, p_detalhe: $('#plo').value, p_data: $('#pld').value || null });
+    if (error) return ($('#plerr').textContent = error.message);
+    closeM(); toast('Ganhador lançado.'); render();
+  });
+}
+
 function formPromo(render, p) {
   const fixa = p && !PERIODO.includes(p.tipo), tp0 = p?.tipo || 'faixas';
   const faixas = p?.parametros?.faixas || [{ min: '', valor: '' }, { min: '', valor: '' }];
@@ -139,20 +160,26 @@ function formPromo(render, p) {
     : `<div class="fr"><label class="f">Depois das<input id="pp_apos" type="time" value="${p.parametros.apos}"></label><label class="f">Prêmio (R$)<input id="pp_valor" inputmode="decimal" value="${p.parametros.valor}"></label></div>`;
   modal(`<h2>${p ? 'Editar promoção' : 'Nova campanha do mês'}</h2><p class="sm mut" style="margin-top:0">${p ? '' : 'Promoção com período definido, só para este mês. Comissões fixas ficam em Financeiro → Comissões.'}</p><form class="form" id="fpr">
     <label class="f">Nome<input id="ppn" required maxlength="80" value="${esc(p?.nome || '')}" placeholder="Ex.: Campanha de Natal"></label>
+    ${!fixa && !p ? `<label class="f">Modelo<select id="ppt"><option value="faixas">Faixas de contas</option><option value="duplas">Duplas (meta da dupla + bônus para a melhor)</option><option value="manual">Regra livre (eu lanço quem ganhou)</option></select></label>` : ''}
     ${fixa ? campos + `<label class="f">Pagamento<select id="pppag"><option value="salario" ${p.pagamento !== 'semanal' ? 'selected' : ''}>No salário (folha do mês)</option><option value="semanal" ${p.pagamento === 'semanal' ? 'selected' : ''}>Na folha semanal</option></select></label>` : `<div class="fr"><label class="f">De<input type="date" id="ppi" required value="${p?.inicio || ''}"></label><label class="f">Até<input type="date" id="ppf" required value="${p?.fim || ''}"></label></div>
-    <div class="f"><span>Para</span><div class="row" style="gap:16px;margin-top:6px"><label class="row" style="gap:6px"><input type="radio" name="ppa" value="agentes" ${!p?.alvo || p.alvo === 'agentes' ? 'checked' : ''} style="width:auto"> Agentes</label><label class="row" style="gap:6px"><input type="radio" name="ppa" value="heads" ${p?.alvo === 'heads' ? 'checked' : ''} style="width:auto"> Heads (contas da equipe)</label><label class="row" style="gap:6px"><input type="radio" name="ppa" value="closers" ${p?.alvo === 'closers' ? 'checked' : ''} style="width:auto"> Closers (contas em que entrou como auxílio)</label></div></div>
-    <label class="f">Apuração<select id="ppap"><option value="periodo" ${(p?.apuracao || 'periodo') === 'periodo' ? 'selected' : ''}>No período inteiro</option><option value="semana" ${p?.apuracao === 'semana' ? 'selected' : ''}>Por semana (segunda a domingo)</option><option value="dia" ${p?.apuracao === 'dia' ? 'selected' : ''}>Por dia</option></select></label>
-    <div class="f"><span>Quem participa</span><div class="row" style="gap:8px;margin-top:4px"><button type="button" class="lgh" id="pptodos">Marcar todos</button><button type="button" class="lgh" id="ppnenhum">Desmarcar todos</button></div><div class="chips" id="pppes" style="margin-top:6px"></div></div>
-    <p class="sm mut" style="margin:-4px 0 0">Por semana ou por dia, a pessoa pode ganhar a promoção em cada semana ou em cada dia do período.</p>
+    <div class="f ppg"><span>Para</span><div class="row" style="gap:16px;margin-top:6px"><label class="row" style="gap:6px"><input type="radio" name="ppa" value="agentes" ${!p?.alvo || p.alvo === 'agentes' ? 'checked' : ''} style="width:auto"> Agentes</label><label class="row" style="gap:6px"><input type="radio" name="ppa" value="heads" ${p?.alvo === 'heads' ? 'checked' : ''} style="width:auto"> Heads (contas da equipe)</label><label class="row" style="gap:6px"><input type="radio" name="ppa" value="closers" ${p?.alvo === 'closers' ? 'checked' : ''} style="width:auto"> Closers (contas em que entrou como auxílio)</label></div></div>
+    <label class="f ppg ppgm">Apuração<select id="ppap"><option value="periodo" ${(p?.apuracao || 'periodo') === 'periodo' ? 'selected' : ''}>No período inteiro</option><option value="semana" ${p?.apuracao === 'semana' ? 'selected' : ''}>Por semana (segunda a domingo)</option><option value="dia" ${p?.apuracao === 'dia' ? 'selected' : ''}>Por dia</option></select></label>
+    <div class="f ppg"><span>Quem participa</span><div class="row" style="gap:8px;margin-top:4px"><button type="button" class="lgh" id="pptodos">Marcar todos</button><button type="button" class="lgh" id="ppnenhum">Desmarcar todos</button></div><div class="chips" id="pppes" style="margin-top:6px"></div></div>
+    <p class="sm mut ppg ppgm" style="margin:-4px 0 0">Por semana ou por dia, a pessoa pode ganhar a promoção em cada semana ou em cada dia do período.</p>
     <label class="f">Pagamento<select id="pppag"><option value="salario" ${(p?.pagamento || 'salario') === 'salario' ? 'selected' : ''}>No salário (folha do mês)</option><option value="semanal" ${p?.pagamento === 'semanal' ? 'selected' : ''}>Na folha semanal</option></select></label>
-    <div class="f" id="ppcdw"><span>Contar só contas destes agentes <small class="mut">(opcional · ex.: só novatos)</small></span><div class="chips" style="margin-top:6px;max-height:160px;overflow:auto">${(PESS.agentes || []).filter((x) => x.ativo !== false || p?.contas_de?.includes(x.id)).map((x) => `<label class="chip nb" style="cursor:pointer"><input type="checkbox" name="ppcd" value="${x.id}" ${p?.contas_de?.includes(x.id) ? 'checked' : ''} style="margin:0 6px 0 0">${esc(x.nome)}</label>`).join('')}</div><small class="mut">Sem nenhum marcado, contam todas as contas em que o closer entrou como auxílio.</small></div>
-    <div class="f" id="ppeqw"><span>Equipes</span><div class="chips" style="margin-top:6px">${EQS.map((e) => `<label class="chip nb" style="cursor:pointer"><input type="checkbox" name="ppe" value="${e.id}" ${!p?.equipes || p.equipes.includes(e.id) ? 'checked' : ''} style="margin:0 6px 0 0">${esc(e.nome)}</label>`).join('')}</div></div>
-    <div class="f ppk" data-k="faixas"><span>Faixas (vale a mais alta que a pessoa alcançar)</span><div id="ppfx">${faixas.map((f) => `<div class="row ppf" style="gap:8px;margin-top:6px"><input class="fmin" inputmode="numeric" placeholder="contas" value="${f.min}" style="width:110px"><span class="sm mut">contas =</span><input class="fval" inputmode="decimal" placeholder="R$" value="${f.valor}" style="width:140px"></div>`).join('')}</div><button type="button" class="lgh" id="ppmais" style="margin-top:6px">+ faixa</button></div>`}
+    <div class="f ppg" id="ppcdw"><span>Contar só contas destes agentes <small class="mut">(opcional · ex.: só novatos)</small></span><div class="chips" style="margin-top:6px;max-height:160px;overflow:auto">${(PESS.agentes || []).filter((x) => x.ativo !== false || p?.contas_de?.includes(x.id)).map((x) => `<label class="chip nb" style="cursor:pointer"><input type="checkbox" name="ppcd" value="${x.id}" ${p?.contas_de?.includes(x.id) ? 'checked' : ''} style="margin:0 6px 0 0">${esc(x.nome)}</label>`).join('')}</div><small class="mut">Sem nenhum marcado, contam todas as contas em que o closer entrou como auxílio.</small></div>
+    <div class="f ppg" id="ppeqw"><span>Equipes</span><div class="chips" style="margin-top:6px">${EQS.map((e) => `<label class="chip nb" style="cursor:pointer"><input type="checkbox" name="ppe" value="${e.id}" ${!p?.equipes || p.equipes.includes(e.id) ? 'checked' : ''} style="margin:0 6px 0 0">${esc(e.nome)}</label>`).join('')}</div></div>
+    <div class="f ppk" data-k="faixas"><span>Faixas (vale a mais alta que a pessoa alcançar)</span><div id="ppfx">${faixas.map((f) => `<div class="row ppf" style="gap:8px;margin-top:6px"><input class="fmin" inputmode="numeric" placeholder="contas" value="${f.min}" style="width:110px"><span class="sm mut">contas =</span><input class="fval" inputmode="decimal" placeholder="R$" value="${f.valor}" style="width:140px"></div>`).join('')}</div><button type="button" class="lgh" id="ppmais" style="margin-top:6px">+ faixa</button></div>
+    <div class="f ppk" data-k="duplas"><div class="fr"><label class="f">Contas por dupla<input id="pd_meta" inputmode="numeric" value="${p?.parametros?.meta ?? 6}"></label><label class="f">Mínimo individual<input id="pd_min" inputmode="numeric" value="${p?.parametros?.minimo ?? 2}"></label><label class="f">Vale para<select id="pd_modo"><option value="todos" ${p?.parametros?.minimo_modo !== 'algum' ? 'selected' : ''}>cada um da dupla</option><option value="algum" ${p?.parametros?.minimo_modo === 'algum' ? 'selected' : ''}>pelo menos um</option></select></label></div>
+      <div class="fr"><label class="f">Prêmio da dupla (R$, dividido)<input id="pd_valor" inputmode="decimal" value="${p?.parametros?.valor ?? 400}"></label><label class="f">Bônus da melhor dupla (R$, dividido)<input id="pd_bval" inputmode="decimal" value="${p?.parametros?.bonus_valor ?? 300}"></label><label class="f">Bônus a partir de (contas)<input id="pd_bmin" inputmode="numeric" value="${p?.parametros?.bonus_minimo ?? 8}"></label></div>
+      <span style="margin-top:8px">Duplas</span><div id="pdlist">${(p?.parametros?.grupos?.length ? p.parametros.grupos : [{}, {}]).map((g, i) => linhaDupla(g, i)).join('')}</div><button type="button" class="lgh" id="pdmais" style="margin-top:6px">+ dupla</button>
+      <small class="mut" style="display:block;margin-top:4px">Conta as contas de cada um no período da campanha. Deixe o bônus em 0 se não tiver.</small></div>
+    <div class="f ppk" data-k="manual"><label class="f">Regra (como alguém ganha)<textarea id="pm_regra" rows="3" maxlength="600" placeholder="Ex.: quem trouxer a maior conta da semana leva R$ 200">${esc(p?.parametros?.regra || '')}</textarea></label>
+      <small class="mut">O sistema não calcula: depois de salvar, use “Lançar ganhador” na lista de promoções. Entra validado, no mês em que a campanha termina.</small></div>`}
     <p class="sm mut" style="margin:0">${fixa ? 'A mudança vale para o cálculo a partir de agora; o que já foi validado não muda.' : 'Entra no mês em que o período termina, depois de 3 dias úteis de carência.'}</p>
     <div class="err" id="pperr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
   const tipoAtual = () => $('#ppt')?.value || tp0;
-  const mostra = () => document.querySelectorAll('.ppk').forEach((d) => { d.style.display = d.dataset.k === tipoAtual() ? '' : 'none'; });
-  if (!fixa) { mostra(); $('#ppt')?.addEventListener('change', mostra); }
+  const mostra = () => { const t = tipoAtual(); document.querySelectorAll('.ppk').forEach((d) => { d.style.display = d.dataset.k === t ? '' : 'none'; }); document.querySelectorAll('.ppg').forEach((d) => { d.style.display = ['duplas', 'manual'].includes(t) ? 'none' : ''; }); if (!['duplas', 'manual'].includes(t)) eqVis(); };
   // quem participa: lista do público escolhido (agentes, heads ou closers); sem nada salvo = todos
   const alvoAtual = () => document.querySelector('[name=ppa]:checked')?.value || 'agentes';
   let alvoIni = p?.alvo || 'agentes';
@@ -161,7 +188,9 @@ function formPromo(render, p) {
     $('#pppes').innerHTML = L.map((x) => `<label class="chip nb" style="cursor:pointer"><input type="checkbox" name="ppp" value="${x.id}" ${marcado(x.id) ? 'checked' : ''} style="margin:0 6px 0 0">${esc(x.nome)}${al === 'heads' ? ` <span class="mut">· ${esc(EQS.find((e) => e.id === x.equipe_id)?.nome || '')}</span>` : ''}</label>`).join('') || '<span class="sm mut">Ninguém cadastrado.</span>'; };
   // equipes não se aplicam a campanha de closers (vale quem participa)
   const eqVis = () => { const w = $('#ppeqw'); if (w) w.style.display = alvoAtual() === 'closers' ? 'none' : ''; const c = $('#ppcdw'); if (c) c.style.display = alvoAtual() === 'closers' ? '' : 'none'; };
-  if (!fixa) { document.querySelectorAll('[name=ppa]').forEach((r) => r.addEventListener('change', eqVis)); eqVis(); }
+  if (!fixa) { document.querySelectorAll('[name=ppa]').forEach((r) => r.addEventListener('change', eqVis)); eqVis(); mostra(); $('#ppt')?.addEventListener('change', mostra); }
+  $('#pdmais')?.addEventListener('click', () => $('#pdlist').insertAdjacentHTML('beforeend', linhaDupla({}, document.querySelectorAll('.pdl').length)));
+  $('#pdlist')?.addEventListener('click', (e) => { const x = e.target.closest('[data-pdx]'); if (x) x.closest('.pdl').remove(); });
   if (!fixa && !p) {   // campanha nova: diária de closers vai para a folha semanal, as outras para o salário
     const sug = () => { $('#pppag').value = alvoAtual() === 'closers' && $('#ppap').value === 'dia' ? 'semanal' : 'salario'; };
     document.querySelectorAll('[name=ppa]').forEach((r) => r.addEventListener('change', sug)); $('#ppap').addEventListener('change', sug);
@@ -188,20 +217,30 @@ function formPromo(render, p) {
       const ini = $('#ppi').value, fim = $('#ppf').value; if (!ini || !fim || fim < ini) return (err.textContent = 'Confira o período.');
       // closers: vale quem foi escolhido em "Quem participa", sem filtro de equipe
       const paraClo = document.querySelector('[name=ppa]:checked')?.value === 'closers';
-      const eqs = paraClo ? EQS.map((e) => e.id) : [...document.querySelectorAll('[name=ppe]:checked')].map((x) => x.value); if (!eqs.length) return (err.textContent = 'Escolha ao menos uma equipe.');
+      const eqs = paraClo || ['duplas', 'manual'].includes(tipoAtual()) ? EQS.map((e) => e.id) : [...document.querySelectorAll('[name=ppe]:checked')].map((x) => x.value); if (!eqs.length) return (err.textContent = 'Escolha ao menos uma equipe.');
       const tp = tipoAtual(); let par;
       if (tp === 'percentual') { const v = num($('#pp_pct').value); if (!(v > 0 && v <= 100)) return (err.textContent = 'Informe o percentual.'); par = { pct: v }; }
       else if (tp === 'goal') { const a = Math.round(num($('#pp_a_cada').value)), v = num($('#pp_gval').value); if (!(a >= 1) || !(v > 0)) return (err.textContent = 'Informe a quantidade de contas e o bônus.'); par = { a_cada: a, valor: v }; }
-      else {
+      else if (tp === 'duplas') {
+        const grupos = [...document.querySelectorAll('.pdl')].map((d, i) => ({ nome: d.querySelector('.pdn').value.trim() || `Dupla ${i + 1}`, agentes: [...d.querySelectorAll('.pda')].map((x) => x.value).filter(Boolean) })).filter((g) => g.agentes.length);
+        if (!grupos.length) return (err.textContent = 'Cadastre ao menos uma dupla.');
+        if (grupos.some((g) => new Set(g.agentes).size < 2)) return (err.textContent = 'Cada dupla precisa de duas pessoas diferentes.');
+        const todos = grupos.flatMap((g) => g.agentes); if (new Set(todos).size < todos.length) return (err.textContent = 'A mesma pessoa está em mais de uma dupla.');
+        par = { grupos, meta: Math.round(num($('#pd_meta').value)), minimo: Math.round(num($('#pd_min').value)) || 0, minimo_modo: $('#pd_modo').value, valor: num($('#pd_valor').value), bonus_valor: num($('#pd_bval').value) || 0, bonus_minimo: Math.round(num($('#pd_bmin').value)) || 0 };
+        if (!(par.meta >= 1) || !(par.valor >= 0)) return (err.textContent = 'Confira a meta e o prêmio.');
+      } else if (tp === 'manual') {
+        const regra = $('#pm_regra').value.trim(); if (!regra) return (err.textContent = 'Descreva a regra.');
+        par = { regra };
+      } else {
       const fx = [...document.querySelectorAll('.ppf')].map((d) => ({ min: num(d.querySelector('.fmin').value), valor: num(d.querySelector('.fval').value) })).filter((f) => f.min > 0 && f.valor > 0).sort((a, b) => a.min - b.min);
       if (!fx.length) return (err.textContent = 'Informe ao menos uma faixa (contas e valor).');
       par = { faixas: fx };
       }
-      const todasP = [...document.querySelectorAll('[name=ppp]')], escolhidas = todasP.filter((c) => c.checked).map((c) => c.value);
+      const todasP = [...document.querySelectorAll('[name=ppp]')], livre = ['duplas', 'manual'].includes(tp), escolhidas = livre ? todasP.map((c) => c.value) : todasP.filter((c) => c.checked).map((c) => c.value);
       if (!escolhidas.length) return (err.textContent = 'Escolha quem participa.');
       dados = { nome, tipo: tp, inicio: ini, fim, alvo: document.querySelector('[name=ppa]:checked').value, apuracao: $('#ppap').value, pagamento: $('#pppag').value, pessoas: escolhidas.length === todasP.length ? null : escolhidas, contas_de: (() => { const v = [...document.querySelectorAll('[name=ppcd]:checked')].map((x) => x.value); return document.querySelector('[name=ppa]:checked').value === 'closers' && v.length ? v : null; })(), equipes: eqs.length === EQS.length ? null : eqs, parametros: par };
     }
-    const r = p ? await sb.from('promocoes').update(dados).eq('id', p.id) : await sb.from('promocoes').insert(dados);
+    const r = p ? await sb.from('promocoes').update(dados).eq('id', p.id) : await sb.from('promocoes').insert({ ...dados, ativo: true });
     if (r.error) return (err.textContent = r.error.message);
     closeM(); toast('Promoção salva.'); render();
   });
@@ -218,6 +257,7 @@ export async function acoesPromocoes(e, ctx, render) {
   if (b.dataset.preemb && CAN.valida) return formMotivo(b.dataset.preemb, 'reembolso', 'A conta saiu por reembolso', 'Detalhe (cliente, data…)', render);
   if (b.dataset.pmant && CAN.valida) return formMotivo(b.dataset.pmant, 'manter', 'Manter a promoção', 'Por que a linha saiu? (ex.: erro de lançamento)', render);
   if (b.id === 'pnova' && CAN.cria) return formPromo(render);
+  if (b.dataset.plan && CAN.cria) return formLancar(PROMOS.find((x) => x.id === b.dataset.plan), render);
   if (b.dataset.pedit && CAN.cria) return formPromo(render, PROMOS.find((p) => p.id === b.dataset.pedit));
   if (b.dataset.pfim && CAN.cria) {
     if (!confirm('Encerrar esta promoção? Ela para de gerar novos registros; o que já foi gerado continua.')) return;
