@@ -27,7 +27,7 @@ export async function paginaBoletos(ctx) {
       <div class="sm mut" style="margin-top:3px">Gerado em ${fd(x.gerado_em)} · carência até ${fd(x.ate)} às 23:59 · <b style="color:var(--ink)">${esc(x.responsavel)}</b>${x.equipe ? ' · ' + esc(x.equipe) : ''}${x.situacao === 'ativado' && x.conta_agente ? ` · conta de ${esc(x.conta_agente)} em ${fd(x.conta_data)}` : ''}${x.obs ? ` · ${esc(x.obs)}` : ''}</div></div>
     <div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">${st(x)}
       ${(GER || x.meu) && x.situacao === 'aberto' ? `<button class="btn s p" data-bnat="${x.id}">Marcar ativo</button>` : ''}
-      ${(x.meu || GER) && x.situacao === 'aberto' ? `<button class="lgh" data-bncan="${x.id}" title="Cancelar registro">Cancelar</button>` : ''}</div></div>`;
+      ${(x.meu && x.situacao === 'aberto') || GER ? `<button class="btn s" data-bned="${x.id}">Editar</button><button class="lgh" data-bncan="${x.id}" title="Excluir registro">Excluir</button>` : ''}</div></div>`;
   return `<div class="top"><div><h1>Boletos e negados</h1><div class="sub">Carência de 7 dias para quem gerou o boleto ou passou o negado. Antes de ativar um cliente, consulte aqui.</div></div>
     ${REG ? '<div class="ctrls"><button class="btn p" id="bnnovo">Registrar boleto ou negado</button></div>' : ''}</div>
     <div class="card mb"><div class="row" style="gap:8px;flex-wrap:wrap"><input id="bnbusca" placeholder="Buscar por nome ou e-mail do cliente" value="${esc(UI.busca)}" style="flex:1;min-width:220px"><button class="btn" id="bnbuscar">Buscar</button>${UI.busca ? '<button class="lgh" id="bnlimpa">Limpar</button>' : ''}</div>
@@ -36,21 +36,23 @@ export async function paginaBoletos(ctx) {
     <div class="card">${lista.length ? `<div class="list">${lista.map(linha).join('')}</div>` : '<div class="empty">Nada aqui.</div>'}</div>`;
 }
 
-function formRegistro(render) {
+function formRegistro(render, x = null) {
   const hoje = hojeSP(), min = new Date(new Date(hoje + 'T12:00') - 7 * 864e5).toISOString().slice(0, 10);
-  modal(`<h2>Registrar boleto ou negado</h2><form class="form" id="fbn">
-    <div class="f"><span>Tipo</span><div class="row" style="gap:16px"><label class="row" style="gap:6px"><input type="radio" name="bnt" value="boleto" checked style="width:auto">Boleto gerado</label><label class="row" style="gap:6px"><input type="radio" name="bnt" value="negado" style="width:auto">Negado</label></div></div>
-    <label class="f">Nome completo do cliente<input id="bnn" required maxlength="120" autocomplete="off"></label>
-    <label class="f">E-mail do cliente<input id="bne" type="email" required maxlength="160" autocomplete="off"></label>
-    <label class="f">Data em que gerou<input id="bnd" type="date" value="${hoje}" min="${min}" max="${hoje}" required></label>
-    <label class="f">Observação (opcional)<input id="bno" maxlength="200"></label>
+  const tp = x?.tipo || 'boleto';
+  modal(`<h2>${x ? 'Editar' : 'Registrar'} boleto ou negado</h2><form class="form" id="fbn">
+    <div class="f"><span>Tipo</span><div class="row" style="gap:16px"><label class="row" style="gap:6px"><input type="radio" name="bnt" value="boleto" ${tp === 'boleto' ? 'checked' : ''} style="width:auto">Boleto gerado</label><label class="row" style="gap:6px"><input type="radio" name="bnt" value="negado" ${tp === 'negado' ? 'checked' : ''} style="width:auto">Negado</label></div></div>
+    <label class="f">Nome completo do cliente<input id="bnn" required maxlength="120" autocomplete="off" value="${esc(x?.cliente_nome || '')}"></label>
+    <label class="f">E-mail do cliente<input id="bne" type="email" required maxlength="160" autocomplete="off" value="${esc(x?.cliente_email || '')}"></label>
+    <label class="f">Data em que gerou<input id="bnd" type="date" value="${x?.gerado_em || hoje}" ${x && !x.meu ? '' : `min="${min}"`} max="${hoje}" required></label>
+    <label class="f">Observação (opcional)<input id="bno" maxlength="200" value="${esc(x?.obs || '')}"></label>
     <p class="sm mut" style="margin:0">A carência vale até o fim do 7º dia depois dessa data. Se o cliente já estiver em carência com outra pessoa, o sistema avisa.</p>
-    <div class="err" id="bnerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Registrar</button></div></form>`);
+    <div class="err" id="bnerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">${x ? 'Salvar' : 'Registrar'}</button></div></form>`);
   $('#fbn').addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    const { error } = await sb.rpc('registrar_boleto', { p_tipo: document.querySelector('[name=bnt]:checked').value, p_nome: $('#bnn').value, p_email: $('#bne').value, p_data: $('#bnd').value, p_obs: $('#bno').value });
+    const dados = { p_tipo: document.querySelector('[name=bnt]:checked').value, p_nome: $('#bnn').value, p_email: $('#bne').value, p_data: $('#bnd').value, p_obs: $('#bno').value };
+    const { error } = x ? await sb.rpc('editar_boleto', { p_id: x.id, ...dados }) : await sb.rpc('registrar_boleto', dados);
     if (error) return ($('#bnerr').textContent = error.message);
-    closeM(); toast('Registrado. Carência de 7 dias contando.'); UI.filtro = 'meus'; render();
+    closeM(); toast(x ? 'Registro atualizado.' : 'Registrado. Carência de 7 dias contando.'); if (!x) UI.filtro = 'meus'; render();
   });
 }
 
@@ -87,9 +89,10 @@ export function acoesBoletos(e, ctx, render) {
   if (b.id === 'bnlimpa') { UI.busca = ''; UI.filtro = 'carencia'; return render(); }
   if (b.dataset.bnf) { UI.filtro = b.dataset.bnf; return render(); }
   if (b.dataset.bnat) return formAtivou(b.dataset.bnat, ctx, render);
+  if (b.dataset.bned) return formRegistro(render, L.find((y) => y.id === b.dataset.bned));
   if (b.dataset.bncan) {
-    if (!confirm('Cancelar este registro? O cliente fica livre.')) return;
-    sb.rpc('cancelar_boleto', { p_id: b.dataset.bncan }).then(({ error }) => { if (error) return toast(error.message); toast('Registro cancelado.'); render(); });
+    if (!confirm('Excluir este registro? O cliente sai da lista e fica livre.')) return;
+    sb.rpc('excluir_boleto', { p_id: b.dataset.bncan }).then(({ error }) => { if (error) return toast(error.message); toast('Registro excluído.'); render(); });
   }
 }
 
