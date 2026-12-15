@@ -8,7 +8,7 @@ import { regrasRemuneracao } from './financeiro.js';
 import { resumoPontoSuporte } from './ponto.js';
 
 const UI = lembrar('funcionarios', { aba: 'ativos', setor: '', busca: '', cal: null, fmes: null, grupo: '', fvis: 'cal' }, ['aba', 'setor', 'fmes', 'grupo', 'fvis']);
-let F = [], FER = [], SET = [], EQS = [], AGS = [], CTS = [], LNK = [], GER = false, SAL = true, PF = '';
+let F = [], FER = [], SET = [], EQS = [], AGS = [], CTS = [], LNK = [], GER = false, SAL = true, PF = '', MEQ = null;
 /* o STO gerencia as fichas, mas não vê salário: a consulta dele nem traz a coluna */
 const COLS_SEM_SALARIO = 'id, nome, nascimento, cpf, telefone, email, cep, logradouro, numero, complemento, bairro, cidade, uf, avatar, emergencia_nome, emergencia_telefone, emergencia_parentesco, setor_id, equipe_id, admissao, desligamento, status, origem, consentimento_em, obs, criado_em, atualizado_em, agente_id, codigo, cargo, perfil_id';
 
@@ -141,7 +141,7 @@ export function ligarAdmissao(token) {
 
 /* ---------- carregamento ---------- */
 async function carregar(ctx) {
-  if (ctx) { PF = ctx.perfil.perfil; GER = ['suporte', 'admin', 'financeiro'].includes(PF); SAL = true; }
+  if (ctx) { PF = ctx.perfil.perfil; GER = ['suporte', 'admin', 'financeiro'].includes(PF); SAL = true; MEQ = PF === 'lider' ? ctx.equipeLider || null : null; }
   const [f, fe, s, eq, ag, ct] = await Promise.all([
     sb.from('funcionarios').select(SAL ? '*' : COLS_SEM_SALARIO).order('nome'),
     sb.from('ferias').select('*').order('inicio', { ascending: false }),
@@ -241,6 +241,7 @@ function verFicha(f, render) {
     <div class="fug1">${it('Endereço', end)}${f.obs ? it('Observações', f.obs) : ''}</div>
     ${ferias}
     <div id="fumov"></div>
+    ${!GER && PF === 'lider' && f.status === 'ativo' && f.equipe_id && f.equipe_id === MEQ ? '<div class="foot"><button class="btn" id="fudesl">Registrar desligamento</button></div>' : ''}
     ${!GER ? '' : `<div class="foot">${f.status === 'ativo' ? '<button class="btn" id="fumud">Mudar de setor</button><button class="btn" id="fudesl">Registrar desligamento</button>' : f.status === 'desligado' ? '<button class="btn" id="fureat">Reativar</button>' : ''}<button class="btn dng" id="fuexc" title="Para cadastro feito por engano (duplicado). Quem saiu da empresa: use o desligamento.">Excluir cadastro</button><span class="sp"></span><button class="btn p" id="fuedt">Editar</button></div>`}`, true);
   $('#fuedt')?.addEventListener('click', () => formFuncionario(render, f));
   $('#fumud')?.addEventListener('click', () => formMudanca(f, render));
@@ -257,7 +258,9 @@ function verFicha(f, render) {
     $('#fdesl').addEventListener('submit', async (ev) => { ev.preventDefault();
       const obs = [f.obs, $('#fdo').value.trim() && `Desligamento: ${$('#fdo').value.trim()}`].filter(Boolean).join('\n') || null;
       const dd = lerData($('#fdd').value); if (!dd) return toast('Confira a data do desligamento (dd/mm/aa).');
-      const { error } = await sb.from('funcionarios').update({ status: 'desligado', desligamento: dd, obs }).eq('id', f.id); if (error) return toast(error.message);
+      const { error } = GER ? await sb.from('funcionarios').update({ status: 'desligado', desligamento: dd, obs }).eq('id', f.id)
+        : await sb.rpc('desligar_funcionario', { p_id: f.id, p_data: dd, p_obs: $('#fdo').value.trim() || null });
+      if (error) return toast(error.message);
       closeM(); toast('Desligamento registrado.'); render(); });
   });
   document.querySelectorAll('[data-fudel]').forEach((b) => b.addEventListener('click', async () => { if (!confirm('Apagar este lançamento de férias?')) return; const { error } = await sb.from('ferias').delete().eq('id', b.dataset.fudel); if (error) return toast(error.message); FER = FER.filter((x) => x.id !== b.dataset.fudel); verFicha(f, render); render(); }));
