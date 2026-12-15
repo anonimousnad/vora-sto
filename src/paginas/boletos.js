@@ -32,7 +32,7 @@ export async function paginaBoletos(ctx) {
     ${REG ? '<div class="ctrls"><button class="btn p" id="bnnovo">Registrar boleto ou negado</button></div>' : ''}</div>
     <div class="card mb"><div class="row" style="gap:8px;flex-wrap:wrap"><input id="bnbusca" placeholder="Buscar por nome ou e-mail do cliente" value="${esc(UI.busca)}" style="flex:1;min-width:220px"><button class="btn" id="bnbuscar">Buscar</button>${UI.busca ? '<button class="lgh" id="bnlimpa">Limpar</button>' : ''}</div>
       ${UI.busca ? `<div style="margin-top:10px">${L.some((x) => x.em_carencia) ? `<b style="color:var(--cot)">🔒 Em carência</b> <span class="sm mut">— não ative: a conta vai para ${esc(L.find((x) => x.em_carencia).responsavel)}.</span>` : '<b style="color:var(--ok,#2e9d6b)">✅ Livre</b> <span class="sm mut">— nenhum boleto ou negado em carência para essa busca.</span>'}</div>` : ''}</div>
-    <div class="tabs mb">${[['carencia', 'Em carência'], ...(REG ? [['meus', 'Meus']] : []), ['vencidos', 'Vencidos'], ['ativados', 'Ativados'], ['todos', 'Todos']].map(([k, n]) => `<button class="tab ${UI.filtro === k ? 'on' : ''}" data-bnf="${k}">${n}${cont[k] != null ? ` ${cont[k]}` : ''}</button>`).join('')}</div>
+    <div class="tabs mb">${(REG ? [['carencia', 'Em carência'], ['meus', 'Meus']] : [['carencia', 'Em carência'], ['vencidos', 'Vencidos'], ['ativados', 'Ativados'], ['todos', 'Todos']]).map(([k, n]) => `<button class="tab ${UI.filtro === k ? 'on' : ''}" data-bnf="${k}">${n}${cont[k] != null ? ` ${cont[k]}` : ''}</button>`).join('')}</div>
     <div class="card">${lista.length ? `<div class="list">${lista.map(linha).join('')}</div>` : '<div class="empty">Nada aqui.</div>'}</div>`;
 }
 
@@ -76,7 +76,7 @@ export function acoesBoletos(e, ctx, render) {
   if (ctx.rota !== 'boletos') return;
   const b = e.target.closest('button'); if (!b) return;
   if (b.id === 'bnnovo') return formRegistro(render);
-  if (b.id === 'bnbuscar') { UI.busca = $('#bnbusca').value.trim(); UI.filtro = 'todos'; return render(); }
+  if (b.id === 'bnbuscar') { UI.busca = $('#bnbusca').value.trim(); UI.filtro = ['agente', 'closer'].includes(ctx.perfil.perfil) ? 'carencia' : 'todos'; return render(); }
   if (b.id === 'bnlimpa') { UI.busca = ''; UI.filtro = 'carencia'; return render(); }
   if (b.dataset.bnf) { UI.filtro = b.dataset.bnf; return render(); }
   if (b.dataset.bnat) return formAtivou(b.dataset.bnat, render);
