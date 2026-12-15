@@ -1,5 +1,5 @@
 /* Pote de ouro: competição semanal entre equipes. O cofre enche com a meta do dia batida e com clientes de perfil alto.
-   Ganha o time com mais pontos (mínimo definido na promoção); 30% para quem mais pontuou no time vencedor,
+   Ganha o time com mais pontos (mínimo definido na promoção); 30% para quem mais colocou contas no time vencedor,
    10% para quem mais pontuou no escritório (outra pessoa) e 60% para o happy hour do time. */
 import { sb } from '../sb.js';
 import { esc, today, fdy, lembrar } from '../ui.js';
@@ -38,7 +38,7 @@ export async function paginaPote() {
   const par = P.parametros, eqs = P.equipes || [], min = +par.minimo || 50, aberta = P.fim >= hoje;
   const escala = Math.max(min * 1.6, ...eqs.map((e) => +e.pontos * 1.15));
   const lider = eqs[0], venc = P.vencedor;
-  const quem = (x) => `<span>${x ? `<b>${esc(x.nome)}</b> <span class="mut">${x.pontos} pts</span>` : '<span class="mut">—</span>'}</span>`;
+  const quem = (x) => `<span>${x ? `<b>${esc(x.nome)}</b> <span class="mut">${x.pontos} conta${+x.pontos === 1 ? '' : 's'}</span>` : '<span class="mut">—</span>'}</span>`;
   const cofreMax = Math.max(1000, +P.cofre * 1.25);
   const hero = `<div class="card mb phero">${pote(+P.cofre / cofreMax, null, 'c', true)}
     <div class="pht"><div class="lbl">No cofre ${aberta ? '<span class="tag yl">parcial · semana em andamento</span>' : '<span class="tag ok">semana encerrada</span>'}</div>
@@ -55,9 +55,9 @@ export async function paginaPote() {
     <div class="ppts"><b>${e.pontos}</b> pontos <span class="mut">· mínimo ${min}</span></div>
     <div class="pdias">${(e.dias || []).map((d, i) => `<div class="${d.bateu ? 'ok' : ''}${d.data > hoje ? ' fut' : ''}" title="${fdy(d.data)}: ${d.contas} conta${d.contas === 1 ? '' : 's'}${d.altos ? `, ${d.altos} alto` : ''}"><span>${DS[i]}</span><b>${d.bateu ? '✓' : d.data > hoje ? '' : d.contas}</b>${d.altos ? `<i>${'★'.repeat(Math.min(3, d.altos))}</i>` : '<i></i>'}</div>`).join('') || '<p class="sm mut">Sem meta de equipe na planilha deste mês.</p>'}</div>
     <div class="sm mut">${e.dias_meta} dia${e.dias_meta === 1 ? '' : 's'} de meta${e.meta_dia ? ` (meta do dia: ${e.meta_dia} conta${e.meta_dia === 1 ? '' : 's'})` : ''} · ${e.altos} cliente${e.altos === 1 ? '' : 's'} alto/altíssimo</div></div>`).join('');
-  const ranking = (P.agentes || []).length ? `<div class="card"><h2>Quem mais pontuou</h2>${P.agentes.map((a, i) => `<div class="prow"><div class="prt"><b>${i + 1}º ${esc(a.nome)}</b><span class="sm mut">${esc(eqs.find((e) => e.id === a.equipe_id)?.nome || '')}${a.altos ? ` · ${a.altos} alto` : ''}</span></div><div class="prv"><b>${a.pontos} pts</b></div></div>`).join('')}</div>` : '';
+  const ranking = (P.agentes || []).length ? `<div class="card"><h2>Quem mais colocou contas</h2>${P.agentes.map((a, i) => `<div class="prow"><div class="prt"><b>${i + 1}º ${esc(a.nome)}</b><span class="sm mut">${esc(eqs.find((e) => e.id === a.equipe_id)?.nome || '')}${a.altos ? ` · ${a.altos} alto` : ''}</span></div><div class="prv"><b>${a.pontos} conta${+a.pontos === 1 ? '' : 's'}</b></div></div>`).join('')}</div>` : '';
   return `${top}${hero}<div class="grid pgrid mb">${times}</div>${ranking}
-    <p class="sm mut"><b>Times:</b> meta do dia batida: ${par.ponto_meta} pontos e ${brl0(par.cofre_meta)} no cofre. Cliente alto ou altíssimo: ${par.ponto_alto} pontos e ${brl0(par.cofre_alto)} no cofre (sai se a validação recusar). <b>Agentes:</b> ${par.ponto_conta ?? 10} pontos por conta + ${par.ponto_alto} por conta alto (desempate pelo faturamento). A meta do dia (segunda a sábado) é a meta de contas do mês ÷ os dias úteis do mês. <button class="lgh" id="pdu">Dias úteis</button> Prêmios individuais entram no salário depois de 3 dias úteis.</p>`;
+    <p class="sm mut"><b>Times:</b> meta do dia batida: ${par.ponto_meta} pontos e ${brl0(par.cofre_meta)} no cofre. Cliente alto ou altíssimo: ${par.ponto_alto} pontos e ${brl0(par.cofre_alto)} no cofre (sai se a validação recusar). <b>Cofre:</b> ${par.pct_agente}% para quem mais colocou contas no time vencedor, ${par.pct_escritorio}% para quem mais colocou contas no escritório (depois dele) e ${par.pct_time}% de happy hour para o time vencedor. Empate entre agentes: faturamento. A meta do dia (segunda a sábado) é a meta de contas do mês ÷ os dias úteis do mês. <button class="lgh" id="pdu">Dias úteis</button> Prêmios individuais entram no salário depois de 3 dias úteis.</p>`;
 }
 
 export function acoesPote(e, ctx, render) {

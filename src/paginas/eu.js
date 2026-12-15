@@ -186,7 +186,7 @@ async function minhaEquipe(hoje) {
       <div><div class="pcv" style="font-size:28px">${brl0(P.cofre)}</div><div class="sm mut">no cofre</div>
       ${meu ? `<div style="margin-top:8px"><b>${meu.pontos}</b> pontos da sua equipe <span class="mut">· mínimo ${min}</span></div>` : ''}</div></div>
       <div class="ptms">${eqs.map((e) => `<span class="ptm${e.id === P.minha_equipe ? ' on' : ''}"><b>${esc(e.nome)}</b> ${e.pontos} pts</span>`).join('')}</div>
-      <p class="sm mut" style="margin:8px 0 0">Seus pontos: ${P.parametros.ponto_conta ?? 10} por conta + ${P.parametros.ponto_alto} por conta alto. O time soma ${P.parametros.ponto_meta} pts por dia de meta batida.</p></div>`;
+      <p class="sm mut" style="margin:8px 0 0">O time soma ${P.parametros.ponto_meta} pts por dia de meta batida e ${P.parametros.ponto_alto} por cliente alto. Prêmio individual: quem mais colocou contas.</p></div>`;
   }
   return `<div class="grid g2 mb">${cEq}${cPo}</div>`;
 }
