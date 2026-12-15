@@ -5,10 +5,10 @@
 import { sb } from '../sb.js';
 import { $, esc, fdy, toast, modal, closeM, lembrar } from '../ui.js';
 
-const CATS = ['Internet e rede', 'Energia', 'Fone (headset)', 'Máquina virtual (VM)', 'Computador', 'Carregador', 'Telefonia e discador', 'Sistema VORA STO', 'Acesso e senha', 'Outro'];
+const CATS = ['Internet e rede', 'Energia', 'Fone (headset)', 'Máquina virtual (VM)', 'Computador', 'Carregador', 'Telefonia e discador', 'CRM', 'Sistema VORA STO', 'Acesso e senha', 'Outro'];
 const ALC = [['pessoa', 'Só eu (ou uma pessoa) estou parado'], ['operacao', 'A operação inteira (ou várias pessoas) está parada'], ['ninguem', 'Ninguém está parado, mas precisa de ajuste']];
 /* nível calculado no servidor; aqui só para mostrar */
-const NIV = { operacao: ['Para a operação', 'co', 'Energia, ou algo que parou todo mundo'], agente: ['Para o agente', 'yl', 'Fone, VM, internet, computador, carregador, discador'], normal: ['Demais', 'ln', 'Sistema, acesso e ajustes'] };
+const NIV = { operacao: ['Para a operação', 'co', 'Energia, ou algo que parou todo mundo'], agente: ['Para o agente', 'yl', 'Fone, VM, internet, computador, carregador, discador, CRM'], normal: ['Demais', 'ln', 'Sistema, acesso e ajustes'] };
 const nivelDe = (c) => c.nivel || (c.prioridade === 'Urgente' ? 'agente' : 'normal');
 const espera = (c) => { const m = Math.max(0, Math.round((Date.now() - new Date(c.criado_em)) / 60000)); return m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}` : `${Math.floor(m / 1440)} dia${m >= 2880 ? 's' : ''}`; };
 const ST = { aberto: ['Aberto', 'yl'], andamento: ['Em andamento', 'co'], resolvido: ['Resolvido', 'ok'], cancelado: ['Cancelado', 'ln'] };
@@ -43,7 +43,7 @@ function formNovo(render) {
   modal(`<h2>Abrir chamado</h2><form class="form" id="fch">
     <div class="fr"><label class="f">Assunto<select id="chc" required>${CATS.map((c) => `<option>${c}</option>`).join('')}</select></label>
     <label class="f">Quem está parado?<select id="chp">${ALC.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label></div>
-    <p class="sm mut" style="margin:-4px 0 0">A urgência é definida sozinha: energia ou operação parada vem primeiro; fone, VM, internet, computador, carregador e discador de uma pessoa vêm em seguida.</p>
+    <p class="sm mut" style="margin:-4px 0 0">A urgência é definida sozinha: energia ou operação parada vem primeiro; fone, VM, internet, computador, carregador, discador e CRM de uma pessoa vêm em seguida.</p>
     <label class="f">Título<input id="cht" required maxlength="120" placeholder="Ex.: fone sem som no ramal 2034"></label>
     <label class="f">O que está acontecendo<textarea id="chd" rows="4" maxlength="2000" placeholder="Descreva o problema e desde quando acontece"></textarea></label>
     <div class="err" id="cherr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Abrir chamado</button></div></form>`);
