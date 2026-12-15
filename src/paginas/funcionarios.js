@@ -203,12 +203,12 @@ function formMudanca(f, render) {
     <label class="f">Novo setor<select id="fms" required><option value="">Escolha</option>${ativos.filter((x) => x.id !== f.setor_id || x.por_equipe).map((x) => `<option value="${x.id}">${esc(x.nome)}</option>`).join('')}</select></label></div>
     <div class="fr"><label class="f" id="fmew" style="display:none">Equipe<select id="fme"><option value="">Escolha</option>${EQS.map((e) => `<option value="${e.id}">${esc(e.nome)}</option>`).join('')}</select></label>
     <label class="f">Novo cargo<select id="fmc" required><option value="">Escolha</option>${CARGOS.map((c) => `<option>${c}</option>`).join('')}</select></label></div>
-    <label class="f">Acesso ao sistema a partir da data<select id="fmp">${f.perfil_id ? `<option value="">Não mudar</option>${Object.entries(NOME_PERFIL).filter(([k]) => k !== 'admin').map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}` : '<option value="">Sem conta ligada à ficha</option>'}</select></label>
+    <label class="f">Acesso ao sistema a partir da data<select id="fmp"><option value="">Automático pelo cargo</option>${Object.entries(NOME_PERFIL).filter(([k]) => k !== 'admin').map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select><span class="sm mut">O login continua o mesmo; muda só o que a pessoa vê. Vale também para quem entra com o login de agente.</span></label>
     <label class="f">Observação (opcional)<input id="fmo" maxlength="200"></label>
     <div class="err" id="fmerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Agendar mudança</button></div></form>`);
   const ajusta = () => { const st = SET.find((x) => x.id === $('#fms').value); $('#fmew').style.display = st?.por_equipe ? '' : 'none'; $('#fme').required = !!st?.por_equipe; };
   $('#fms').addEventListener('change', ajusta);
-  $('#fmc').addEventListener('change', () => { const p = PERFIL_DO_CARGO[$('#fmc').value]; if (p && f.perfil_id && p !== 'admin') $('#fmp').value = p; });
+  $('#fmc').addEventListener('change', () => { const p = PERFIL_DO_CARGO[$('#fmc').value]; if (p && p !== 'admin') $('#fmp').value = p; });
   $('#fmud').addEventListener('submit', async (ev) => {
     ev.preventDefault(); const err = $('#fmerr');
     const d = lerData($('#fmd').value); if (!d) return (err.textContent = 'Confira a data (dd/mm/aa).');
