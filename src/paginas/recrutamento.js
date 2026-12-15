@@ -14,7 +14,7 @@ const etapaTreino = (t) => t.etapa_treino ?? (t.etapas || []).findIndex((e) => /
 const emTreino = (t, c) => { const i = etapaTreino(t); return c.situacao === 'ativo' && (i >= 0 ? c.etapa >= i : t.status === 'treinamento'); };
 const ORIGENS = ['Indicação', 'Anúncio', 'Redes sociais', 'Site de vagas', 'Outro'];
 const STATUS = { aberta: ['Seleção', 'yl'], treinamento: ['Treinamento', 'co'], encerrada: ['Encerrada', 'ln'] };
-let T = [], C = [], EV = [], FBT = [], EQ = [], LID = [], AGN = [], GER = false, EU = null;
+let T = [], C = [], EV = [], FBT = [], EQ = [], LID = [], AGN = [], RESP = [], GER = false, EU = null;
 
 const col = (c) => (c.situacao === 'contratado' ? 'cont' : c.situacao === 'fora' ? 'fora' : String(c.etapa));
 
@@ -24,14 +24,15 @@ export async function paginaRecrutamento(ctx) {
   if (ctx.perfil.perfil === 'financeiro') return `<div class="top"><div><h1>Treinamento inicial</h1></div></div>` + await paginaTreinoInicial(ctx);
   if (UI.sec === 'treino' && !UI.turma) return `<div class="top"><div><h1>Recrutamento e treinamento</h1></div></div>` + secoes(ctx) + await paginaTreinoInicial(ctx);
   GER = ['admin', 'suporte'].includes(ctx.perfil.perfil); EU = ctx.perfil;
-  const [t, eq, ld, ag] = await Promise.all([
+  const [t, eq, ld, ag, rp] = await Promise.all([
     sb.from('turmas').select('*').order('criado_em', { ascending: false }),
     sb.from('equipes').select('id, nome').eq('ativo', true).order('ordem'),
     sb.from('liderancas').select('id, nome, equipe_id').eq('ativo', true),
     sb.from('agentes').select('nome').eq('ativo', true),
+    sb.rpc('responsaveis_turma').then((r) => r, () => ({ data: [] })),
   ]);
   if (t.error) return `<div class="card">Não foi possível carregar: ${esc(t.error.message)}</div>`;
-  T = t.data || []; EQ = eq.data || []; LID = ld.data || []; AGN = [...(ag.data || []).map((a) => a.nome), ...LID.map((l) => l.nome)];
+  T = t.data || []; EQ = eq.data || []; LID = ld.data || []; RESP = rp.data || []; AGN = [...(ag.data || []).map((a) => a.nome), ...LID.map((l) => l.nome)];
   if (UI.turma && !T.some((x) => x.id === UI.turma)) UI.turma = null;
   const ids = UI.turma ? [UI.turma] : T.map((x) => x.id);
   const cd = ids.length ? await sb.from('candidatos').select('*').in('turma_id', ids).order('criado_em') : { data: [] };
@@ -52,7 +53,7 @@ function telaTurmas() {
     return `<button class="card rst" data-rst="${t.id}"><div class="row" style="gap:8px"><b class="rsn">${esc(t.nome)}</b><span class="sp"></span><span class="tag ${s[1]}">${s[0]}</span></div>
       <div class="sm mut">${esc(EQ.find((e) => e.id === t.equipe_id)?.nome || 'Sem equipe')}${t.inicio ? ' · início ' + fdy(t.inicio) : ''}</div>
       ${miniFunil(t)}
-      <div class="sm">${cs.filter((c) => c.situacao === 'ativo').length} no processo · ${cs.filter((c) => c.situacao === 'contratado').length} contratados${t.heads?.length ? ` · <span class="mut">${t.heads.map((h) => esc(LID.find((l) => l.id === h)?.nome || '')).filter(Boolean).join(', ')}</span>` : ''}</div></button>`; };
+      <div class="sm">${cs.filter((c) => c.situacao === 'ativo').length} no processo · ${cs.filter((c) => c.situacao === 'contratado').length} contratados${respNomes(t).length ? ` · <span class="mut">${respNomes(t).map(esc).join(', ')}</span>` : ''}</div></button>`; };
   return `<div class="top"><div><h1>Recrutamento e treinamento</h1><div class="sub">Turmas de seleção e treinamento.</div></div><div class="ctrls">${GER ? '<button class="btn p" id="rsnova">Nova turma</button>' : ''}</div></div>
     ${secoes()}<div class="tabs">${[['abertas', 'Em andamento'], ['encerradas', 'Encerradas']].map(([k, n]) => `<button data-rsf="${k}" class="${UI.filtro === k ? 'on' : ''}">${n}</button>`).join('')}</div>
     ${lista.length ? `<div class="rsg">${lista.map(card).join('')}</div>` : `<div class="card"><div class="empty">${UI.filtro === 'abertas' ? (GER ? 'Nenhuma turma em andamento. Crie a primeira em "Nova turma".' : 'Nenhuma turma para você acompanhar agora.') : 'Nenhuma turma encerrada.'}</div></div>`}`;
@@ -67,7 +68,7 @@ async function telaTurma(t) {
   EV = ev.data || []; FBT = fb.data || [];
   const et = t.etapas || [], n = (k) => C.filter((c) => col(c) === k).length, s = STATUS[t.status] || STATUS.aberta;
   const cab = `<div class="top"><div><button class="lgh" id="rsvolta">‹ Turmas</button><h1 style="margin-top:4px">${esc(t.nome)}</h1>
-      <div class="sub">${esc(EQ.find((e) => e.id === t.equipe_id)?.nome || 'Sem equipe')}${t.inicio ? ' · início ' + fdy(t.inicio) : ''}${t.heads?.length ? ' · heads: ' + t.heads.map((h) => esc(LID.find((l) => l.id === h)?.nome || '')).filter(Boolean).join(', ') : ''}</div></div>
+      <div class="sub">${esc(EQ.find((e) => e.id === t.equipe_id)?.nome || 'Sem equipe')}${t.inicio ? ' · início ' + fdy(t.inicio) : ''}${respNomes(t).length ? ' · responsáveis: ' + respNomes(t).map(esc).join(', ') : ''}</div></div>
     <div class="ctrls">${GER ? `<select id="rsstat" aria-label="Situação da turma">${Object.entries(STATUS).map(([k, [nm]]) => `<option value="${k}" ${t.status === k ? 'selected' : ''}>${nm}</option>`).join('')}</select>
       <button class="btn s" id="rsedt">Editar turma</button><button class="btn s" id="rsetp">Etapas</button><button class="btn p" id="rscand">Novo candidato</button>` : `<span class="tag ${s[1]}">${s[0]}</span>`}</div></div>`;
   const conv = `<div class="rscv">${et.map((e, i) => { const ate = C.filter((c) => c.situacao === 'contratado' || (c.etapa >= i)).length; return `<div><span>${esc(e)}</span><b>${ate}</b></div>`; }).join('<i>›</i>')}<i>›</i><div class="ok"><span>Contratados</span><b>${n('cont')}</b></div><div class="fora"><span>Fora do processo</span><b>${n('fora')}</b></div></div>`;
@@ -93,8 +94,10 @@ async function moverPara(c, k, render, motivo) {
   if (k === col(c)) return;
   if (k === 'cont') {
     if (!GER) return toast('Só o suporte ou o STO cadastram o contratado como agente.');
-    if (!confirm(`Contratar ${c.nome}? O sistema cadastra como agente da equipe da turma (ramal e acesso você faz em Configurações).`)) return;
-    const { error } = await sb.rpc('contratar_candidato', { p_id: c.id }); if (error) return toast(error.message);
+    let eqC = t?.equipe_id || null;
+    if (!eqC) { eqC = await escolherEquipe(c); if (!eqC) return; }
+    else if (!confirm(`Contratar ${c.nome}? O sistema cadastra como agente da equipe da turma (ramal e acesso você faz em Configurações).`)) return;
+    const { error } = await sb.rpc('contratar_candidato', { p_id: c.id, p_equipe: eqC }); if (error) return toast(error.message);
     toast(`${c.nome} cadastrado como agente.`); await render();
     if (EU.perfil === 'suporte') linkParaCandidato(c);   // já abre o link de admissão para enviar
     return;
@@ -158,6 +161,17 @@ function verCandidato(c, render) {
 }
 
 /* login temporário do candidato: link individual de primeiro acesso à área de treinamento */
+/* turma sem equipe: o suporte escolhe a equipe do novo agente na hora de contratar */
+function escolherEquipe(c) {
+  return new Promise((ok) => {
+    modal(`<h2>Contratar ${esc(c.nome)}</h2><p class="sm mut" style="margin-top:0">A turma não tem equipe. Escolha em qual equipe o novo agente entra (ramal e acesso você faz em Configurações).</p>
+      <form class="form" id="fceq"><label class="f">Equipe<select id="ceq" required><option value="">Escolher</option>${EQ.map((e) => `<option value="${e.id}">${esc(e.nome)}</option>`).join('')}</select></label>
+      <div class="foot"><button type="button" class="btn" data-close id="ceqx">Cancelar</button><button class="btn p">Contratar</button></div></form>`);
+    $('#ceqx').addEventListener('click', () => ok(null));
+    $('#fceq').addEventListener('submit', (ev) => { ev.preventDefault(); const v = $('#ceq').value; if (!v) return; closeM(); ok(v); });
+  });
+}
+
 async function linkTreinamento(c) {
   const { data: tk, error } = await sb.rpc('criar_convite_candidato', { p_candidato: c.id });
   if (error) return toast(error.message);
@@ -168,19 +182,22 @@ async function linkTreinamento(c) {
   $('#rstrc').addEventListener('click', async () => { try { await navigator.clipboard.writeText(url); toast('Link copiado.'); } catch { $('#rstrv').select(); } });
 }
 
+const respNomes = (t) => [...new Set([...(t.responsaveis || []).map((id) => RESP.find((r) => r.id === id)?.nome), ...(t.heads || []).map((h) => LID.find((l) => l.id === h)?.nome)].filter(Boolean))];
+const ROT_PERFIL = { admin: 'STO', diretoria: 'Diretoria', lider: 'Head', closer: 'Closer' };
+
 function formTurma(render, t) {
   modal(`<h2>${t ? 'Editar turma' : 'Nova turma'}</h2><form class="form" id="frst">
     <label class="f">Nome<input id="rstn" required maxlength="80" value="${esc(t?.nome || '')}" placeholder="Ex.: Turma 12 · janeiro"></label>
-    <div class="fr"><label class="f">Equipe de destino<select id="rste"><option value="">—</option>${EQ.map((e) => `<option value="${e.id}" ${t?.equipe_id === e.id ? 'selected' : ''}>${esc(e.nome)}</option>`).join('')}</select></label>
+    <div class="fr"><label class="f">Equipe de destino<select id="rste"><option value="">Sem equipe (escolher na contratação)</option>${EQ.map((e) => `<option value="${e.id}" ${t?.equipe_id === e.id ? 'selected' : ''}>${esc(e.nome)}</option>`).join('')}</select></label>
     <label class="f">Início<input type="date" id="rsti" value="${t?.inicio || ''}"></label></div>
     <label class="f">Ajuda de custo por dia de treinamento (R$)<input type="number" id="rsta" min="0" step="0.01" value="${t?.ajuda_dia ?? ''}" placeholder="Ex.: 50"><small class="mut">Vai para a ata de presença; o Financeiro paga por presença.</small></label>
-    <div class="f"><span>Heads responsáveis</span><div class="chips" style="margin-top:6px">${LID.map((l) => `<label class="chip nb" style="cursor:pointer"><input type="checkbox" name="rsth" value="${l.id}" ${t?.heads?.includes(l.id) ? 'checked' : ''} style="margin:0 6px 0 0">${esc(l.nome)}</label>`).join('') || '<span class="sm mut">Nenhum head cadastrado.</span>'}</div></div>
+    <div class="f"><span>Responsáveis</span><div class="chips" style="margin-top:6px">${RESP.map((r) => `<label class="chip nb" style="cursor:pointer"><input type="checkbox" name="rsth" value="${r.id}" ${(t?.responsaveis || []).includes(r.id) ? 'checked' : ''} style="margin:0 6px 0 0">${esc(r.nome)} <span class="mut" style="margin-left:4px">${ROT_PERFIL[r.perfil] || ''}</span></label>`).join('')}</div><small class="mut">Heads, diretoria, STO ou closers. Heads e closers responsáveis passam a ver a turma.</small></div>
     ${t ? '' : '<label class="f">Quantas etapas<input type="number" id="rstq" min="1" max="12" value="5"><small class="mut">Começam como "Etapa 1, Etapa 2…" e dá para renomear depois em Etapas.</small></label>'}
     <div class="err" id="rsterr"></div><div class="foot">${t ? '<button type="button" class="btn dng" id="rstdel">Excluir turma</button>' : ''}<button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
   $('#rstdel')?.addEventListener('click', async () => { if (!confirm(`Excluir a turma ${t.nome}, os candidatos e os feedbacks?`)) return; const { error } = await sb.from('turmas').delete().eq('id', t.id); if (error) return toast(error.message); UI.turma = null; closeM(); render(); });
   $('#frst').addEventListener('submit', async (ev) => {
     ev.preventDefault(); const nome = $('#rstn').value.trim(); if (!nome) return ($('#rsterr').textContent = 'Dê um nome.');
-    const dados = { nome, equipe_id: $('#rste').value || null, inicio: $('#rsti').value || null, ajuda_dia: $('#rsta').value === '' ? null : +$('#rsta').value, heads: [...document.querySelectorAll('[name=rsth]:checked')].map((x) => x.value) };
+    const dados = { nome, equipe_id: $('#rste').value || null, inicio: $('#rsti').value || null, ajuda_dia: $('#rsta').value === '' ? null : +$('#rsta').value, responsaveis: [...document.querySelectorAll('[name=rsth]:checked')].map((x) => x.value) };
     if (!t) { const q = Math.min(12, Math.max(1, +$('#rstq').value || 5)); dados.etapas = [...Array(q)].map((_, i) => `Etapa ${i + 1}`); }
     const r = t ? await sb.from('turmas').update(dados).eq('id', t.id) : await sb.from('turmas').insert(dados).select('id').single();
     if (r.error) return ($('#rsterr').textContent = r.error.message);
