@@ -340,7 +340,7 @@ document.addEventListener('input', (e) => {
 document.addEventListener('click', async (e) => {
   const t = e.target.closest('button,a,[data-close],[data-pag],[data-mv],[data-ficha],[data-fnp],[data-rsc],[data-fu],[data-mfb],[data-moc],[data-iv],[data-pgver],[data-fsver],[data-vdet],summary');
   if (!t) return;
-  if (t.matches('[data-close]') || e.target.id === 'ov') { closeM(); return; }
+  if (t.matches('[data-close]') || cliqueNoFundo(e)) { closeM(); return; }
   if (t.id === 'minhaadm') {
     const { data: tk, error } = await sb.rpc('minha_admissao');
     if (error || !tk) return toast(error?.message || 'A ficha já foi enviada.');
@@ -391,7 +391,12 @@ document.addEventListener('click', async (e) => {
   acoesPagamento(e, ctx, render);
 });
 document.addEventListener('change', (e) => { acoesTreinamento(e, ctx, render); acoesClass(e, ctx, render); acoesDocumentos(e, ctx, render); acoesCaixa(e, ctx, render); acoesLigacoes(e, ctx, render); acoesHead(e, ctx, render); acoesEu(e, ctx, render); acoesTarefas(e, ctx, render); acoesFinanceiro(e, ctx, render); acoesPromocoes(e, ctx, render); acoesPote(e, ctx, render); acoesRecrutamento(e, ctx, render); acoesFuncionarios(e, ctx, render); acoesFolha(e, ctx, render); acoesProdutividade(e, ctx, render); acoesResultados(e, ctx, render); acoesResumo(e, ctx, render); acoesHabilidades(e, ctx, render); acoesAgente(e, ctx, render); acoesRelatorios(e, ctx, render); acoesInventario(e, ctx, render); acoesMeuPonto(e, ctx, render); acoesPonto(e, ctx, render); });
-$('#ov').addEventListener('click', (e) => { if (e.target.id === 'ov') closeM(); });
+// fecha a janela só com clique de verdade no fundo: arrastar para selecionar texto e soltar fora não fecha
+let ovDown = null;
+document.addEventListener('mousedown', (e) => { ovDown = e.target; }, true);
+document.addEventListener('touchstart', (e) => { ovDown = e.target; }, true);
+const cliqueNoFundo = (e) => e.target.id === 'ov' && ovDown?.id === 'ov';
+$('#ov').addEventListener('click', (e) => { if (cliqueNoFundo(e)) closeM(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeM(); else if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.fq[data-ficha]')) { e.preventDefault(); acoesEquipes(e); } });
 window.addEventListener('hashchange', render);
 

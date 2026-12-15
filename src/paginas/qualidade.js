@@ -119,7 +119,7 @@ function form(ctx, render, o, tipoIni) {
     if (a) { $('#osug').innerHTML = ag ? `Esta é a ${cnt}ª ocorrência de ${esc(AG(ag).nome)} no mês (somando técnicas e administrativas).${temMulta() ? ' Informe o valor da multa: ele entra como desconto no salário.' : ''}` : 'Escolha o agente e o motivo.'; return; }
     const er = ER(+$('#oerr').value);
     if (!ag || !er) { $('#osug').innerHTML = 'Escolha agente e erro para ver a gravidade e a sugestão da matriz.'; return; }
-    if (temMulta() && !$('#odes').value && MATRIZ[er.gravidade]) $('#odes').value = MATRIZ[er.gravidade].v;
+    if (temMulta() && !$('#odes').value && !$('#odes').dataset.touched && MATRIZ[er.gravidade]) $('#odes').value = MATRIZ[er.gravidade].v;   // só sugere enquanto ninguém mexeu no valor
     $('#osug').innerHTML = `<b>${esc(cap(er.categoria))} · ${er.gravidade}</b>. Esta é a ${cnt}ª ocorrência de ${esc(AG(ag).nome)} no mês. Sugestão da matriz: <b>${esc(sugerir(er, cnt))}</b>. Decida abaixo.`;
   };
   const ajTipo = () => {
@@ -132,7 +132,7 @@ function form(ctx, render, o, tipoIni) {
     sug();
   };
   document.querySelectorAll('#otipo [data-ot]').forEach((b) => b.addEventListener('click', () => { tipo = b.dataset.ot; ajTipo(); }));
-  ['#oag', '#oerr', '#oaud', '#oprov', '#omot', '#odes'].forEach((s2) => $(s2).addEventListener('change', sug)); $('#oatr').addEventListener('change', (e) => (e.target.dataset.touched = 1)); ajTipo();
+  ['#oag', '#oerr', '#oaud', '#oprov', '#omot', '#odes'].forEach((s2) => $(s2).addEventListener('change', sug)); $('#oatr').addEventListener('change', (e) => (e.target.dataset.touched = 1)); $('#odes').addEventListener('input', (e) => (e.target.dataset.touched = 1)); ajTipo();
   $('#foc').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const a = tipo === 'administrativa', mot = $('#omot').value === 'Outro' ? ($('#omoto').value.trim() || 'Outro') : $('#omot').value;
