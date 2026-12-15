@@ -33,6 +33,12 @@ const tempoCasa = (adm, hoje = today()) => {
   const m = (() => { const [y1, m1, d1] = adm.split('-').map(Number), [y2, m2, d2] = hoje.split('-').map(Number); return ((y2 - y1) * 12 + m2 - m1 - (d2 < d1 ? 1 : 0)) % 12; })();
   return a < 0 ? 'a começar' : a ? `${pl(a, 'ano', 'anos')}${m ? ` e ${pl(m, 'mês', 'meses')}` : ''}` : m ? pl(m, 'mês', 'meses') : 'menos de 1 mês';
 };
+// lista: setor e equipe abreviados (Operacional · CLÃ MANDACARU → OP · CLÃ) e nome curto (dois primeiros nomes)
+const SIGLA_SETOR = { OPERACIONAL: 'OP', OPERACAO: 'OP', SUPORTE: 'SUP', FINANCEIRO: 'FIN', DIRETORIA: 'DIR', ADMINISTRATIVO: 'ADM', RECRUTAMENTO: 'RH', 'RECURSOS HUMANOS': 'RH', TI: 'TI', 'T.I.': 'TI', STO: 'STO' };
+const semAc = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
+const siglaSetor = (id) => { const n = SET.find((s) => s.id === id)?.nome; return n ? SIGLA_SETOR[semAc(n)] || semAc(n).slice(0, 3) : '—'; };
+const setorCurto = (id, eq) => siglaSetor(id) + (eq ? ' · ' + String(EQS.find((e) => e.id === eq)?.nome || '').trim().split(/\s+/)[0].toUpperCase() : '');
+const nomeCurto = (n) => { const p = String(n || '').trim().split(/\s+/), out = [p[0]]; for (const w of p.slice(1)) { if (out.length === 2) break; if (!/^(da|de|do|das|dos|e)$/i.test(w)) out.push(w); } return out.filter(Boolean).join(' '); };
 const nomeSetor = (id, eq) => (SET.find((s) => s.id === id)?.nome || 'Sem setor') + (eq ? ' · ' + (EQS.find((e) => e.id === eq)?.nome || '') : '');
 const brl = (v) => v == null ? '—' : 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -167,8 +173,8 @@ export async function paginaFuncionarios(ctx) {
   const linha = (f) => {
     const fr = calcFerias(f, lancDe(f.id), hoje);
     const ferTxt = !fr ? '<span class="mut">—</span>' : fr.agora ? '<span class="tag co">de férias</span>' : `${fr.saldo} dias${fr.venc ? ` <span class="tag ${fr.venc.tipo === 'vencida' ? 'co' : 'yl'}">${fr.venc.tipo === 'vencida' ? 'vencida' : 'vence ' + fdy(fr.venc.em).slice(0, 5)}</span>` : ''}`;
-    return `<tr data-fu="${f.id}" class="clk"><td><div class="row" style="gap:10px"><span class="av sm">${esc(ini(f.nome))}</span><div><b>${esc(f.nome)}</b>${f.codigo || f.avatar ? `<div class="sm mut">${[f.codigo, f.avatar].filter(Boolean).map(esc).join(' · ')}</div>` : ''}</div></div></td>
-      <td>${esc(nomeSetor(f.setor_id, f.equipe_id))}</td><td>${f.admissao ? fdy(f.admissao) : '<span class="mut">a definir</span>'}</td>
+    return `<tr data-fu="${f.id}" class="clk"><td><div class="row" style="gap:10px"><span class="av sm">${esc(ini(f.nome))}</span><div><b title="${esc(f.nome)}">${esc(nomeCurto(f.nome))}</b>${f.codigo || f.avatar ? `<div class="sm mut">${[f.codigo, f.avatar].filter(Boolean).map(esc).join(' · ')}</div>` : ''}</div></div></td>
+      <td title="${esc(nomeSetor(f.setor_id, f.equipe_id))}">${esc(setorCurto(f.setor_id, f.equipe_id))}</td><td>${f.admissao ? fdy(f.admissao) : '<span class="mut">a definir</span>'}</td>
       <td>${f.status === 'desligado' ? (f.desligamento ? 'saiu ' + fdy(f.desligamento) : '—') : tempoCasa(f.admissao, hoje)}</td>
       <td>${f.status === 'ativo' ? ferTxt : '<span class="mut">—</span>'}</td><td>${f.nascimento ? fdy(f.nascimento).slice(0, 5) : '—'}</td></tr>`;
   };
