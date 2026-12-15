@@ -32,7 +32,7 @@ export const PERFIS = {
   diretoria: { nome: 'Diretoria', rotas: ['resultados', 'financeiro', 'caixa', 'folha', 'confirmacao', 'promocoes', 'painel', 'produtividade', 'boletos', 'feedbacks', 'habilidades', 'qualidade', 'relatorios', 'agente', 'equipes', 'tarefas', 'recrutamento', 'funcionarios', 'inventario', 'pontogestao', 'class', 'documentos', 'chamados', 'ligacoes'] },
   agente: { nome: 'Agente', rotas: ['eu', 'ponto', 'minhaequipe', 'minhaprod', 'boletos', 'tarefas', 'meusfeedbacks', 'minhasocorrencias', 'ligacoes', 'class', 'chamados'] },
   financeiro: { nome: 'Financeiro', rotas: ['financeiro', 'caixa', 'folha', 'confirmacao', 'promocoes', 'funcionarios', 'resultados', 'inventario', 'tarefas', 'recrutamento', 'documentos', 'chamados'] },
-  suporte: { nome: 'Suporte', rotas: ['painel', 'ponto', 'pontogestao', 'resultados', 'boletos', 'promocoes', 'qualidade', 'tarefas', 'recrutamento', 'funcionarios', 'inventario', 'class', 'documentos', 'chamados'] },
+  suporte: { nome: 'Suporte', rotas: ['painel', 'ponto', 'pontogestao', 'resultados', 'boletos', 'promocoes', 'qualidade', 'tarefas', 'recrutamento', 'funcionarios', 'inventario', 'documentos', 'chamados'] },
   candidato: { nome: 'Candidato em treinamento', rotas: ['treinamento'] },
   ti: { nome: 'T.I.', rotas: ['chamados', 'tiacessos', 'inventario', 'ponto', 'tarefas', 'documentos'] },
   closer: { nome: 'Closer', rotas: ['resultados', 'head', 'painel', 'produtividade', 'boletos', 'feedbacks', 'habilidades', 'agente', 'equipes', 'tarefas', 'minhasocorrencias', 'ponto', 'documentos', 'class', 'chamados'] },
