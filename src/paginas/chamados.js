@@ -10,24 +10,25 @@ const PRI = ['Baixa', 'Normal', 'Urgente'];
 const ST = { aberto: ['Aberto', 'yl'], andamento: ['Em andamento', 'co'], resolvido: ['Resolvido', 'ok'], cancelado: ['Cancelado', 'ln'] };
 const UI = lembrar('chamados', { filtro: 'abertos' }, ['filtro']);
 const dt = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
-let CH = [], ATENDE = false;
+let CH = [], ATENDE = false, TODOS = false;
 
 export async function paginaChamados(ctx) {
-  ATENDE = ['ti', 'admin'].includes(ctx.perfil.perfil);
+  ATENDE = ['ti', 'admin', 'financeiro'].includes(ctx.perfil.perfil);
+  TODOS = ATENDE;
   const { data, error } = await sb.from('chamados').select('*').order('criado_em', { ascending: false }).limit(500);
   if (error) return `<div class="card">Não foi possível carregar os chamados: ${esc(error.message)}</div>`;
   CH = data || [];
   const abertos = CH.filter((c) => ['aberto', 'andamento'].includes(c.status));
-  const lista = ATENDE ? (UI.filtro === 'abertos' ? abertos : CH.filter((c) => !['aberto', 'andamento'].includes(c.status))) : CH.filter((c) => c.aberto_por === ctx.perfil.id);
+  const lista = TODOS ? (UI.filtro === 'abertos' ? abertos : CH.filter((c) => !['aberto', 'andamento'].includes(c.status))) : CH.filter((c) => c.aberto_por === ctx.perfil.id);
   const urg = abertos.filter((c) => c.prioridade === 'Urgente').length;
   const linha = (c) => `<button class="li chl" data-chver="${c.id}" style="width:100%;text-align:left;background:none;border:0;cursor:pointer">
     <div class="tx"><div class="row" style="gap:6px;flex-wrap:wrap"><b>#${c.id} · ${esc(c.titulo)}</b>${c.prioridade === 'Urgente' ? '<span class="tag co">urgente</span>' : ''}</div>
-    <div class="sm mut">${esc(c.categoria)}${ATENDE ? ' · ' + esc(c.aberto_nome || '') : ''} · aberto em ${dt(c.criado_em)}${c.atendente_nome ? ' · ' + esc(c.atendente_nome) : ''}</div></div>
+    <div class="sm mut">${esc(c.categoria)}${TODOS ? ' · ' + esc(c.aberto_nome || '') : ''} · aberto em ${dt(c.criado_em)}${c.atendente_nome ? ' · ' + esc(c.atendente_nome) : ''}</div></div>
     <span class="tag ${ST[c.status][1]}">${ST[c.status][0]}</span></button>`;
-  return `<div class="top"><div><h1>Chamados</h1><div class="sub">${ATENDE ? `Suporte técnico: ${abertos.length} em aberto${urg ? ` · <b style="color:var(--cot)">${urg} urgente${urg > 1 ? 's' : ''}</b>` : ''}.` : 'Problema com computador, headset, internet, discador, sistema ou acesso? Abra um chamado para o T.I.'}</div></div>
+  return `<div class="top"><div><h1>Chamados</h1><div class="sub">${TODOS ? `Suporte técnico: ${abertos.length} em aberto${urg ? ` · <b style="color:var(--cot)">${urg} urgente${urg > 1 ? 's' : ''}</b>` : ''}.` : 'Problema com computador, headset, internet, discador, sistema ou acesso? Abra um chamado para o T.I.'}</div></div>
     <div class="ctrls"><button class="btn p" id="chnovo">Abrir chamado</button></div></div>
-    ${ATENDE ? `<div class="tabs mb">${[['abertos', `Em aberto (${abertos.length})`], ['fechados', 'Resolvidos e cancelados']].map(([k, n]) => `<button data-chf="${k}" class="${UI.filtro === k ? 'on' : ''}">${n}</button>`).join('')}</div>` : '<h2 class="vh">Meus chamados</h2>'}
-    <div class="card">${lista.length ? `<div class="list">${lista.map(linha).join('')}</div>` : `<div class="empty">${ATENDE ? 'Nenhum chamado aqui.' : 'Você ainda não abriu chamados.'}</div>`}</div>`;
+    ${TODOS ? `<div class="tabs mb">${[['abertos', `Em aberto (${abertos.length})`], ['fechados', 'Resolvidos e cancelados']].map(([k, n]) => `<button data-chf="${k}" class="${UI.filtro === k ? 'on' : ''}">${n}</button>`).join('')}</div>` : '<h2 class="vh">Meus chamados</h2>'}
+    <div class="card">${lista.length ? `<div class="list">${lista.map(linha).join('')}</div>` : `<div class="empty">${TODOS ? 'Nenhum chamado aqui.' : 'Você ainda não abriu chamados.'}</div>`}</div>`;
 }
 
 function formNovo(render) {
