@@ -17,7 +17,7 @@ let R = [], PROMOS = [], EQS = [], CAN = {}, PESS = { agentes: [], closers: [], 
 
 export async function paginaPromocoes(ctx) {
   const pf = ctx.perfil.perfil;
-  CAN = { pote: ['diretoria', 'suporte', 'financeiro'].includes(pf), valida: ['admin', 'financeiro', 'suporte'].includes(pf), cria: ['admin', 'financeiro', 'diretoria', 'suporte'].includes(pf) };
+  CAN = { pote: ['admin', 'diretoria', 'suporte', 'financeiro'].includes(pf), valida: ['admin', 'financeiro', 'suporte'].includes(pf), cria: ['admin', 'financeiro', 'diretoria', 'suporte'].includes(pf) };
   const hoje = today(); UI.mes ||= hoje.slice(0, 7);
   const meses = [...Array(6)].map((_, i) => { const d = new Date(+hoje.slice(0, 4), +hoje.slice(5, 7) - 1 - i, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; });
   await sb.rpc('gerar_promocoes', { p_mes: `${UI.mes}-01` });
