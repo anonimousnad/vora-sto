@@ -652,17 +652,44 @@ function acoesPrePonto(e, render) {
 export const BATEM = ['agente', 'closer', 'suporte', 'ti'];
 export async function proximaBatida(ctx) {
   if (!ctx.pontoAtivo || !BATEM.includes(ctx.perfil?.perfil) || dow(today()) === 0) return null;
-  const { data, error } = await sb.from('ponto_batidas').select('tipo').eq('perfil_id', ctx.perfil.id).eq('dia', today());
+  const { data, error } = await sb.from('ponto_batidas').select('tipo, hora').eq('perfil_id', ctx.perfil.id).eq('dia', today());
   if (error) return null;
-  const feitas = new Set((data || []).map((b) => b.tipo)), ordem = tiposDoDia(today()).map(([k]) => k);
-  const ult = Math.max(-1, ...[...feitas].map((k) => ordem.indexOf(k)));
-  return { prox: ordem[ult + 1] || null, feitas: feitas.size, total: ordem.length };
+  const B = Object.fromEntries((data || []).map((b) => [b.tipo, b])), ordem = tiposDoDia(today()).map(([k]) => k);
+  const ult = Math.max(-1, ...Object.keys(B).map((k) => ordem.indexOf(k)));
+  return { prox: ordem[ult + 1] || null, feitas: Object.keys(B).length, total: ordem.length, B };
 }
+const hm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+/* horário previsto da próxima batida (minutos do dia). Voltas contam a partir da saída real. */
+function previstoMin(pb, cfg) {
+  const sab = dow(today()) === 6, real = (t) => (pb.B?.[t] ? minTs(pb.B[t].hora) : null);
+  const ent = minStr((sab ? cfg.entrada_sabado : cfg.entrada) || cfg.entrada || '10:00');
+  const almMin = sab ? 30 : cfg.almoco_min;
+  switch (pb.prox) {
+    case 'entrada': return ent;
+    case 'almoco_saida': return sab ? ent + 180 : minStr(cfg.almoco_saida);
+    case 'almoco_volta': return (real('almoco_saida') ?? (sab ? ent + 180 : minStr(cfg.almoco_saida))) + almMin;
+    case 'pausa_saida': return minStr(cfg.pausa_saida);
+    case 'pausa_volta': return (real('pausa_saida') ?? minStr(cfg.pausa_saida)) + cfg.pausa_min;
+    case 'saida': return sab ? ent + (cfg.jornada_sabado_min ?? 270) + almMin : minStr(cfg.saida);
+    default: return null;
+  }
+}
+/* a faixa laranja só aparece a partir de 10 min antes da próxima batida (e fica até ela ser feita) */
 export async function faixaPonto(ctx, pb) {
-  if (!pb || ctx.rota === 'ponto') return '';
-  if (!pb.prox) return `<a class="pfx ok" href="#ponto">${'<span>✓</span>'} Ponto de hoje completo</a>`;
+  ctx.faixaOn = false;
+  if (!pb || !pb.prox || ctx.rota === 'ponto') return '';
   const cfg = await config().catch(() => PADRAO);
-  return `<a class="pfx" href="#ponto"><span class="pfxi">⏱</span><span><b>Bater ponto · ${esc(nomeTipo(pb.prox))}</b><small>previsto ${cfg[pb.prox]} · ${pb.feitas} de ${pb.total || 6} batidas hoje</small></span><span class="pfxb">Bater agora ›</span></a>`;
+  const prev = previstoMin(pb, cfg), agora = minStr(hSP(new Date().toISOString()));
+  if (prev != null && agora < prev - 10) return '';
+  ctx.faixaOn = true;
+  return `<a class="pfx" href="#ponto"><span class="pfxi">⏱</span><span><b>Bater ponto · ${esc(nomeTipo(pb.prox))}</b><small>previsto ${prev != null ? hm(prev) : cfg[pb.prox]} · ${pb.feitas} de ${pb.total || 6} batidas hoje</small></span><span class="pfxb">Bater agora ›</span></a>`;
+}
+/* a faixa deveria estar na tela agora? (para o relógio de 1 min) */
+export async function faixaDeveAparecer(ctx) {
+  const pb = await proximaBatida(ctx).catch(() => null);
+  if (!pb || !pb.prox || ctx.rota === 'ponto') return false;
+  const cfg = await config().catch(() => PADRAO), prev = previstoMin(pb, cfg);
+  return prev == null || minStr(hSP(new Date().toISOString())) >= prev - 10;
 }
 
 /* resumo para o suporte: alertas e pedidos de correção do mês */

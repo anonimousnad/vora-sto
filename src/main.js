@@ -34,7 +34,7 @@ import { conferirAniversario, conferirLider, conferirPote } from './festa.js';
 import { acoesEvolucao } from './evolucao.js';
 import { paginaMinhaProd, acoesMinhaProd } from './paginas/minhaprod.js';
 import { datasBR } from './datas.js';
-import { paginaMeuPonto, acoesMeuPonto, paginaPonto, acoesPonto, proximaBatida, faixaPonto, pontoAtivo } from './paginas/ponto.js';
+import { paginaMeuPonto, acoesMeuPonto, paginaPonto, acoesPonto, proximaBatida, faixaPonto, faixaDeveAparecer, BATEM, pontoAtivo } from './paginas/ponto.js';
 import { paginaInventario, acoesInventario, posInventario } from './paginas/inventario.js';
 import { setDonoNotif, lerNotif, limparNotif, marcarLidas } from './avisos.js';
 import { paginaMeusFeedbacks, paginaMinhasOcorrencias, acoesMeus } from './paginas/meus.js';
@@ -420,6 +420,12 @@ async function atualizarTela() {
   AUTO.rodando = true; try { await render(); AUTO.tela = Date.now(); } finally { AUTO.rodando = false; }
 }
 setInterval(novidades, 60e3);
+// faixa "Bater ponto": aparece 10 min antes da batida prevista; confere a cada minuto
+setInterval(async () => {
+  if (!ctx.pontoAtivo || !BATEM.includes(ctx.perfil?.perfil) || ocupado() || AUTO.rodando) return;
+  const deve = await faixaDeveAparecer(ctx).catch(() => !!ctx.faixaOn);
+  if (deve !== !!ctx.faixaOn) atualizarTela();
+}, 60e3);
 setInterval(() => { if (ctx.perfil && !AUTO.rodando) vigiarChamados(ctx, render).catch(() => {}); }, 30e3);
 setTimeout(() => { if (ctx.perfil) vigiarChamados(ctx, render).catch(() => {}); }, 4e3);
 setTimeout(novidades, 8e3);   // primeira conferência logo depois de entrar (ex.: volta de férias amanhã)
