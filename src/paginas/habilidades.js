@@ -65,14 +65,14 @@ export async function paginaHabilidades(ctx) {
       <tfoot><tr><td class="sticky">Média</td>${col.map((m, i) => `<td class="c ${cor(m)} ${gaps.includes(i) ? 'gap' : ''}"><b>${m == null ? '—' : n1(m)}</b></td>`).join('')}</tr></tfoot></table></div></div>`;
     };
     const blocos = D.equipes.filter((e) => !meuEq || e.id === meuEq).map(mapa).join('');
-    return `<div class="top"><div><h1>Desenvolvimento de habilidades</h1><div class="sub">Notas de 0 a ${MAXN} por agente. Clique numa nota para ${admin ? 'avaliar ou ajustar' : 'ver as avaliações'}; no nome, para abrir a ficha.</div></div></div>
+    return `<div class="top"><div><h1>Desenvolvimento de habilidades</h1><div class="sub">Notas de 0 a ${MAXN} por agente. Clique numa nota para ${admin || ctx.perfil.perfil === 'lider' ? 'avaliar ou ajustar' : 'ver as avaliações'}; no nome, para abrir a ficha.</div></div></div>
     ${blocos || '<div class="card"><div class="empty">Nenhum agente no seu escopo.</div></div>'}
     <div class="legend"><span><i class="h1"></i>abaixo de ${n1(REGRA.dev)}</span><span><i class="h2"></i>${n1(REGRA.dev)} a ${n1(REGRA.cons)}</span><span><i class="h3"></i>a partir de ${n1(REGRA.cons)}</span><span>· sem avaliação</span><span>Gap: as até 3 habilidades com média mais baixa da equipe, abaixo de ${n1(REGRA.cons)}.</span></div>`;
   }
 }
 
 function skForm(ctx, render, skId) {
-  const admin = ctx.perfil.perfil === 'admin';
+  const admin = ['admin', 'lider'].includes(ctx.perfil.perfil);   // o head avalia os agentes da própria equipe
   const ag = D.agentes.find((a) => a.id === UI.ag), sk = D.hab.find((s) => s.id === +skId), r = interp(D.av, ag.id, sk);
   const notas = (a) => (a.indicadores?.length ? a.indicadores.map(Number) : [+a.nota]);
   const hist = r.av.length ? `<div class="scroll mb"><table class="t"><thead><tr><th>Data</th>${sk.ind.map((x, i) => `<th class="n" title="${esc(x)}">Ind. ${i + 1}</th>`).join('')}<th class="n">Média</th><th>Observação</th></tr></thead><tbody>${r.av.map((a) => `<tr><td>${fdy(a.data)}</td>${sk.ind.map((_, i) => `<td class="n">${notas(a)[i] ?? '—'}</td>`).join('')}<td class="n">${n1(media(notas(a)))}</td><td class="sm">${esc(a.observacao || '')}</td></tr>`).join('')}</tbody></table></div>` : '';
