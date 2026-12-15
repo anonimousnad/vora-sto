@@ -12,7 +12,7 @@ const UI = lembrar('class', { curso: '', aula: '', aba: 'cursos', acomp: '' }, [
 const CORES = ['#FF5A3C', '#2A2A35', '#2F6B55', '#3B5BA9', '#8A4FBF', '#C8381C', '#B7791F', '#0F766E'];
 const PERFIS = [['agente', 'Agentes'], ['closer', 'Closers'], ['lider', 'Heads'], ['suporte', 'Suporte'], ['financeiro', 'Financeiro'], ['admin', 'STO'], ['diretoria', 'Diretoria']];
 const TIPOS = [['video', 'Vídeo'], ['pdf', 'PDF'], ['apresentacao', 'Apresentação (.html)'], ['texto', 'Texto'], ['arquivo', 'Outro arquivo']];
-let CUR = [], AUL = [], PROG = {}, QTD = {}, TENT = {}, MEU = { pontos: 0, obrigatorios: [] }, EQ = [], CRIA = false, EU = null;
+let CUR = [], AUL = [], PROG = {}, QTD = {}, TENT = {}, MEU = { pontos: 0, obrigatorios: [] }, EQ = [], CRIA = false, EU = null, LIB = [], MINHA_EQ = null;
 let limpar = null;   // desliga ouvintes do player ao trocar de aula
 
 const ehVid = (n) => /\.(mp4|webm|mov|m4v)$/i.test(n || ''), ehAud = (n) => /\.(mp3|m4a|wav|ogg|opus|aac)$/i.test(n || '');
@@ -51,6 +51,10 @@ async function carregar(ctx) {
     sb.rpc('class_meus').then((r) => r, () => ({ data: null })),
     sb.from('equipes').select('id, nome').eq('ativo', true).order('ordem').then((r) => r, () => ({ data: [] })),
   ]);
+  // liberação para os agentes: o head libera o curso para a própria equipe (STO e diretoria, para qualquer equipe)
+  const [lb, le] = await Promise.all([sb.from('class_liberacoes').select('curso_id, equipe_id').then((r) => r, () => ({ data: [] })),
+    EU.perfil === 'lider' && EU.lideranca_id ? sb.from('liderancas').select('equipe_id').eq('id', EU.lideranca_id).maybeSingle().then((r) => r, () => ({ data: null })) : Promise.resolve({ data: null })]);
+  LIB = lb.data || []; MINHA_EQ = le.data?.equipe_id || null;
   if (c.error) throw c.error;
   CUR = (c.data || []).filter((x) => x.publicado || CRIA);
   const ids = new Set(CUR.map((x) => x.id)); AUL = (m.data || []).filter((a) => ids.has(a.curso_id));
@@ -66,7 +70,8 @@ function capa(c, grande) {
 }
 function cardCurso(c) {
   const r = resumo(c), o = obrig(c);
-  const tag = !c.publicado ? '<span class="tag ln">rascunho</span>' : r.concluido ? '<span class="tag ok">concluído</span>' : o ? `<span class="tag ${atrasado(o) ? 'co' : 'yl'}">obrigatório${o.prazo ? ` · ${atrasado(o) ? 'venceu' : 'até'} ${fdy(o.prazo)}` : ''}</span>` : !r.comecou ? '<span class="tag ln">novo</span>' : '';
+  const lib = CRIA && c.publicado ? liberadoPara(c) : null;
+  const tag = (lib && !lib.length ? '<span class="tag yl">não liberado aos agentes</span> ' : '') + (!c.publicado ? '<span class="tag ln">rascunho</span>' : r.concluido ? '<span class="tag ok">concluído</span>' : o ? `<span class="tag ${atrasado(o) ? 'co' : 'yl'}">obrigatório${o.prazo ? ` · ${atrasado(o) ? 'venceu' : 'até'} ${fdy(o.prazo)}` : ''}</span>` : !r.comecou ? '<span class="tag ln">novo</span>' : '');
   return `<button class="vcc" data-vcurso="${c.id}">${capa(c)}<div class="vcb"><div>${tag}</div><div class="vbar"><i style="width:${r.pct}%"></i></div>
     <div class="sm mut">${r.pct}% · ${r.au.length} aula${r.au.length === 1 ? '' : 's'}${r.qz ? ` · ${r.qz} quiz${r.qz > 1 ? 'zes' : ''}` : ''}</div></div></button>`;
 }
@@ -82,6 +87,32 @@ function vitrine(soTopo) {
     ${pend.length ? `<h2 class="vh">Obrigatórios</h2><div class="vgrid mb">${pend.map(cardCurso).join('')}</div>` : ''}
     <h2 class="vh">${pend.length ? 'Todos os cursos' : 'Cursos'}</h2>
     ${CUR.length ? `<div class="vgrid">${CUR.filter((c) => !pend.includes(c)).map(cardCurso).join('') || '<div class="sm mut">Todos os cursos estão acima.</div>'}</div>` : `<div class="card"><div class="empty">${CRIA ? 'Nenhum curso ainda. Crie o primeiro em "Novo curso".' : 'Nenhum curso publicado ainda.'}</div></div>`}`;
+}
+
+/* ---------------- liberação para os agentes ---------------- */
+const liberadoPara = (c) => LIB.filter((l) => l.curso_id === c.id).map((l) => l.equipe_id);
+function botaoLiberar(c) {
+  if (!c.publicado) return '';
+  if (EU.perfil === 'lider') {
+    if (!MINHA_EQ) return '';
+    return liberadoPara(c).includes(MINHA_EQ) ? `<button class="btn s" id="vlib" data-v="0" title="Os agentes da sua equipe já veem este curso">✓ Liberado para a equipe</button>` : `<button class="btn p s" id="vlib" data-v="1">Liberar para a equipe</button>`;
+  }
+  if (['admin', 'diretoria'].includes(EU.perfil)) return `<button class="btn s" id="vlibs">Liberar para equipes${liberadoPara(c).length ? ` (${liberadoPara(c).length})` : ''}</button>`;
+  return '';
+}
+function formLiberar(c, render) {
+  const on = liberadoPara(c);
+  modal(`<h2>Liberar para os agentes · ${esc(c.nome)}</h2><p class="sm mut" style="margin-top:0">Os agentes só veem o curso depois de liberado para a equipe deles. O head também pode liberar para a própria equipe.</p>
+    <form class="form" id="fvlib"><div class="chips">${EQ.map((e) => `<label class="chip"><input type="checkbox" value="${e.id}" ${on.includes(e.id) ? 'checked' : ''}> ${esc(e.nome)}</label>`).join('')}</div>
+    <div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
+  $('#fvlib').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const quer = [...document.querySelectorAll('#fvlib input:checked')].map((x) => x.value);
+    const tira = on.filter((x) => !quer.includes(x)), poe = quer.filter((x) => !on.includes(x));
+    if (tira.length) { const { error } = await sb.from('class_liberacoes').delete().eq('curso_id', c.id).in('equipe_id', tira); if (error) return toast(error.message); }
+    if (poe.length) { const { error } = await sb.from('class_liberacoes').insert(poe.map((equipe_id) => ({ curso_id: c.id, equipe_id }))); if (error) return toast(error.message); }
+    closeM(); toast('Liberação salva.'); render();
+  });
 }
 
 /* ---------------- curso ---------------- */
@@ -100,7 +131,7 @@ function telaCurso(c) {
     <div class="row" style="gap:10px;align-items:flex-start;flex-wrap:wrap"><div style="flex:1;min-width:240px"><h1 style="margin:4px 0">${esc(c.nome)}</h1>
       ${c.descricao ? `<div class="sub">${esc(c.descricao)}</div>` : ''}
       <div class="row sm" style="gap:8px;margin-top:6px;flex-wrap:wrap">${!c.publicado ? '<span class="tag ln">rascunho · só quem cria vê</span>' : ''}${o ? `<span class="tag ${atrasado(o) ? 'co' : 'yl'}">obrigatório${o.prazo ? ` · ${atrasado(o) ? 'venceu' : 'até'} ${fdy(o.prazo)}` : ''}</span>` : ''}${r.concluido ? '<span class="tag ok">curso concluído</span>' : ''}<span class="mut">${r.ok} de ${au.length} aulas · ${r.qok} de ${r.qz} quizzes</span></div></div>
-      ${CRIA ? `<div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn s" id="vedit">Editar curso</button><button class="btn s" id="vatrib">Atribuir</button><button class="btn s" id="vacomp">Acompanhar</button></div>` : ''}</div>
+      ${CRIA ? `<div class="row" style="gap:6px;flex-wrap:wrap">${botaoLiberar(c)}<button class="btn s" id="vedit">Editar curso</button><button class="btn s" id="vatrib">Atribuir</button><button class="btn s" id="vacomp">Acompanhar</button></div>` : ''}</div>
     <div class="vbar" style="margin-top:10px"><i style="width:${r.pct}%"></i></div></div>
     <div class="vcur"><aside class="vlado">${lado || '<div class="sm mut">Sem aulas ainda.</div>'}</aside>
       <section class="vmain">${a ? aulaHtml(a) : `<div class="card"><div class="empty">${CRIA ? 'Adicione a primeira aula no + da lateral.' : 'Este curso ainda não tem aulas.'}</div></div>`}</section></div>`;
@@ -399,7 +430,7 @@ async function formAtribuir(c, render) {
   const { data: pes } = await sb.rpc('class_pessoas').then((r) => r, () => ({ data: [] }));
   const P = pes || [];
   const chk = (nome, v, on, lb) => `<label class="chip"><input type="checkbox" name="${nome}" value="${esc(v)}" ${on ? 'checked' : ''}> ${esc(lb)}</label>`;
-  modal(`<h2>Atribuir · ${esc(c.nome)}</h2><p class="sm mut" style="margin-top:0">Quem estiver marcado aqui vê o curso como obrigatório, com o prazo. Quem não estiver ainda pode fazer o curso se ele estiver publicado.</p>
+  modal(`<h2>Atribuir · ${esc(c.nome)}</h2><p class="sm mut" style="margin-top:0">Quem estiver marcado aqui vê o curso como obrigatório, com o prazo. Quem não estiver ainda pode fazer o curso se ele estiver publicado. Agentes só veem depois que o curso é liberado para a equipe deles.</p>
     <form class="form" id="vfat"><div class="f"><span>Perfis</span><div class="chips">${PERFIS.map(([k, n]) => chk('ap', k, c.obrig_perfis?.includes(k), n)).join('')}</div></div>
     ${EQ.length ? `<div class="f"><span>Equipes</span><div class="chips">${EQ.map((e) => chk('ae', e.id, c.obrig_equipes?.includes(e.id), e.nome)).join('')}</div></div>` : ''}
     <div class="f"><span>Pessoas</span><input id="vabus" placeholder="Buscar pelo nome"><div class="chips vapes" id="vapes">${P.map((p) => `<span data-pn="${esc(String(p.nome).toLowerCase())}">${chk('apx', p.id, c.obrig_pessoas?.includes(p.id), p.nome)}</span>`).join('')}</div></div>
@@ -466,6 +497,12 @@ export async function acoesClass(e, ctx, render) {
   if (b.id === 'vnovo') return formCurso(null, render);
   if (b.id === 'vedit' && c) return formCurso(c, render);
   if (b.id === 'vatrib' && c) return formAtribuir(c, render);
+  if (b.id === 'vlibs' && c) return formLiberar(c, render);
+  if (b.id === 'vlib' && c && MINHA_EQ) {
+    const { error } = b.dataset.v === '1' ? await sb.from('class_liberacoes').insert({ curso_id: c.id, equipe_id: MINHA_EQ }) : await sb.from('class_liberacoes').delete().eq('curso_id', c.id).eq('equipe_id', MINHA_EQ);
+    if (error) return toast(error.message);
+    toast(b.dataset.v === '1' ? 'Curso liberado para os agentes da sua equipe.' : 'O curso não aparece mais para os agentes da sua equipe.'); return render();
+  }
   if (b.id === 'vacomp' && c) { UI.acomp = c.id; UI.aba = 'acomp'; UI.curso = ''; return render(); }
   if (b.dataset.vnovaaula != null && c) return formAula(c, +b.dataset.vnovaaula, render);
   if (b.dataset.vedaula && c) return formAula(c, 0, render, AUL.find((x) => x.id === b.dataset.vedaula));
