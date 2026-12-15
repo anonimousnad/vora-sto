@@ -357,7 +357,7 @@ async function verLinks(render, novo) {
   const agora = new Date().toISOString(), url = novo ? `${location.origin}${location.pathname}#admissao?t=${novo}` : '';
   const st = (l) => l.usado_em ? '<span class="tag ok">preenchido</span>' : l.expira_em < agora ? '<span class="tag ln">expirado</span>' : `<span class="tag yl">aberto até ${fdy(l.expira_em).slice(0, 5)}</span>`;
   modal(`<h2>Link de admissão</h2><p class="sm mut" style="margin-top:0">A pessoa abre o link, preenche os dados pessoais e envia. O cadastro chega em "Aguardando conferência" para você definir setor e data de admissão. Cada link vale uma vez, por 7 dias.</p>
-    ${url ? `<div class="fulk"><input readonly id="fulkv" value="${esc(url)}"><button class="btn p s" id="fulkc">Copiar</button><a class="btn s" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Olá! Preencha seu formulário de admissão da VORA Group por este link (vale por 7 dias): ' + url)}">WhatsApp</a></div>
+    ${url ? `<div class="fulk"><input readonly id="fulkv" value="${esc(url)}"><button class="btn p s" id="fulkc">Copiar</button></div>
       <div class="sm mut">O link aparece só agora. Se perder, gere outro.</div>`
       : `<form class="row" id="fulg" style="gap:8px"><input id="fuln" maxlength="120" placeholder="Nome da pessoa (opcional)" style="flex:1"><button class="btn p">Gerar link</button></form>`}
     ${LNK.length ? `<h3 style="margin:18px 0 6px">Últimos links</h3><div class="list">${LNK.map((l) => `<div class="li"><div class="tx sm"><b>${esc(l.nome_previsto || 'Sem nome')}</b> · gerado ${fdy(l.criado_em)}</div>${st(l)}${!l.usado_em ? `<button class="chx" data-fulx="${l.id}" title="Cancelar link" aria-label="Cancelar link">×</button>` : ''}</div>`).join('')}</div>` : ''}
@@ -373,7 +373,7 @@ export async function linkParaCandidato(c) {
   if (error) return toast(error.message);
   const url = `${location.origin}${location.pathname}#admissao?t=${tk}`;
   modal(`<h2>Link de admissão · ${esc(c.nome)}</h2><p class="sm mut" style="margin-top:0">Envie para a pessoa preencher os dados pessoais. O cadastro chega em Funcionários, em "Aguardando conferência", já com a equipe da turma. O link vale uma vez, por 7 dias.</p>
-    <div class="fulk"><input readonly id="fulkv" value="${esc(url)}"><button class="btn p s" id="fulkc">Copiar</button><a class="btn s" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`Olá, ${c.nome.split(' ')[0]}! Bem-vindo(a) à VORA. Preencha seu formulário de admissão por este link (vale por 7 dias): ${url}`)}">WhatsApp</a></div>
+    <div class="fulk"><input readonly id="fulkv" value="${esc(url)}"><button class="btn p s" id="fulkc">Copiar</button></div>
     <div class="sm mut">O link aparece só agora. Se perder, gere outro.</div><div class="foot"><button class="btn" data-close>Fechar</button></div>`);
   $('#fulkc').addEventListener('click', async () => { try { await navigator.clipboard.writeText(url); toast('Link copiado.'); } catch { $('#fulkv').select(); } });
 }
