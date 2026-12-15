@@ -164,6 +164,7 @@ function rpc(nome, b) {
     case 'registrar_boleto': { const mais = (d, n) => new Date(new Date(d + 'T12:00').getTime() + n * 864e5).toISOString().slice(0, 10);
       (DB.boletos ||= []).unshift({ id: 'b' + Date.now(), tipo: b.p_tipo, cliente_nome: b.p_nome, cliente_email: String(b.p_email).toLowerCase(), gerado_em: b.p_data, ate: mais(b.p_data, 7), situacao: 'aberto', em_carencia: true, responsavel: 'Demonstração', meu: true, andamento: b.p_andamento || 'Pendente' }); return 'x'; }
     case 'responsaveis_turma': return [{ id: UID, nome: 'Demonstração', perfil: 'admin' }, { id: 'rd1', nome: 'Diretora Exemplo', perfil: 'diretoria' }, { id: 'rl1', nome: 'Head Exemplo', perfil: 'lider' }, { id: 'rc1', nome: 'Closer Exemplo', perfil: 'closer' }];
+    case 'senha_trocada': return null;
     case 'status_boleto': { const x = (DB.boletos || []).find((y) => y.id === b.p_id); if (x) x.andamento = b.p_andamento; return null; }
     case 'excluir_boleto': DB.boletos = (DB.boletos || []).filter((x) => x.id !== b.p_id); return null;
     case 'editar_boleto': { const x = (DB.boletos || []).find((y) => y.id === b.p_id); if (x) Object.assign(x, { tipo: b.p_tipo, cliente_nome: b.p_nome, cliente_email: String(b.p_email).toLowerCase(), gerado_em: b.p_data, obs: b.p_obs }); return null; }

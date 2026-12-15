@@ -142,7 +142,7 @@ function verCandidato(c, render) {
   const prox = c.situacao === 'ativo' ? (c.etapa < t.etapas.length - 1 ? String(c.etapa + 1) : 'cont') : null;
   const rot = { etapa: 'Mudou de etapa', aprovado: 'Aprovado', reprovado: 'Saiu do processo', contratado: 'Contratado', comentario: 'Comentário', feedback: 'Feedback' };
   modal(`<div class="row" style="gap:10px"><span class="av">${esc(ini(c.nome))}</span><div><h2 style="margin:0">${esc(c.nome)}</h2><div class="sm mut">${esc(nomeCol(t, k))}${c.contato ? ' · ' + esc(c.contato) : ''}${c.origem ? ' · ' + esc(c.origem) : ''}${c.indicado_por ? ' (' + esc(c.indicado_por) + ')' : ''}</div></div><span class="sp"></span>${GER ? '<button class="btn s" id="rscedt">Editar</button>' : ''}</div>
-    ${c.situacao === 'ativo' ? `<div class="row" style="gap:8px;margin:14px 0 4px;flex-wrap:wrap"><button class="btn p" id="rsapr">${prox === 'cont' ? (GER ? 'Aprovar e contratar' : 'Aprovar') : `Aprovar → ${esc(t.etapas[+prox])}`}</button><button class="btn" id="rsrep">Reprovar ou desistência</button>${GER ? '<button class="btn" id="rstrl">Link do treinamento</button>' : ''}</div>` : c.situacao === 'fora' ? `<p class="sm"><span class="tag ln">fora do processo</span> ${esc(c.motivo || '')}</p>` : `<div class="row" style="gap:8px;margin:12px 0 4px"><span class="tag ok">contratado</span><span class="sm">cadastrado como agente</span><span class="sp"></span>${EU.perfil === 'suporte' ? '<button class="btn s" id="rsadm">Link de admissão</button>' : ''}</div>`}
+    ${c.situacao === 'ativo' ? `<div class="row" style="gap:8px;margin:14px 0 4px;flex-wrap:wrap"><button class="btn p" id="rsapr">${prox === 'cont' ? (GER ? 'Aprovar e contratar' : 'Aprovar') : `Aprovar → ${esc(t.etapas[+prox])}`}</button><button class="btn" id="rsrep">Reprovar ou desistência</button>${GER ? '<button class="btn" id="rstrl">Acesso ao treinamento</button>' : ''}</div>` : c.situacao === 'fora' ? `<p class="sm"><span class="tag ln">fora do processo</span> ${esc(c.motivo || '')}</p>` : `<div class="row" style="gap:8px;margin:12px 0 4px"><span class="tag ok">contratado</span><span class="sm">cadastrado como agente</span><span class="sp"></span>${EU.perfil === 'suporte' ? '<button class="btn s" id="rsadm">Link de admissão</button>' : ''}</div>`}
     <form class="form" id="frsev" style="margin-top:12px"><div class="row" style="gap:8px"><select id="rsevt" style="max-width:160px"><option value="comentario">Comentário</option><option value="feedback">Feedback</option></select><span class="sp"></span></div>
       <textarea id="rsevx" rows="2" placeholder="Escreva um comentário ou feedback sobre o candidato"></textarea><div class="row"><span class="sp"></span><button class="btn s p">Enviar</button></div></form>
     <div class="rstl">${evs.map((e) => `<div class="${e.tipo}"><div class="sm"><b>${rot[e.tipo]}${e.data ? ' do treinamento · ' + fdy(e.data) : ''}</b> ${tagAv(e.avaliacao)} <span class="mut">· ${esc(e.autor_nome || '')} · ${fdt(new Date(e.criado_em).toLocaleString('sv').replace(' ', 'T'))}</span>${e.autor === EU.id || GER ? ` <button class="lgh" data-rsevdel="${e.id}">apagar</button>` : ''}</div>${e.texto ? `<div>${esc(e.texto).replace(/\n/g, '<br>')}</div>` : ''}</div>`).join('') || '<p class="sm mut">Sem histórico ainda.</p>'}</div>
@@ -173,13 +173,16 @@ function escolherEquipe(c) {
 }
 
 async function linkTreinamento(c) {
-  const { data: tk, error } = await sb.rpc('criar_convite_candidato', { p_candidato: c.id });
-  if (error) return toast(error.message);
-  const url = `${location.origin}${location.pathname}#/primeiro-acesso?t=${tk}`;
-  modal(`<h2>Link do treinamento · ${esc(c.nome)}</h2><p class="sm mut" style="margin-top:0">Envie só para esta pessoa. Ela cria a senha e entra na Área de treinamento (ata de presença, pastas dos dias e bloco de notas). Se sair do processo, o acesso é bloqueado na hora; se for contratada, o mesmo login vira login de agente.</p>
-    <div class="fulk"><input readonly id="rstrv" value="${esc(url)}"><button class="btn p s" id="rstrc">Copiar</button><a class="btn s" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`Olá, ${c.nome.split(' ')[0]}! Este é o seu acesso à área de treinamento da VORA. Crie sua senha por este link: ${url}`)}">WhatsApp</a></div>
-    <div class="sm mut">O link vale uma vez. Se perder, gere outro.</div><div class="foot"><button class="btn" data-close>Fechar</button></div>`);
-  $('#rstrc').addEventListener('click', async () => { try { await navigator.clipboard.writeText(url); toast('Link copiado.'); } catch { $('#rstrv').select(); } });
+  const { data, error } = await sb.functions.invoke('acesso-candidato', { body: { candidato: c.id } });
+  const msgErro = error ? (await error.context?.json?.().catch(() => null))?.erro || error.message : data?.erro;
+  if (msgErro) return toast(msgErro);
+  const site = `${location.origin}${location.pathname}`, nomeLogin = data.nome_login || data.login.split('.').map((x) => x[0].toUpperCase() + x.slice(1)).join(' ');
+  const texto = `Olá, ${c.nome.split(' ')[0]}! Este é o seu acesso à área de treinamento da VORA.\nSite: ${site}\nLogin: ${nomeLogin}\nSenha: ${data.senha}`;
+  modal(`<h2>Acesso ao treinamento · ${esc(c.nome)}</h2><p class="sm mut" style="margin-top:0">${data.existente ? 'Este candidato já tem acesso.' : 'Acesso criado.'} Ele entra direto com o nome e a senha padrão, sem criar senha. Se sair do processo, o acesso é bloqueado na hora; se for contratado, ele cria a própria senha no primeiro login como agente.</p>
+    <dl class="meta"><dt>Site</dt><dd>${esc(site)}</dd><dt>Login</dt><dd><b>${esc(nomeLogin)}</b></dd><dt>Senha</dt><dd><b>${esc(data.senha)}</b></dd></dl>
+    <div class="row" style="gap:8px;margin-top:10px"><button class="btn p s" id="rstrc">Copiar mensagem</button><a class="btn s" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(texto)}">Enviar no WhatsApp</a></div>
+    <div class="foot"><button class="btn" data-close>Fechar</button></div>`);
+  $('#rstrc').addEventListener('click', async () => { try { await navigator.clipboard.writeText(texto); toast('Mensagem copiada.'); } catch { toast(texto); } });
 }
 
 const respNomes = (t) => [...new Set([...(t.responsaveis || []).map((id) => RESP.find((r) => r.id === id)?.nome), ...(t.heads || []).map((h) => LID.find((l) => l.id === h)?.nome)].filter(Boolean))];

@@ -10,6 +10,29 @@ import { sb, configurado, loginDe, emailDe, REGRAS, PERFIS } from './sb.js';
 import { $, esc, ic, LOGO, fixLogos, ini, toast, modal, closeM, esquecerTelas } from './ui.js';
 import { conferirAvisos, avisoPote, vigiarChamados } from './avisos.js';
 import { pendenciasDeEntrada, telaBoasVindas, ligarBoasVindas } from './paginas/conexao.js';
+
+/* senha própria (quem entrou no treinamento com a senha padrão e virou agente) */
+function telaNovaSenha(ctx) {
+  const nome = String(ctx.perfil.avatar || ctx.perfil.nome || '').trim().split(/\s+/)[0];
+  return `<div class="bv"><div class="card"><h1 style="margin:0 0 4px">Crie a sua senha</h1>
+    <p class="mut" style="margin-top:0">${esc(nome)}, agora você faz parte da operação. Troque a senha padrão do treinamento por uma só sua.</p>
+    <form class="form" id="fns"><label class="f">Nova senha<input type="password" id="ns1" required autocomplete="new-password"></label>
+    <label class="f">Repita a senha<input type="password" id="ns2" required autocomplete="new-password"></label>
+    <ul class="sm mut" style="margin:0;padding-left:18px">${REGRAS.map(([, t]) => `<li>${t}</li>`).join('')}<li>Pelo menos 8 caracteres</li></ul>
+    <div class="err" id="nserr"></div><div class="foot"><button type="button" class="btn" id="sair">Sair</button><button class="btn p">Salvar senha</button></div></form></div></div>`;
+}
+function ligarNovaSenha(ctx) {
+  $('#fns')?.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const s1 = $('#ns1').value, s2 = $('#ns2').value, falta = REGRAS.find(([, , ok]) => !ok(s1));
+    if (s1.length < 8) return ($('#nserr').textContent = 'Use pelo menos 8 caracteres.');
+    if (falta) return ($('#nserr').textContent = falta[1] + '.');
+    if (s1 !== s2) return ($('#nserr').textContent = 'As senhas não são iguais.');
+    const { error } = await sb.auth.updateUser({ password: s1 });
+    if (error) return ($('#nserr').textContent = /same|different/i.test(error.message) ? 'Escolha uma senha diferente da senha padrão.' : error.message);
+    await sb.rpc('senha_trocada'); ctx.perfil.trocar_senha = false; toast('Senha criada.'); render();
+  });
+}
 import { iniciarTour, tourPendente } from './tour.js';
 import { pendenciasMes, faixaPendencias, avisarPendencias, formDiasUteis } from './mesconfig.js';
 import { paginaAcessos, acoesAcessos } from './paginas/acessos.js';
@@ -251,6 +274,8 @@ export async function render() {
     return;
   }
   if (!ctx.perfil) { ctx.rota = 'login'; app.innerHTML = telaLogin(); fixLogos(); $('#lnome')?.focus(); return; }
+  // virou agente com a senha padrão do treinamento: cria a própria senha antes de tudo
+  if (ctx.perfil.trocar_senha && ctx.perfil.perfil !== 'candidato') { ctx.rota = 'novasenha'; app.innerHTML = telaNovaSenha(ctx); fixLogos(); ligarNovaSenha(ctx); return; }
   // agente recém-aprovado no treinamento: ficha de admissão e questionário de conexão antes de usar o sistema
   if (ctx.entradaOk !== ctx.perfil.id && ctx.perfil.perfil === 'agente' && ctx.perfil.candidato_id) {
     const pend = await pendenciasDeEntrada(ctx).catch(() => null);
@@ -414,7 +439,7 @@ window.addEventListener('hashchange', render);
 /* ---------------- atualização automática ----------------
    A cada minuto confere se chegou algo novo (avisos.js) e mostra em pop-up.
    A cada 3 minutos a tela aberta busca os dados de novo, sem atrapalhar quem está digitando ou com uma janela aberta. */
-const ocupado = () => !ctx.perfil || ['login', 'primeiro-acesso', 'admissao', 'apresentacao', 'boasvindas'].includes(ctx.rota) || document.hidden
+const ocupado = () => !ctx.perfil || ['login', 'primeiro-acesso', 'admissao', 'apresentacao', 'boasvindas', 'novasenha'].includes(ctx.rota) || document.hidden
   || $('#ov')?.classList.contains('on') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
 async function novidades() {
   if (!ctx.perfil || document.hidden || AUTO.rodando) return;
