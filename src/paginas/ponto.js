@@ -340,7 +340,7 @@ function calcularAlertas() {
     const t = AN[p.id].tot;
     if (t.atrasos > cfg.tolerancia_atrasos && t.atrasos > maxQtd(p.id, 'Atrasos na entrada')) out.push({ p, motivo: 'Atrasos na entrada', qtd: t.atrasos, cor: 'co', tx: `${t.atrasos}º atraso na entrada no mês (${cfg.tolerancia_atrasos} tolerados, ${t.minAtraso} min no total). Advertir ou multar.` });
     if (t.estouros > cfg.tolerancia_pausas && t.estouros > maxQtd(p.id, 'Almoço ou pausa estourados')) out.push({ p, motivo: 'Almoço ou pausa estourados', qtd: t.estouros, cor: 'yl', tx: `Estourou o almoço ou a pausa ${t.estouros} vezes no mês (${cfg.tolerancia_pausas} toleradas).` });
-    if (t.faltas && t.faltas > maxQtd(p.id, 'Faltas')) { const dias = AN[p.id].dias.filter((d) => d.falta).map((d) => curta(d.dia).slice(0, 5)); out.push({ p, motivo: 'Faltas', qtd: t.faltas, cor: 'co', tx: `${pl(t.faltas, 'falta', 'faltas')} sem justificativa: ${dias.join(', ')}. Lance atestado ou justificativa, ou registre a medida.`, just: true }); }
+    if (t.faltas && t.faltas > maxQtd(p.id, 'Faltas')) { const dias = AN[p.id].dias.filter((d) => d.falta).map((d) => curta(d.dia).slice(0, 5)); out.push({ p, diasFalta: AN[p.id].dias.filter((d) => d.falta).map((d) => d.dia), motivo: 'Faltas', qtd: t.faltas, cor: 'co', tx: `${pl(t.faltas, 'falta', 'faltas')} sem justificativa: ${dias.join(', ')}. Lance atestado ou justificativa, ou registre a medida.`, just: true }); }
     const inc = AN[p.id].dias.filter((d) => d.incompleto && !d.falta);
     if (inc.length) out.push({ p, info: true, cor: '', tx: `Ponto incompleto em ${inc.map((d) => curta(d.dia).slice(0, 5)).join(', ')}.`, inc: inc.map((d) => d.dia) });
   }
@@ -371,7 +371,7 @@ function abaAlertas(alertas) {
     <span class="tag ${a.cor}">${a.corr ? 'Correções' : a.info ? 'Incompleto' : esc(a.motivo)}</span><div style="flex:1;min-width:16em">${a.p ? `<b>${esc(a.p.nome)}</b> · ` : ''}${esc(a.tx)}</div>
     <div class="row" style="gap:6px;flex-wrap:wrap">${!G.ajusta ? '' : a.corr ? '<button class="btn s" data-pga="correcoes">Ver pedidos</button>'
       : a.info ? a.inc.map((d) => `<button class="btn s" data-pglanc="${a.p.id}|${d}">Lançar ${curta(d).slice(0, 5)}</button>`).join('')
-      : !G.gere ? '' : `${a.just ? `<button class="btn s" data-pgjust="${a.p.id}">Justificar</button>` : ''}<button class="btn s" data-pgmed="${i}|Advertência">Advertir</button><button class="btn s" data-pgmed="${i}|Multa">Multar</button><button class="btn s" data-pgmed="${i}|Sem medida">Sem medida</button>`}</div></div></div>`).join('')}</div>
+      : !G.gere ? '' : `${a.just ? `<button class="btn s" data-pgjust="${a.p.id}" data-pgdias="${(a.diasFalta || []).join(',')}">Justificar</button>` : ''}<button class="btn s" data-pgmed="${i}|Advertência">Advertir</button><button class="btn s" data-pgmed="${i}|Multa">Multar</button><button class="btn s" data-pgmed="${i}|Sem medida">Sem medida</button>`}</div></div></div>`).join('')}</div>
     ${G.MED.length ? `<div class="card" style="margin-top:12px"><h2>Medidas do mês</h2><div class="list">${G.MED.map((m) => `<div class="li"><div class="tx"><b class="sm">${esc(G.P.find((p) => p.id === m.perfil_id)?.nome || '')} · ${esc(m.medida)}${m.valor ? ' de R$ ' + (+m.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : ''}</b><div class="sm mut">${esc(m.motivo)} (${m.qtd})${m.obs ? ' · ' + esc(m.obs) : ''} · ${esc(m.por || '')}</div></div></div>`).join('')}</div></div>` : ''}`;
 }
 
@@ -409,20 +409,26 @@ function abaBanco() {
     <p class="sm mut">Banco de horas não vira hora extra: serve para negociar quando a pessoa precisar sair ou compensar. Clique numa pessoa para ver o espelho.</p></div>`;
 }
 
-function formJust(pid, render) {
+function formJust(pid, render, dias = []) {
   const { P } = G;
   modal(`<h2>Nova justificativa</h2><form class="form" id="fpj">
     <label class="f">Quem<select id="pjp"><option value="">Todos (feriado, folga geral)</option>${P.map((p) => `<option value="${p.id}" ${p.id === pid ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></label>
     <label class="f">Tipo<select id="pjt">${JUST.map((t) => `<option>${t}</option>`).join('')}</select></label>
-    <div class="fr"><label class="f">De<input type="date" id="pji" required value="${today()}"></label><label class="f">Até<input type="date" id="pjf" required value="${today()}"></label></div>
+    ${dias.length ? `<div class="f"><span>Dias da falta</span><div class="row" style="gap:12px;flex-wrap:wrap">${dias.map((d) => `<label class="row" style="gap:6px"><input type="checkbox" name="pjd" value="${d}" checked style="width:auto">${curta(d).slice(0, 5)}</label>`).join('')}</div><small class="mut">Desmarque os dias que não entram nesta justificativa.</small></div>`
+      : `<div class="fr"><label class="f">De<input type="date" id="pji" required value="${today()}"></label><label class="f">Até<input type="date" id="pjf" required value="${today()}"></label></div>`}
     <label class="f">Observação<input type="text" id="pjo" maxlength="200" placeholder="Ex.: atestado de 2 dias"></label>
     <div class="err" id="pjerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
   $('#fpj').onsubmit = async (ev) => {
     ev.preventDefault();
     const quem = P.find((p) => p.id === $('#pjp').value);
-    const o = { perfil_id: quem && quem.conta !== false ? quem.id : null, agente_id: quem && quem.conta === false ? quem.agente_id : null, tipo: $('#pjt').value, inicio: $('#pji').value, fim: $('#pjf').value, obs: $('#pjo').value.trim() || null, por: G.ctx.perfil.nome };
-    if (!o.inicio || !o.fim || o.fim < o.inicio) return ($('#pjerr').textContent = 'Confira as datas.');
-    const { error } = await sb.from('ponto_justificativas').insert(o);
+    const o = { perfil_id: quem && quem.conta !== false ? quem.id : null, agente_id: quem && quem.conta === false ? quem.agente_id : null, tipo: $('#pjt').value, inicio: $('#pji')?.value, fim: $('#pjf')?.value, obs: $('#pjo').value.trim() || null, por: G.ctx.perfil.nome };
+    let linhas = [o];
+    if (dias.length) {
+      const sel = [...document.querySelectorAll('[name=pjd]:checked')].map((x) => x.value).sort();
+      if (!sel.length) return ($('#pjerr').textContent = 'Marque ao menos um dia.');
+      linhas = sel.map((d) => ({ ...o, inicio: d, fim: d }));
+    } else if (!o.inicio || !o.fim || o.fim < o.inicio) return ($('#pjerr').textContent = 'Confira as datas.');
+    const { error } = await sb.from('ponto_justificativas').insert(linhas);
     if (error) return ($('#pjerr').textContent = error.message);
     closeM(); toast('Justificativa registrada.'); render();
   };
@@ -473,7 +479,7 @@ export function acoesPonto(e, ctx, render) {
   const v = e.target.closest('[data-pgver]'); if (v) { UI.pessoa = v.dataset.pgver; UI.aba = 'espelho'; return render(); }
   if (e.target.closest('#pgimp')) { const p = G.P.find((x) => x.id === UI.pessoa); return imprimirEspelho(p.nome, G.mes, G.AN[p.id], G.cfg); }
   if (!G?.gere && !e.target.closest('[data-pgdec]') && !(G?.ajusta && e.target.closest('[data-pglanc]'))) return;
-  const j = e.target.closest('[data-pgjust]'); if (j) return formJust(j.dataset.pgjust, render);
+  const j = e.target.closest('[data-pgjust]'); if (j) return formJust(j.dataset.pgjust, render, (j.dataset.pgdias || '').split(',').filter(Boolean));
   const m = e.target.closest('[data-pgmed]'); if (m) { const [i, med] = m.dataset.pgmed.split('|'); return formMedida(calcularAlertas()[+i], med, render); }
   const l = e.target.closest('[data-pglanc]'); if (l) { const [pid, dia] = l.dataset.pglanc.split('|'); return formLancar(pid, dia, render); }
   const jd = e.target.closest('[data-pgjdel]'); if (jd) {
