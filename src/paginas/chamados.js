@@ -30,7 +30,7 @@ export async function paginaChamados(ctx) {
     <div class="sm mut">${esc(c.categoria)}${TODOS ? ' · ' + esc(c.aberto_nome || '') : ''} · aberto em ${dt(c.criado_em)}${c.atendente_nome ? ' · ' + esc(c.atendente_nome) : ''}</div></div>
     <span class="tag ${ST[c.status][1]}">${ST[c.status][0]}</span></button>`;
   return `<div class="top"><div><h1>Chamados</h1><div class="sub">${TODOS ? `Suporte técnico: ${abertos.length} em aberto${urg ? ` · <b style="color:var(--cot)">${urg} parando a operação</b>` : ''}.` : 'Problema com computador, headset, internet, discador, sistema ou acesso? Abra um chamado para o T.I.'}</div></div>
-    <div class="ctrls"><button class="btn p" id="chnovo">Abrir chamado</button></div></div>
+    ${ctx.perfil.perfil === 'ti' ? '' : '<div class="ctrls"><button class="btn p" id="chnovo">Abrir chamado</button></div>'}</div>
     ${TODOS ? `<div class="tabs mb">${[['abertos', `Em aberto (${abertos.length})`], ['fechados', 'Resolvidos e cancelados']].map(([k, n]) => `<button data-chf="${k}" class="${UI.filtro === k ? 'on' : ''}">${n}</button>`).join('')}</div>` : '<h2 class="vh">Meus chamados</h2>'}
     ${TODOS && UI.filtro === 'abertos'
       ? ['operacao', 'agente', 'normal'].map((k) => { const L = lista.filter((c) => nivelDe(c) === k).sort((a, b) => a.criado_em.localeCompare(b.criado_em));
