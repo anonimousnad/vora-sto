@@ -113,7 +113,7 @@ function form(ctx, render, o, tipoIni) {
   const sug = () => {
     const ag = $('#oag').value, aud = $('#oaud').value, a = adm({ tipo });
     if (ag && !o && !$('#oatr').dataset.touched) { const l = D.liderancas.find((x) => x.equipe_id === AG(ag)?.eq); if (l) $('#oatr').value = l.id; }
-    $('#odw').style.display = temMulta() || +String($('#odes').value).replace(',', '.') ? '' : 'none';
+    $('#odw').style.display = temMulta() || $('#odes').dataset.touched || +String($('#odes').value).replace(',', '.') ? '' : 'none';
     $('#omotow').style.display = $('#omot').value === 'Outro' ? '' : 'none';
     const cnt = ag ? D.ocorr.filter((x) => x.agente_id === ag && x.data_auditoria.slice(0, 7) === aud.slice(0, 7) && x.id !== o?.id && x.data_auditoria <= aud).length + 1 : 0;
     if (a) { $('#osug').innerHTML = ag ? `Esta é a ${cnt}ª ocorrência de ${esc(AG(ag).nome)} no mês (somando técnicas e administrativas).${temMulta() ? ' Informe o valor da multa: ele entra como desconto no salário.' : ''}` : 'Escolha o agente e o motivo.'; return; }
@@ -132,7 +132,7 @@ function form(ctx, render, o, tipoIni) {
     sug();
   };
   document.querySelectorAll('#otipo [data-ot]').forEach((b) => b.addEventListener('click', () => { tipo = b.dataset.ot; ajTipo(); }));
-  ['#oag', '#oerr', '#oaud', '#oprov', '#omot', '#odes'].forEach((s2) => $(s2).addEventListener('change', sug)); $('#oatr').addEventListener('change', (e) => (e.target.dataset.touched = 1)); $('#odes').addEventListener('input', (e) => (e.target.dataset.touched = 1)); ajTipo();
+  ['#oag', '#oerr', '#oaud', '#oprov', '#omot', '#odes'].forEach((s2) => $(s2).addEventListener('change', sug)); $('#oatr').addEventListener('change', (e) => (e.target.dataset.touched = 1)); ['input', 'focus', 'keydown'].forEach((ev) => $('#odes').addEventListener(ev, (e) => (e.target.dataset.touched = 1)));   // mexeu no valor: o sistema não preenche mais sozinho ajTipo();
   $('#foc').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const a = tipo === 'administrativa', mot = $('#omot').value === 'Outro' ? ($('#omoto').value.trim() || 'Outro') : $('#omot').value;
