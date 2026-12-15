@@ -177,9 +177,9 @@ async function linkTreinamento(c) {
   const msgErro = error ? (await error.context?.json?.().catch(() => null))?.erro || error.message : data?.erro;
   if (msgErro) return toast(msgErro);
   const site = `${location.origin}${location.pathname}`, nomeLogin = data.nome_login || data.login.split('.').map((x) => x[0].toUpperCase() + x.slice(1)).join(' ');
-  const texto = `Olá, ${c.nome.split(' ')[0]}! Este é o seu acesso à área de treinamento da VORA.\nSite: ${site}\nLogin: ${nomeLogin}\nSenha: ${data.senha}`;
+  const texto = `Olá, ${c.nome.split(' ')[0]}! Este é o seu acesso à área de treinamento da VORA.\nSite: ${site}\nLogin: ${nomeLogin}${data.senha ? `\nSenha: ${data.senha}` : ''}`;
   modal(`<h2>Acesso ao treinamento · ${esc(c.nome)}</h2><p class="sm mut" style="margin-top:0">${data.existente ? 'Este candidato já tem acesso.' : 'Acesso criado.'} Ele entra direto com o nome e a senha padrão, sem criar senha. Se sair do processo, o acesso é bloqueado na hora; se for contratado, ele cria a própria senha no primeiro login como agente.</p>
-    <dl class="meta"><dt>Site</dt><dd>${esc(site)}</dd><dt>Login</dt><dd><b>${esc(nomeLogin)}</b></dd><dt>Senha</dt><dd><b>${esc(data.senha)}</b></dd></dl>
+    <dl class="meta"><dt>Site</dt><dd>${esc(site)}</dd><dt>Login</dt><dd><b>${esc(nomeLogin)}</b></dd><dt>Senha</dt><dd>${data.senha ? `<b>${esc(data.senha)}</b>` : '<span class="mut">a que ele já usa (se esqueceu, gere um link de nova senha em Acessos)</span>'}</dd></dl>
     <div class="row" style="gap:8px;margin-top:10px"><button class="btn p s" id="rstrc">Copiar mensagem</button><a class="btn s" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(texto)}">Enviar no WhatsApp</a></div>
     <div class="foot"><button class="btn" data-close>Fechar</button></div>`);
   $('#rstrc').addEventListener('click', async () => { try { await navigator.clipboard.writeText(texto); toast('Mensagem copiada.'); } catch { toast(texto); } });

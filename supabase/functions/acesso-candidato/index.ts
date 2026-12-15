@@ -43,7 +43,8 @@ Deno.serve(async (req) => {
   if (!c) return json({ erro: 'Candidato não encontrado.' }, 404);
   if (c.situacao !== 'ativo') return json({ erro: 'Este candidato não está mais no processo.' }, 409);
   const { data: ja } = await db.from('perfis').select('login').eq('candidato_id', cid).maybeSingle();
-  if (ja) return json({ ok: true, login: ja.login, senha: senhaPadrao, existente: true });
+  // já tem acesso (pode ter criado a própria senha pelo link antigo): não mostra senha
+  if (ja) return json({ ok: true, login: ja.login, senha: null, existente: true });
 
   // login: primeiro e segundo nome; se já existir, tenta com o terceiro e depois com número
   const partes = String(c.nome).trim().split(/\s+/).filter((w: string, i: number) => i === 0 || !PART.test(w));
