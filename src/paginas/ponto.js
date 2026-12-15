@@ -304,8 +304,8 @@ let G = null;
 export async function paginaPonto(ctx) {
   const ativo = await pontoAtivo(), souSto = ctx.perfil.perfil === 'admin';
   if (!ativo && souSto) return paginaPrePonto(ctx);
-  if (!ativo) return `<div class="top"><div><h1>Ponto</h1><div class="sub">Desativado: faltas, atrasos e alertas não são contados.</div></div></div>
-    <div class="card"><div class="empty" style="padding:18px 0">O ponto ainda não está ativo.${souSto ? '<br><br>Ative quando todos estiverem batendo o ponto. A contagem começa no dia da ativação.<br><br><button class="btn p" id="pgativar">Ativar o ponto</button>' : ''}</div></div>`;
+  // ponto ainda não ativado: head, diretoria e suporte já acompanham, decidem correções e o head ajusta as batidas da equipe
+  const pre = !ativo;
   const gere = ['suporte', 'admin'].includes(ctx.perfil.perfil), mes = UI.mes || mesAtual(), ini = `${mes}-01`, fim = fimMes(mes), hoje = today();
   const cfg = await config();
   let D, ps, sol, med;
@@ -321,13 +321,16 @@ export async function paginaPonto(ctx) {
   G = { gere, ajusta: gere || ctx.perfil.perfil === 'lider', cfg, mes, ini, fim, P, D, AN, ctx, MED: med.data || [], SOL: sol.data || [] };
   const pendentes = G.SOL.filter((s) => s.status === 'pendente');
   const alertas = calcularAlertas();
-  const abas = [['hoje', 'Hoje'], ['alertas', `Alertas${alertas.length ? ` (${alertas.length})` : ''}`], ['correcoes', `Correções${pendentes.length ? ` (${pendentes.length})` : ''}`], ['justificativas', 'Justificativas'], ['espelho', 'Espelho'], ['banco', 'Banco de horas']];
+  const abas0 = [['hoje', 'Hoje'], ['alertas', `Alertas${alertas.length ? ` (${alertas.length})` : ''}`], ['correcoes', `Correções${pendentes.length ? ` (${pendentes.length})` : ''}`], ['justificativas', 'Justificativas'], ['espelho', 'Espelho'], ['banco', 'Banco de horas']];
+  const abas = pre ? abas0.filter(([k]) => ['hoje', 'correcoes', 'espelho', 'banco'].includes(k)) : abas0;
+  if (pre && !abas.some(([k]) => k === UI.aba)) UI.aba = 'correcoes';
   const top = `<div class="top"><div><h1>Ponto</h1><div class="sub">${gere ? 'Presença, atrasos, faltas, correções e justificativas.' : ctx.perfil.perfil === 'lider' ? 'Ponto da sua equipe: ajuste batidas e decida as correções pedidas.' : 'Acompanhamento da presença.'} · ${nomeMes(mes)}</div></div>
     <div class="ctrls">${gere ? '<button class="btn s" id="pgescala">Escala do sábado</button>' : ''}${souSto ? '<button class="btn s" id="pgdesativar" title="Para de contar faltas, atrasos e alertas">Desativar ponto</button>' : ''}<select id="pgmes">${meses().map((m) => `<option value="${m}" ${m === mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select></div></div>
     <div class="segm mb" style="flex-wrap:wrap">${abas.map(([k, n]) => `<button data-pga="${k}" class="${UI.aba === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
   if (!P.length) return top + '<div class="card"><div class="empty">Nenhum agente, closer, suporte ou TI ativo.</div></div>';
+  const aviso = pre ? '<div class="note sm mb">O ponto ainda não foi ativado: faltas, atrasos e alertas não contam. Já dá para acompanhar as batidas, decidir as correções pedidas e ajustar o ponto.</div>' : '';
   const corpo = { hoje: abaHoje, alertas: () => abaAlertas(alertas), correcoes: abaCorrecoes, justificativas: abaJustificativas, espelho: abaEspelho, banco: abaBanco }[UI.aba] || abaHoje;
-  return top + corpo();
+  return top + aviso + corpo();
 }
 
 function calcularAlertas() {
