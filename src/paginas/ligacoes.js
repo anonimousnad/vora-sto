@@ -7,7 +7,7 @@ import { $, esc, fdt, fdy, toast, modal, closeM, lembrar } from '../ui.js';
 
 const TIPOS = { boa: ['Boa', 'ok'], ruim: ['Ruim', 'co'], outra: ['Outra', 'ln'] };
 const UI = lembrar('ligacoes', { sec: 'bib', pasta: '', sel: null, q: '' }, ['sec', 'pasta']);       // pasta: '' todas · 'raiz' sem pasta · id
-let L = [], PASTAS = [], ITENS = [];
+let L = [], PASTAS = [], ITENS = [], COMP = [], PCOMP = [], PED = [];
 let SO_OUVE = false;
 let AGP = new Set();                                            // destinatários que são agentes (a ligação some para eles em 7 dias)
 const DIAS_AGENTE = 7;
@@ -24,7 +24,7 @@ const dia = (iso) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit',
 const largo = () => window.matchMedia('(min-width: 1000px)').matches;
 
 export async function contarNaoOuvidas(ctx) {
-  if (!['admin', 'lider', 'agente'].includes(ctx.perfil?.perfil) || ctx.rota === 'ligacoes') return 0;   // na própria página tudo fica visto
+  if (!['admin', 'lider', 'agente', 'diretoria'].includes(ctx.perfil?.perfil) || ctx.rota === 'ligacoes') return 0;   // na própria página tudo fica visto
   const { data } = await sb.rpc('ligacoes_novas');
   return Number(data) || 0;
 }
@@ -66,18 +66,27 @@ function montar(eu) {
 export async function paginaLigacoes(ctx) {
   const [lg, ps] = await Promise.all([sb.rpc('minhas_ligacoes'), ctx.perfil.perfil === 'agente' ? Promise.resolve({ data: [] }) : sb.from('ligacoes_pastas').select('*').order('nome')]);
   if (lg.error) return `<div class="card">Não foi possível carregar as ligações: ${esc(lg.error.message)}</div>`;
-  L = lg.data || []; PASTAS = ps.data || [];
-  const eu = ctx.perfil.id;
+  const pf = ctx.perfil.perfil, eu = ctx.perfil.id;
+  // pastas que o STO compartilhou (heads e diretoria) e pedidos de ligação dos agentes
+  const [cp, pd] = await Promise.all([
+    ['lider', 'diretoria'].includes(pf) ? sb.rpc('ligacoes_compartilhadas').then((r) => r, () => ({ data: [] })) : Promise.resolve({ data: [] }),
+    ['admin', 'lider', 'agente'].includes(pf) ? sb.from('ligacao_pedidos').select('*').order('criado_em', { ascending: false }).limit(200).then((r) => r, () => ({ data: [] })) : Promise.resolve({ data: [] })]);
+  L = lg.data || []; PASTAS = (ps.data || []).filter((p) => p.dono === eu);
+  COMP = (cp.data || []).map((x) => ({ ...x, chave: 'c:' + x.id, nome: x.titulo || semExt(x.nome_arquivo), dest: [], pasta: null, comp: true }));
+  PCOMP = [...new Map(COMP.map((x) => [x.pasta_id, { id: x.pasta_id, nome: x.pasta_nome }])).values()];
+  PED = pd.data || [];
   SO_OUVE = ctx.perfil.perfil === 'agente'; if (SO_OUVE) UI.sec = 'rec';
   if (L.some((x) => (x.para === eu && !x.lida_em) || (x.de === eu && x.respondida_em && !x.resposta_vista))) sb.rpc('marcar_ligacoes_vistas').then(() => {});
-  if (UI.pasta && UI.pasta !== 'raiz' && !PASTAS.some((p) => p.id === UI.pasta)) UI.pasta = '';
+  if (UI.sec === 'comp' && !PCOMP.some((p) => p.id === UI.pasta)) { UI.sec = 'bib'; UI.pasta = ''; }
+  if (UI.sec === 'ped' && pf === 'diretoria') UI.sec = 'bib';
+  if (UI.sec === 'bib' && UI.pasta && UI.pasta !== 'raiz' && !PASTAS.some((p) => p.id === UI.pasta)) UI.pasta = '';
   const paras = [...new Set(L.filter((x) => x.de === eu && x.para).map((x) => x.para))];
   AGP = new Set(paras.length && !SO_OUVE ? ((await sb.rpc('destinatarios_agentes', { p_ids: paras })).data || []).map((x) => x.destinatarios_agentes || x) : []);
   const S = montar(eu);
   const novasRec = S.rec.filter((x) => !x.lida_em).length, novasResp = S.env.reduce((n, x) => n + x.dest.filter((d) => d.nova).length, 0);
   const nP = (f) => S.bib.filter(f).length;
 
-  ITENS = UI.sec === 'rec' ? S.rec : UI.sec === 'env' ? S.env
+  ITENS = UI.sec === 'comp' ? COMP.filter((x) => x.pasta_id === UI.pasta) : UI.sec === 'ped' ? [] : UI.sec === 'rec' ? S.rec : UI.sec === 'env' ? S.env
     : S.bib.filter((x) => !UI.pasta || (UI.pasta === 'raiz' ? !x.pasta.pasta_id : x.pasta.pasta_id === UI.pasta));
   if (UI.sel && !ITENS.some((x) => x.chave === UI.sel)) UI.sel = null;
   if (!UI.sel && ITENS.length && largo()) UI.sel = ITENS[0].chave;
@@ -88,11 +97,13 @@ export async function paginaLigacoes(ctx) {
     ${nav('rec', '', '↓', 'Recebidas', novasRec, true)}${nav('env', '', '↑', 'Enviadas', novasResp, true)}
     <div class="lgr">Biblioteca</div>
     ${nav('bib', '', '▤', 'Todas', S.bib.length)}${nav('bib', 'raiz', '▢', 'Sem pasta', nP((x) => !x.pasta.pasta_id))}
-    ${PASTAS.map((p) => nav('bib', p.id, '▣', p.nome, nP((x) => x.pasta.pasta_id === p.id))).join('')}
-    <button class="lnav add" id="npasta"><i>+</i><span>Nova pasta</span></button></nav>`;
+    ${PASTAS.map((p) => nav('bib', p.id, p.compartilhada ? '◈' : '▣', p.nome, nP((x) => x.pasta.pasta_id === p.id))).join('')}
+    <button class="lnav add" id="npasta"><i>+</i><span>Nova pasta</span></button>
+    ${PCOMP.length ? `<div class="lgr">Do STO</div>${PCOMP.map((p) => nav('comp', p.id, '◈', p.nome, COMP.filter((x) => x.pasta_id === p.id).length)).join('')}` : ''}
+    ${['admin', 'lider'].includes(pf) ? `<div class="lgr">Agentes</div>${nav('ped', '', '?', 'Pedidos de ligação', PED.filter((x) => x.status === 'pendente').length, true)}` : ''}</nav>`;
 
-  const pSel = PASTAS.find((p) => p.id === UI.pasta);
-  const titulo = UI.sec === 'rec' ? 'Recebidas' : UI.sec === 'env' ? 'Enviadas' : pSel ? pSel.nome : UI.pasta === 'raiz' ? 'Sem pasta' : 'Biblioteca';
+  const pSel = UI.sec === 'bib' ? PASTAS.find((p) => p.id === UI.pasta) : null, cSel = UI.sec === 'comp' ? PCOMP.find((p) => p.id === UI.pasta) : null;
+  const titulo = cSel ? cSel.nome : UI.sec === 'ped' ? 'Pedidos de ligação' : UI.sec === 'rec' ? 'Recebidas' : UI.sec === 'env' ? 'Enviadas' : pSel ? pSel.nome : UI.pasta === 'raiz' ? 'Sem pasta' : 'Biblioteca';
   const linha = (x) => {
     const quem = UI.sec === 'rec' ? `De ${x.de_nome}` : UI.sec === 'env' ? `Para ${x.dest.map((d) => d.nome).join(', ')}` : '';
     const meta = [TIPOS[x.tipo][0], x.agente_nome, x.grupo ? `${x.itens.length} áudios · ${dur(x.duracao)}` : dur(x.duracao), quem].filter(Boolean).join(' · ');
@@ -102,14 +113,26 @@ export async function paginaLigacoes(ctx) {
       <span class="ld">${SO_OUVE ? `<span class="tag ${restam(x.criado_em) <= 2 ? 'co' : 'ln'}">some em ${restam(x.criado_em)} dia${restam(x.criado_em) !== 1 ? 's' : ''}</span>` : dia(x.criado_em)}</span><span class="li">${x.transcricao ? '<i title="Transcrita">T</i>' : ''}${UI.sec === 'bib' && x.dest.length ? '<i title="Enviada">↑</i>' : ''}</span></button>`;
   };
   const vazio = UI.sec === 'rec' ? (SO_OUVE ? 'Nenhuma ligação ainda. Quando o STO ou o seu head enviar, ela aparece aqui.' : 'Nenhuma ligação recebida.') : UI.sec === 'env' ? 'Nenhuma ligação enviada.' : UI.pasta ? 'Esta pasta está vazia. Use Adicionar ou arraste arquivos de áudio para cá.' : 'A biblioteca está vazia. Use Adicionar ou arraste arquivos de áudio para cá.';
-  const col2 = `<section class="lcol2 ${UI.sec === 'bib' ? 'ldrop' : ''}"><div class="lhd"><h2>${esc(titulo)}</h2>${pSel ? `<button class="lgh" data-renp="${pSel.id}">Renomear</button><button class="lgh" data-delp="${pSel.id}">Excluir pasta</button>` : ''}</div>
+  const col2 = `<section class="lcol2 ${UI.sec === 'bib' ? 'ldrop' : ''}"><div class="lhd"><h2>${esc(titulo)}</h2>${cSel ? '<span class="tag ln">compartilhada pelo STO · só ouvir</span>' : ''}${pSel && pf === 'admin' ? `<button class="lgh" data-compp="${pSel.id}" title="Heads e diretoria ouvem as ligações desta pasta">${pSel.compartilhada ? '◈ Compartilhada · parar' : 'Compartilhar com heads'}</button>` : ''}${pSel ? `<button class="lgh" data-renp="${pSel.id}">Renomear</button><button class="lgh" data-delp="${pSel.id}">Excluir pasta</button>` : ''}</div>
     <div class="ltb"><input id="lbusca" type="search" placeholder="Buscar título, agente ou texto" value="${esc(UI.q)}" autocomplete="off">${UI.sec === 'bib' ? '<button class="btn s" id="addbib">Adicionar</button>' : ''}</div>
     <div class="llist">${ITENS.map(linha).join('') || `<div class="lvz">${vazio}</div>`}<div class="lvz" id="lsemres" hidden>Nada encontrado.</div></div></section>`;
 
   const col3 = `<aside class="lcol3">${it ? detalhe(it) : '<div class="lvz">Escolha uma ligação na lista.</div>'}</aside>`;
+  const stPed = { pendente: ['aguardando', 'yl'], atendido: ['atendido', 'ok'], recusado: ['recusado', 'ln'] };
+  const pedLinha = (x, gestor) => `<div class="li" style="align-items:flex-start"><div class="tx"><div class="row" style="gap:6px;flex-wrap:wrap"><b class="sm">${gestor ? esc(nomeAgente(x)) + ' · ' : ''}${x.data ? fdy(x.data) : 'sem data'}${x.hora ? ' · ' + esc(x.hora) : ''}</b><span class="tag ${(stPed[x.status] || stPed.pendente)[1]}">${(stPed[x.status] || stPed.pendente)[0]}</span></div>
+    <div class="sm">${esc(x.descricao)}</div>${x.resposta || x.respondido_nome ? `<div class="sm mut">${x.respondido_nome ? esc(x.respondido_nome) + ': ' : ''}${esc(x.resposta || '')}</div>` : ''}</div>
+    ${gestor && x.status === 'pendente' ? `<div class="row" style="gap:6px"><button class="btn s" data-pedok="${x.id}">Atendido</button><button class="btn s" data-pedno="${x.id}">Recusar</button></div>` : ''}</div>`;
+  if (UI.sec === 'ped' && !SO_OUVE) {
+    const pend = PED.filter((x) => x.status === 'pendente'), feitos = PED.filter((x) => x.status !== 'pendente').slice(0, 50);
+    return `<div class="top"><div><h1>Ligações</h1><div class="sub">Pedidos dos agentes. Mande a ligação pela Biblioteca (Enviar) e marque como atendido.</div></div><button class="btn p" id="nlig">Nova ligação</button></div>
+    <div class="lib">${col1}<section class="lcol2" style="grid-column:span 2"><div class="lhd"><h2>Pedidos de ligação</h2></div><div style="padding:12px">
+      <div class="lsec">Aguardando</div>${pend.length ? `<div class="list">${pend.map((x) => pedLinha(x, true)).join('')}</div>` : '<div class="lvz">Nenhum pedido aguardando.</div>'}
+      <div class="lsec" style="margin-top:14px">Respondidos</div>${feitos.length ? `<div class="list">${feitos.map((x) => pedLinha(x, true)).join('')}</div>` : '<div class="lvz">Nenhum ainda.</div>'}</div></section></div>`;
+  }
+  const meusPed = SO_OUVE ? `<div class="card mt"><div class="row"><h2 style="margin:0;flex:1">Meus pedidos de ligação</h2><button class="btn s" id="pedlig">Pedir ligação</button></div>${PED.length ? `<div class="list" style="margin-top:8px">${PED.slice(0, 10).map((x) => pedLinha(x, false)).join('')}</div>` : '<p class="sm mut" style="margin:8px 0 0">Quer ouvir uma ligação sua? Peça aqui: o STO ou o seu head envia para você.</p>'}</div>` : '';
   const html = SO_OUVE
     ? `<div class="top"><div><h1>Ligações</h1><div class="sub">Ligações que o STO e o seu head enviaram para você ouvir. Cada uma fica disponível por ${DIAS_AGENTE} dias.</div></div></div>
-    <div class="lib so ${it && !largo() ? 'det' : ''}">${col2}${col3}</div>`
+    <div class="lib so ${it && !largo() ? 'det' : ''}">${col2}${col3}</div>${meusPed}`
     : `<div class="top"><div><h1>Ligações</h1><div class="sub">Gravações avulsas para treinamento e exemplos. Áudio de feedback fica no card do feedback.</div></div><button class="btn p" id="nlig">Nova ligação</button></div>
     <div class="lib ${it && !largo() ? 'det' : ''}">${col1}${col2}${col3}</div>`;
   if (it) setTimeout(() => tocar(it), 0);
@@ -119,6 +142,13 @@ export async function paginaLigacoes(ctx) {
 
 function detalhe(x) {
   if (x.grupo) return detalheGrupo(x);
+  if (x.comp) return `<button class="lvolta" id="lvolta">‹ Voltar à lista</button><h3 class="ldt">${esc(x.nome)}</h3>
+    <div class="sm mut"><span class="tag ${TIPOS[x.tipo][1]}">${TIPOS[x.tipo][0]}</span> ${x.agente_nome ? '· ' + esc(x.agente_nome) + ' ' : ''}· ${hora(x.criado_em)}${x.duracao != null ? ' · ' + dur(x.duracao) : ''}</div>
+    <div class="sm" style="margin-top:6px">Compartilhada pelo STO · pasta ${esc(x.pasta_nome || '')}</div>
+    <div class="lpl"><audio controls preload="metadata" data-au="${x.chave}"></audio><div class="lvel" role="group" aria-label="Velocidade">${[1, 1.25, 1.5, 2].map((v) => `<button class="${v === vel() ? 'on' : ''}" data-vel="${v}">${String(v).replace('.', ',')}x</button>`).join('')}</div></div>
+    <div class="lac"><button class="btn s" data-baixar="${x.chave}">Baixar</button></div>
+    ${x.observacao ? `<div class="lsec">Observação</div><div class="lobs">${esc(x.observacao)}</div>` : ''}
+    ${x.transcricao ? `<div class="lsec">Transcrição</div><div class="ltx">${esc(x.transcricao)}</div>` : ''}`;
   const VELS = [1, 1.25, 1.5, 2];
   const bib = UI.sec === 'bib', env = UI.sec === 'env', rec = UI.sec === 'rec';
   const acoes = [
@@ -443,6 +473,13 @@ export async function acoesLigacoes(e, ctx, render) {
   if (e.type !== 'click') return;
   const b = e.target.closest('button'); if (!b) return;
   if (SO_OUVE && (b.id === 'nlig' || b.id === 'addbib' || b.id === 'npasta' || b.dataset.ls || b.dataset.encam || b.dataset.apagar || b.dataset.tirar || b.dataset.editar)) return;
+  if (b.id === 'pedlig') return formPedido(render);
+  if (b.dataset.pedok || b.dataset.pedno) return responderPedido(b.dataset.pedok || b.dataset.pedno, !!b.dataset.pedok, render);
+  if (b.dataset.compp) {
+    const p = PASTAS.find((y) => y.id === b.dataset.compp); if (!p) return;
+    const { error } = await sb.from('ligacoes_pastas').update({ compartilhada: !p.compartilhada }).eq('id', p.id); if (error) return toast(error.message);
+    toast(p.compartilhada ? 'A pasta não está mais compartilhada.' : 'Pasta compartilhada: heads e diretoria já podem ouvir.'); return render();
+  }
   if (b.id === 'nlig') return formEnviar(ctx, render);
   if (b.id === 'addbib') return formBiblioteca(ctx, render);
   if (b.dataset.salvar) return formSalvarPasta(b.dataset.salvar, ctx, render);
@@ -486,7 +523,7 @@ export async function acoesLigacoes(e, ctx, render) {
     if (!t) return toast('Escreva a resposta.');
     return responder(b.dataset.renv, t, render);
   }
-  const x = [...ITENS, ...ITENS.flatMap((g) => g.itens || [])].find((y) => y.chave === (b.dataset.copiar || b.dataset.trans || b.dataset.baixar));
+  const x = [...ITENS, ...COMP, ...ITENS.flatMap((g) => g.itens || [])].find((y) => y.chave === (b.dataset.copiar || b.dataset.trans || b.dataset.baixar));
   if (b.dataset.copiar && x) { try { await navigator.clipboard.writeText(x.transcricao); toast('Transcrição copiada.'); } catch { toast('Não foi possível copiar.'); } return; }
   if (b.dataset.trans) return transcrever(x, render);
   if (b.dataset.encam) return encaminhar(ctx, b.dataset.encam, render);
@@ -510,4 +547,31 @@ export async function acoesLigacoes(e, ctx, render) {
     if (!confirm(enviada ? 'Tirar da biblioteca? Quem recebeu continua com a ligação.' : 'Apagar esta ligação? Ela não foi enviada para ninguém, então o áudio é apagado de vez.')) return;
     return apagarLinhas(b.dataset.tirar, true, render, enviada ? 'Ligação tirada da biblioteca.' : 'Ligação apagada.');
   }
+}
+
+/* ---------- pedidos de ligação (agente pede; STO e o head da equipe respondem) ---------- */
+let AGN = null;
+function nomeAgente(x) { return (AGN && AGN[x.agente_id]) || 'Agente'; }
+sb.from('agentes').select('id, nome').then(({ data }) => { AGN = Object.fromEntries((data || []).map((a) => [a.id, a.nome])); }, () => {});
+function formPedido(render) {
+  modal(`<h2>Pedir ligação</h2><p class="sm mut" style="margin-top:0">Diga qual ligação você quer ouvir. O STO ou o seu head envia para você aqui em Ligações.</p>
+    <form class="form" id="fped"><div class="fr"><label class="f">Dia da ligação<input type="date" id="pedd"></label><label class="f">Horário aproximado<input id="pedh" maxlength="20" placeholder="Ex.: 15h"></label></div>
+    <label class="f">Qual ligação e por quê<textarea id="pedx" rows="3" required maxlength="1000" placeholder="Ex.: a ligação em que o cliente pediu desconto; quero entender onde perdi a venda"></textarea></label>
+    <div class="err" id="pederr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Enviar pedido</button></div></form>`);
+  $('#fped').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const { error } = await sb.from('ligacao_pedidos').insert({ data: $('#pedd').value || null, hora: $('#pedh').value.trim() || null, descricao: $('#pedx').value.trim() });
+    if (error) return ($('#pederr').textContent = error.message);
+    closeM(); toast('Pedido enviado.'); render();
+  });
+}
+function responderPedido(id, ok, render) {
+  modal(`<h2>${ok ? 'Marcar como atendido' : 'Recusar pedido'}</h2><form class="form" id="fpedr"><label class="f">Mensagem para o agente (opcional)<textarea id="pedr" rows="2" maxlength="500" placeholder="${ok ? 'Ex.: enviei em Ligações, ouça com atenção ao contorno do preço' : 'Ex.: essa ligação não foi gravada'}"></textarea></label>
+    <div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">${ok ? 'Atendido' : 'Recusar'}</button></div></form>`);
+  $('#fpedr').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const { error } = await sb.from('ligacao_pedidos').update({ status: ok ? 'atendido' : 'recusado', resposta: $('#pedr').value.trim() || null }).eq('id', id);
+    if (error) return toast(error.message);
+    closeM(); toast(ok ? 'Pedido marcado como atendido.' : 'Pedido recusado.'); render();
+  });
 }
