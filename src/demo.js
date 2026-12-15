@@ -269,7 +269,13 @@ export async function demoFetch(entrada, init = {}) {
   if (path.startsWith('/auth/v1/user')) return resp({ id: UID, aud: 'authenticated', role: 'authenticated' });
   if (path.startsWith('/auth/v1/logout')) return new Response(null, { status: 204 });
   if (path.startsWith('/storage/')) return resp({ signedURL: null, message: 'Arquivos não ficam disponíveis no modo demonstração.' }, 400);
-  if (path.startsWith('/functions/')) return resp({ error: 'Indisponível no modo demonstração.' }, 400);
+  if (path.startsWith('/functions/v1/acesso-candidato')) {
+    // simulação: login com os dois primeiros nomes e uma senha de exemplo
+    const c = tab('candidatos').find((x) => x.id === JSON.parse(init.body || '{}').candidato);
+    const nome = String(c?.nome || 'Candidato Exemplo').split(/\s+/).filter((w, i) => i === 0 || !/^(da|de|do|das|dos|e)$/i.test(w)).slice(0, 2).join(' ');
+    return resp({ ok: true, login: nome.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '.'), nome_login: nome, senha: 'Kp7mQx48#' });
+  }
+  if (path.startsWith('/functions/')) return resp({ erro: 'Indisponível no modo demonstração.' }, 400);
   const m = path.match(/\/rest\/v1\/(rpc\/)?(\w+)/);
   if (!m) return resp({});
   const corpo = init.body ? JSON.parse(init.body) : {};

@@ -174,7 +174,8 @@ function escolherEquipe(c) {
 
 async function linkTreinamento(c) {
   const { data, error } = await sb.functions.invoke('acesso-candidato', { body: { candidato: c.id } });
-  const msgErro = error ? (await error.context?.json?.().catch(() => null))?.erro || error.message : data?.erro;
+  const corpoErro = error ? await error.context?.json?.().catch(() => null) : null;
+  const msgErro = error ? corpoErro?.erro || corpoErro?.error || corpoErro?.message || 'Não foi possível gerar o acesso. Tente de novo em instantes.' : data?.erro;
   if (msgErro) return toast(msgErro);
   const site = `${location.origin}${location.pathname}`, nomeLogin = data.nome_login || data.login.split('.').map((x) => x[0].toUpperCase() + x.slice(1)).join(' ');
   const texto = `Olá, ${c.nome.split(' ')[0]}! Este é o seu acesso à área de treinamento da VORA.\nSite: ${site}\nLogin: ${nomeLogin}${data.senha ? `\nSenha: ${data.senha}` : ''}`;
