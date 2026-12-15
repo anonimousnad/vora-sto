@@ -160,10 +160,10 @@ function rpc(nome, b) {
     case 'boletos_lista': { const h = new Date().toLocaleDateString('sv'); const mais = (d, n) => new Date(new Date(d + 'T12:00').getTime() + n * 864e5).toISOString().slice(0, 10);
       if (!DB.boletos) DB.boletos = [{ id: 'b1', tipo: 'boleto', cliente_nome: 'Cliente Exemplo Um', cliente_email: 'clie***@exemplo.com', gerado_em: mais(h, -2), ate: mais(h, 5), situacao: 'aberto', em_carencia: true, responsavel: 'Caio Mendes', equipe: 'ALFA', meu: false },
         { id: 'b2', tipo: 'negado', cliente_nome: 'Cliente Exemplo Dois', cliente_email: 'outr***@exemplo.com', gerado_em: mais(h, -9), ate: mais(h, -2), situacao: 'aberto', em_carencia: false, responsavel: 'Duda Alves', equipe: 'BETA', meu: false }];
-      const q = String(b.p_busca || '').toLowerCase(); return DB.boletos.filter((x) => !q || x.cliente_nome.toLowerCase().includes(q) || x.cliente_email.includes(q)); }
+      const q = String(b.p_busca || '').toLowerCase(); return DB.boletos.filter((x) => (!['agente', 'closer'].includes(p) || x.em_carencia) && (!q || x.cliente_nome.toLowerCase().includes(q) || x.cliente_email.includes(q))); }
     case 'registrar_boleto': { const mais = (d, n) => new Date(new Date(d + 'T12:00').getTime() + n * 864e5).toISOString().slice(0, 10);
       (DB.boletos ||= []).unshift({ id: 'b' + Date.now(), tipo: b.p_tipo, cliente_nome: b.p_nome, cliente_email: String(b.p_email).toLowerCase(), gerado_em: b.p_data, ate: mais(b.p_data, 7), situacao: 'aberto', em_carencia: true, responsavel: 'Demonstração', meu: true }); return 'x'; }
-    case 'boleto_contas_possiveis': return [];
+    case 'marcar_boleto_ativo': { const x = (DB.boletos || []).find((y) => y.id === b.p_id); if (x) { x.situacao = 'ativado'; x.em_carencia = false; x.conta_codigo = b.p_codigo ? String(b.p_codigo).toUpperCase() : null; } return b.p_codigo ? { ok: true, mesmo_agente: false, conta_agente: 'Bruna Lima', conta_data: new Date().toLocaleDateString('sv'), responsavel: x?.responsavel, na_carencia: true } : { ok: true }; }
     case 'admissao_pendente': return false;
     case 'conexao_pendente': return !tab('conexao_respostas').some((x) => x.perfil_id === UID);
     case 'enviar_conexao': tab('conexao_respostas').push({ id: 'r' + Date.now(), perfil_id: UID, origem: 'sistema', respondido_em: new Date().toISOString(), respostas: [] }); return null;
