@@ -8,6 +8,7 @@ import './styles.css';
 import { sb, configurado, loginDe, emailDe, REGRAS, PERFIS } from './sb.js';
 import { $, esc, ic, LOGO, fixLogos, ini, toast, modal, closeM, esquecerTelas } from './ui.js';
 import { conferirAvisos, avisoPote, vigiarChamados } from './avisos.js';
+import { pendenciasDeEntrada, telaBoasVindas, ligarBoasVindas } from './paginas/conexao.js';
 import { iniciarTour, tourPendente } from './tour.js';
 import { pendenciasMes, faixaPendencias, avisarPendencias, formDiasUteis } from './mesconfig.js';
 import { paginaAcessos, acoesAcessos } from './paginas/acessos.js';
@@ -248,6 +249,12 @@ export async function render() {
     return;
   }
   if (!ctx.perfil) { ctx.rota = 'login'; app.innerHTML = telaLogin(); fixLogos(); $('#lnome')?.focus(); return; }
+  // agente recém-aprovado no treinamento: ficha de admissão e questionário de conexão antes de usar o sistema
+  if (ctx.entradaOk !== ctx.perfil.id && ctx.perfil.perfil === 'agente' && ctx.perfil.candidato_id) {
+    const pend = await pendenciasDeEntrada(ctx).catch(() => null);
+    if (pend) { ctx.rota = 'boasvindas'; app.innerHTML = await telaBoasVindas(ctx, pend); fixLogos(); ligarBoasVindas(ctx, render); return; }
+    ctx.entradaOk = ctx.perfil.id;
+  }
   const anterior = ctx.rota;
   if (rota === 'liderancas' || rota === 'equipes') { history.replaceState(null, '', '#feedbacks'); return render(); }
   // quem bate ponto e ainda tem batida pendente hoje entra direto em Meu ponto
@@ -400,7 +407,7 @@ window.addEventListener('hashchange', render);
 /* ---------------- atualização automática ----------------
    A cada minuto confere se chegou algo novo (avisos.js) e mostra em pop-up.
    A cada 3 minutos a tela aberta busca os dados de novo, sem atrapalhar quem está digitando ou com uma janela aberta. */
-const ocupado = () => !ctx.perfil || ['login', 'primeiro-acesso', 'admissao', 'apresentacao'].includes(ctx.rota) || document.hidden
+const ocupado = () => !ctx.perfil || ['login', 'primeiro-acesso', 'admissao', 'apresentacao', 'boasvindas'].includes(ctx.rota) || document.hidden
   || $('#ov')?.classList.contains('on') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
 async function novidades() {
   if (!ctx.perfil || document.hidden || AUTO.rodando) return;

@@ -3,6 +3,7 @@
    Suporte vê e edita tudo; diretoria vê todos; head vê a própria equipe. Head e diretoria editam o salário inicial. */
 import { curta, lerData, mascaraData } from '../datas.js';
 import { sb } from '../sb.js';
+import { verConexao } from './conexao.js';
 import { $, esc, fdy, today, toast, modal, closeM, ini, MES, pl, LOGO, lembrar, addD, dow } from '../ui.js';
 import { regrasRemuneracao } from './financeiro.js';
 import { resumoPontoSuporte } from './ponto.js';
@@ -135,7 +136,7 @@ export function ligarAdmissao(token) {
     const bt = fm.querySelector('button.p'); bt.disabled = true; bt.textContent = 'Enviando…';
     const { error } = await sb.rpc('enviar_admissao', { p_token: token, p: { ...o, consentimento: $('#admok').checked } });
     if (error) { bt.disabled = false; bt.textContent = 'Enviar'; return ($('#admerr').textContent = error.message); }
-    document.querySelector('.auth .am').innerHTML = `<div><h2>Recebido, ${esc(o.nome.split(' ')[0])}!</h2><p class="lead">Seus dados foram enviados ao suporte. Pode fechar esta página.</p></div>`;
+    document.querySelector('.auth .am').innerHTML = `<div><h2>Recebido, ${esc(o.nome.split(' ')[0])}!</h2><p class="lead">Seus dados foram enviados ao suporte.${(await sb.auth.getSession()).data?.session ? '</p><p><a class="btn p" href="#">Continuar</a>' : ' Pode fechar esta página.'}</p></div>`;
   });
 }
 
@@ -240,11 +241,13 @@ function verFicha(f, render) {
       ${it('Contato de emergência', [f.emergencia_nome, f.emergencia_parentesco && `(${f.emergencia_parentesco})`, f.emergencia_telefone && fmtTel(f.emergencia_telefone)].filter(Boolean).join(' '))}</div>
     <div class="fug1">${it('Endereço', end)}${f.obs ? it('Observações', f.obs) : ''}</div>
     ${ferias}
+    ${['admin', 'diretoria', 'suporte'].includes(PF) ? '<div class="row" style="margin:10px 0"><button class="btn s" id="fucx">Ver forms de conexão</button></div>' : ''}
     <div id="fumov"></div>
     ${!GER && PF === 'lider' && f.status === 'ativo' && f.equipe_id && f.equipe_id === MEQ ? '<div class="foot"><button class="btn" id="fudesl">Registrar desligamento</button></div>' : ''}
     ${!GER ? '' : `<div class="foot">${f.status === 'ativo' ? '<button class="btn" id="fumud">Mudar de setor</button><button class="btn" id="fudesl">Registrar desligamento</button>' : f.status === 'desligado' ? '<button class="btn" id="fureat">Reativar</button>' : ''}<button class="btn dng" id="fuexc" title="Para cadastro feito por engano (duplicado). Quem saiu da empresa: use o desligamento.">Excluir cadastro</button><span class="sp"></span><button class="btn p" id="fuedt">Editar</button></div>`}`, true);
   $('#fuedt')?.addEventListener('click', () => formFuncionario(render, f));
   $('#fumud')?.addEventListener('click', () => formMudanca(f, render));
+  $('#fucx')?.addEventListener('click', () => verConexao(f));
   movimentosDaFicha(f, render);
   $('#fusalb').onclick = () => formSalario(f, render);
   $('#fuativar')?.addEventListener('click', () => formFuncionario(render, f, true));

@@ -42,6 +42,8 @@ async function base() {
     { id: 3, aberto_por: 'u4', aberto_nome: 'Head Exemplo', categoria: 'Internet e rede', prioridade: 'Urgente', nivel: 'operacao', alcance: 'operacao', titulo: 'Internet caiu na sala toda', status: 'aberto', criado_em: new Date(Date.now() - 9e5).toISOString() },
     { id: 2, aberto_por: UID, aberto_nome: 'Demonstração', categoria: 'Sistema VORA STO', prioridade: 'Normal', titulo: 'Não aparece minha produtividade de ontem', status: 'resolvido', atendente_nome: 'T.I. Exemplo', resposta: 'A importação de ontem foi feita hoje cedo; já aparece.', criado_em: new Date(Date.now() - 864e5).toISOString(), resolvido_em: new Date(Date.now() - 6e7).toISOString() }];
   DB.funcionario_movimentos = [];
+  DB.conexao_respostas = [{ id: 'rf', funcionario_id: 'f1', origem: 'forms', respondido_em: '2026-10-19T17:27:55Z', respostas: [{ p: 'Como você costuma passar seu tempo livre?', r: 'Academia;Leitura' }, { p: 'Quão preparado(a) você se sente?', r: '8' }, { p: 'O que mais motiva você?', r: 'Crescer e conhecer outra cultura.' }] }];
+  DB.conexao_perguntas = [{ id: 1, ordem: 1, texto: 'Como você costuma passar seu tempo livre?', tipo: 'multipla', opcoes: ['Academia', 'Leitura'], ativo: true }, { id: 2, ordem: 2, texto: 'Quão preparado(a) você se sente?', ajuda: '0 = nada; 10 = totalmente', tipo: 'escala', ativo: true }, { id: 3, ordem: 3, texto: 'O que mais motiva você?', tipo: 'texto', ativo: true }];
   DB.class_liberacoes = [{ curso_id: 'cur1', equipe_id: 'alfa' }];
   DB.ligacao_pedidos = [{ id: 1, perfil_id: 'u4', agente_id: DB.agentes?.[0]?.id, data: new Date(Date.now() - 864e5).toLocaleDateString('sv'), hora: '15h', descricao: 'A ligação em que o cliente pediu desconto; quero entender onde perdi a venda.', status: 'pendente', criado_em: new Date().toISOString() }];
   DB.class_perguntas = [
@@ -156,6 +158,8 @@ function rpc(nome, b) {
       { id: 'cq2', tipo: 'pote', promocao: 'Pote de ouro', agente_id: 'a1', agente: 'Caio Mendes', equipe_id: 'tit', equipe: 'ALFA', referencia: h },
       { id: 'cq3', tipo: 'pote', promocao: 'Pote de ouro', agente_id: 'a2', agente: 'Duda Alves', equipe_id: 'tit', equipe: 'ALFA', referencia: h }]; }
     case 'admissao_pendente': return false;
+    case 'conexao_pendente': return !tab('conexao_respostas').some((x) => x.perfil_id === UID);
+    case 'enviar_conexao': tab('conexao_respostas').push({ id: 'r' + Date.now(), perfil_id: UID, origem: 'sistema', respondido_em: new Date().toISOString(), respostas: [] }); return null;
     case 'aplicar_movimentos': return 0;
     case 'ligacoes_compartilhadas': return [{ id: 'lc1', envio: 'lc1', de_nome: 'STO', agente_nome: 'Agente Exemplo', tipo: 'boa', observacao: 'Ótimo contorno de preço.', arquivo: 'x/a.mp3', nome_arquivo: 'boa1.mp3', criado_em: new Date().toISOString(), titulo: 'Contorno de preço exemplar', pasta_id: 'pc1', duracao: 312, pasta_nome: 'Ligações boas' }];
     case 'ti_contas': return [{ id: 'u4', nome: 'Agente Exemplo', login: 'agente.exemplo', perfil: 'agente', ativo: true, equipe: 'ALFA', protegida: false }, { id: 'u1', nome: 'Head Exemplo', login: 'head.exemplo', perfil: 'lider', ativo: true, equipe: 'ALFA', protegida: false }, { id: 'ux', nome: 'Diretoria Exemplo', login: 'dir', perfil: 'diretoria', ativo: true, equipe: null, protegida: true }];
