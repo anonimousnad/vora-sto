@@ -1,5 +1,6 @@
 // VORA STO · cria o acesso do candidato ao treinamento, sem link:
-// login = primeiro e segundo nome do candidato; senha = senha padrão do treinamento (segredo CANDIDATO_SENHA_PADRAO).
+// login = primeiro e segundo nome do candidato; senha gerada na hora, diferente para cada candidato.
+// Clicar de novo gera uma nova senha (enquanto ele ainda usa a senha gerada).
 // Só o suporte ou o STO chamam (conferido no banco com o token de quem está logado).
 // Quando o candidato é contratado, o sistema pede que ele crie a própria senha no primeiro login como agente.
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -19,11 +20,15 @@ const loginDe = (nome: string) =>
 const emailDe = (login: string) => `${login}@usuarios.vora-sto.app`;
 const PART = /^(da|de|do|das|dos|e)$/i;
 
+// senha legível: 6 letras/números sem caracteres que confundem + 2 números + 1 especial
+const novaSenha = () => {
+  const r = (alf: string, n: number) => Array.from(crypto.getRandomValues(new Uint32Array(n)), (x) => alf[x % alf.length]).join('');
+  return r('ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789', 6) + r('23456789', 2) + r('@#$%&!', 1);
+};
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ erro: 'Método não permitido.' }, 405);
-  const senhaPadrao = Deno.env.get('CANDIDATO_SENHA_PADRAO') || '';
-  if (senhaPadrao.length < 6) return json({ erro: 'A senha padrão do treinamento não está configurada (segredo CANDIDATO_SENHA_PADRAO).' }, 500);
 
   let body: { candidato?: string };
   try { body = await req.json(); } catch { return json({ erro: 'Requisição inválida.' }, 400); }
@@ -42,9 +47,16 @@ Deno.serve(async (req) => {
   const { data: c } = await db.from('candidatos').select('id, nome, situacao').eq('id', cid).maybeSingle();
   if (!c) return json({ erro: 'Candidato não encontrado.' }, 404);
   if (c.situacao !== 'ativo') return json({ erro: 'Este candidato não está mais no processo.' }, 409);
-  const { data: ja } = await db.from('perfis').select('login').eq('candidato_id', cid).maybeSingle();
-  // já tem acesso (pode ter criado a própria senha pelo link antigo): não mostra senha
-  if (ja) return json({ ok: true, login: ja.login, senha: null, existente: true });
+  const { data: ja } = await db.from('perfis').select('id, login, trocar_senha').eq('candidato_id', cid).maybeSingle();
+  if (ja) {
+    // criou a própria senha pelo link antigo: não mexe
+    if (!ja.trocar_senha) return json({ ok: true, login: ja.login, senha: null, existente: true });
+    // ainda usa a senha gerada: gera outra (a anterior deixa de valer)
+    const senha = novaSenha();
+    const { error } = await db.auth.admin.updateUserById(ja.id, { password: senha });
+    if (error) return json({ erro: 'Não foi possível gerar a nova senha.' }, 500);
+    return json({ ok: true, login: ja.login, senha, existente: true });
+  }
 
   // login: primeiro e segundo nome; se já existir, tenta com o terceiro e depois com número
   const partes = String(c.nome).trim().split(/\s+/).filter((w: string, i: number) => i === 0 || !PART.test(w));
@@ -59,8 +71,9 @@ Deno.serve(async (req) => {
   }
   if (!login) return json({ erro: 'Não foi possível montar um login livre para esse nome.' }, 409);
 
+  const senha = novaSenha();
   const { data: criado, error: e1 } = await db.auth.admin.createUser({
-    email: emailDe(login), password: senhaPadrao, email_confirm: true, user_metadata: { nome: c.nome },
+    email: emailDe(login), password: senha, email_confirm: true, user_metadata: { nome: c.nome },
   });
   if (e1 || !criado?.user) return json({ erro: /already/i.test(e1?.message || '') ? 'Já existe uma conta com esse login.' : 'Não foi possível criar o acesso.' }, 409);
 
@@ -74,5 +87,5 @@ Deno.serve(async (req) => {
     candidato_id: cid, tipo: 'comentario', texto: `Acesso ao treinamento criado (login: ${nomeLogin})`, autor: eu?.user?.id || null,
     autor_nome: eu?.user?.id ? (await db.from('perfis').select('nome').eq('id', eu.user.id).maybeSingle()).data?.nome : null,
   });
-  return json({ ok: true, login, nome_login: nomeLogin, senha: senhaPadrao });
+  return json({ ok: true, login, nome_login: nomeLogin, senha });
 });
