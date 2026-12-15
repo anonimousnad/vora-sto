@@ -7,6 +7,7 @@ import { sb } from '../sb.js';
 import { $, esc, toast, modal, closeM } from '../ui.js';
 
 const UI = { busca: '', filtro: 'carencia' };
+const ANDAMENTOS = ['Pendente', 'Aguardando pagamento', 'Aguardando nova tentativa', 'Em negociação', 'Sem retorno do cliente', 'Desistiu'];
 let L = [];
 const fd = (d) => (d ? String(d).slice(8, 10) + '/' + String(d).slice(5, 7) : '—');
 const hojeSP = () => new Date().toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' });
@@ -23,7 +24,8 @@ export async function paginaBoletos(ctx) {
   const st = (x) => (x.situacao === 'ativado' ? `<span class="tag ok">ativo${x.conta_codigo ? ` · Cód ${esc(x.conta_codigo)}` : ' · marcado pelo agente'}</span>`
     : x.em_carencia ? `<span class="tag co">em carência · ${dias(x.ate) === 0 ? 'último dia' : `faltam ${dias(x.ate)} dia${dias(x.ate) > 1 ? 's' : ''}`}</span>` : '<span class="tag ln">livre (carência vencida)</span>');
   const linha = (x) => `<div class="li bnl"><div style="flex:1;min-width:0">
-      <div class="row" style="gap:8px;flex-wrap:wrap"><span class="tag ${x.tipo === 'boleto' ? 'yl' : 'ln'}">${x.tipo === 'boleto' ? 'Boleto' : 'Negado'}</span><b>${esc(x.cliente_nome)}</b><span class="sm mut">${esc(x.cliente_email)}</span></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><span class="tag ${x.tipo === 'boleto' ? 'yl' : 'ln'}">${x.tipo === 'boleto' ? 'Boleto' : 'Negado'}</span><b>${esc(x.cliente_nome)}</b><span class="sm mut">${esc(x.cliente_email)}</span>
+        ${x.situacao === 'aberto' && (x.meu || GER) ? `<select class="bnand" data-bnand="${x.id}" aria-label="Status" style="width:auto;padding:2px 8px;font-size:12px">${[...new Set([...ANDAMENTOS, x.andamento || 'Pendente'])].map((a) => `<option ${a === (x.andamento || 'Pendente') ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>` : `<span class="tag">${esc(x.andamento || 'Pendente')}</span>`}</div>
       <div class="sm mut" style="margin-top:3px">Gerado em ${fd(x.gerado_em)} · carência até ${fd(x.ate)} às 23:59 · <b style="color:var(--ink)">${esc(x.responsavel)}</b>${x.equipe ? ' · ' + esc(x.equipe) : ''}${x.situacao === 'ativado' && x.conta_agente ? ` · conta de ${esc(x.conta_agente)} em ${fd(x.conta_data)}` : ''}${x.obs ? ` · ${esc(x.obs)}` : ''}</div></div>
     <div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">${st(x)}
       ${(GER || x.meu) && x.situacao === 'aberto' ? `<button class="btn s p" data-bnat="${x.id}">Marcar ativo</button>` : ''}
@@ -43,6 +45,7 @@ function formRegistro(render, x = null) {
     <div class="f"><span>Tipo</span><div class="row" style="gap:16px"><label class="row" style="gap:6px"><input type="radio" name="bnt" value="boleto" ${tp === 'boleto' ? 'checked' : ''} style="width:auto">Boleto gerado</label><label class="row" style="gap:6px"><input type="radio" name="bnt" value="negado" ${tp === 'negado' ? 'checked' : ''} style="width:auto">Negado</label></div></div>
     <label class="f">Nome completo do cliente<input id="bnn" required maxlength="120" autocomplete="off" value="${esc(x?.cliente_nome || '')}"></label>
     <label class="f">E-mail do cliente<input id="bne" type="email" required maxlength="160" autocomplete="off" value="${esc(x?.cliente_email || '')}"></label>
+    <label class="f">Status<select id="bns">${ANDAMENTOS.map((a) => `<option ${a === (x?.andamento || 'Pendente') ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select></label>
     <label class="f">Data em que gerou<input id="bnd" type="date" value="${x?.gerado_em || hoje}" ${x && !x.meu ? '' : `min="${min}"`} max="${hoje}" required></label>
     <label class="f">Observação (opcional)<input id="bno" maxlength="200" value="${esc(x?.obs || '')}"></label>
     <p class="sm mut" style="margin:0">A carência vale até o fim do 7º dia depois dessa data. Se o cliente já estiver em carência com outra pessoa, o sistema avisa.</p>
@@ -50,7 +53,8 @@ function formRegistro(render, x = null) {
   $('#fbn').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const dados = { p_tipo: document.querySelector('[name=bnt]:checked').value, p_nome: $('#bnn').value, p_email: $('#bne').value, p_data: $('#bnd').value, p_obs: $('#bno').value };
-    const { error } = x ? await sb.rpc('editar_boleto', { p_id: x.id, ...dados }) : await sb.rpc('registrar_boleto', dados);
+    const { error } = x ? await sb.rpc('editar_boleto', { p_id: x.id, ...dados }).then(async (r) => (r.error || $('#bns').value === (x.andamento || 'Pendente') ? r : sb.rpc('status_boleto', { p_id: x.id, p_andamento: $('#bns').value })))
+      : await sb.rpc('registrar_boleto', { ...dados, p_andamento: $('#bns').value });
     if (error) return ($('#bnerr').textContent = error.message);
     closeM(); toast(x ? 'Registro atualizado.' : 'Registrado. Carência de 7 dias contando.'); if (!x) UI.filtro = 'meus'; render();
   });
@@ -95,6 +99,15 @@ export function acoesBoletos(e, ctx, render) {
     sb.rpc('excluir_boleto', { p_id: b.dataset.bncan }).then(({ error }) => { if (error) return toast(error.message); toast('Registro excluído.'); render(); });
   }
 }
+
+/* troca rápida do status na própria lista */
+document.addEventListener('change', (e) => {
+  const sel = e.target.closest?.('[data-bnand]'); if (!sel) return;
+  sb.rpc('status_boleto', { p_id: sel.dataset.bnand, p_andamento: sel.value }).then(({ error }) => {
+    if (error) return toast(error.message);
+    const x = L.find((y) => y.id === sel.dataset.bnand); if (x) x.andamento = sel.value; toast('Status atualizado.');
+  });
+});
 
 /* Enter na busca */
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target?.id === 'bnbusca') { e.preventDefault(); $('#bnbuscar')?.click(); } });
