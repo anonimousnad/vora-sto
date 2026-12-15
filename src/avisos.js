@@ -62,6 +62,7 @@ export async function conferirAvisos(ctx, contarPagamentos) {
   // STO, diretoria, suporte e heads: um aviso por conquista nova (o head só vê as da equipe dele); agente e closer: a própria conquista
   if (['admin', 'diretoria', 'suporte', 'lider'].includes(p.perfil)) await promocoesNovas(p);
   if (['agente', 'closer'].includes(p.perfil)) await minhasConquistas(p);
+  if (['agente', 'closer'].includes(p.perfil)) await conquistasDaOperacao(p);
   if (['agente', 'closer', 'lider'].includes(p.perfil)) await pagamentosSemanais(p);
   if (['financeiro', 'diretoria'].includes(p.perfil)) await contasAVencer(p);
   E.desde = agora;
@@ -173,6 +174,30 @@ async function minhasConquistas(p) {
   const novas = !vistos || vistos.mes !== mes ? data.filter((x) => x.status === 'carencia') : data.filter((x) => !vistos.ids.includes(x.id));
   for (const x of novas.slice(0, 3)) aviso('Você bateu uma promoção!', `${x.promocoes?.nome ? tituloPromo(x.promocoes.nome, x.agente_id) : 'Promoção'}${+x.valor ? ' · ' + brl(x.valor) : ''}${x.detalhe ? ' · ' + x.detalhe : ''}. Entra em validação.`, p.perfil === 'agente' ? 'eu' : 'head', 'venda');
   if (novas.length > 3) aviso(`Mais ${novas.length - 3} promoções conquistadas`, 'Confira no seu perfil.', p.perfil === 'agente' ? 'eu' : 'head', 'venda');
+}
+
+/* conquistas dos colegas (Primeira do dia, Rei/Rainha da semana, Agente imparável e Pote de ouro): todos da operação ficam sabendo.
+   Só o nome no sistema, a promoção e a equipe — sem valor. A própria conquista já tem o aviso dela (minhasConquistas). */
+async function conquistasDaOperacao(p) {
+  const k = `sto.conqop.${p.id}`;
+  const { data, error } = await sb.rpc('conquistas_recentes').then((r) => r, () => ({ error: true }));
+  if (error || !data) return;
+  let vistos = null; try { vistos = JSON.parse(localStorage.getItem(k) || 'null'); } catch { /* ok */ }
+  try { localStorage.setItem(k, JSON.stringify(data.map((x) => x.id))); } catch { /* ok */ }
+  const hoje = new Date().toLocaleDateString('sv');
+  // primeiro uso: só as de hoje; depois, cada conquista nova
+  const novas = data.filter((x) => (vistos ? !vistos.includes(x.id) : String(x.referencia).slice(0, 10) === hoje) && x.agente_id !== p.agente_id);
+  const ditos = new Set();
+  for (const x of novas) {
+    if (ditos.size >= 3) break;
+    if (x.tipo === 'pote') {
+      const g = 'pote.' + x.referencia + '.' + x.equipe_id; if (ditos.has(g)) continue; ditos.add(g);
+      aviso('Pote de ouro!', `A equipe ${x.equipe || ''} ganhou o pote da semana.`, p.perfil === 'agente' ? 'eu' : 'resultados', 'venda');
+    } else {
+      ditos.add(x.id);
+      aviso('Conquista na operação', `${x.agente || 'Alguém'} conquistou ${tituloPromo(x.promocao, x.agente_id)}${x.equipe ? ' · ' + x.equipe : ''}.`, p.perfil === 'agente' ? 'eu' : 'resultados', 'venda');
+    }
+  }
 }
 
 /* som de dinheiro (sintetizado no navegador, sem arquivo): moedas caindo + "plim" */

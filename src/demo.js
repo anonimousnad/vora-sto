@@ -150,6 +150,10 @@ function rpc(nome, b) {
   const p = demoAtivo();
   switch (nome) {
     case 'assinar_presenca': { const P = tab('treino_presencas').filter((x) => x.candidato_id === 'eu'); const hoje = new Date().toLocaleDateString('sv'); if (P.some((x) => x.data === hoje)) return { __erro: 'Você já assinou a presença de hoje.' }; const dia = P.length + 1; tab('treino_presencas').push({ id: 'tp' + Date.now(), candidato_id: 'eu', turma_id: 'tx', dia, data: hoje, nome_completo: b.p_nome, whatsapp: b.p_whatsapp, pix: b.p_pix, valor: 50 }); return dia; }
+    case 'conquistas_recentes': { const h = new Date().toLocaleDateString('sv'); return [
+      { id: 'cq1', tipo: 'primeira', promocao: 'Primeira do dia', agente_id: 'a3', agente: 'Enzo Ramos', equipe_id: 'cla', equipe: 'BETA', referencia: h },
+      { id: 'cq2', tipo: 'pote', promocao: 'Pote de ouro', agente_id: 'a1', agente: 'Caio Mendes', equipe_id: 'tit', equipe: 'ALFA', referencia: h },
+      { id: 'cq3', tipo: 'pote', promocao: 'Pote de ouro', agente_id: 'a2', agente: 'Duda Alves', equipe_id: 'tit', equipe: 'ALFA', referencia: h }]; }
     case 'admissao_pendente': return false;
     case 'aplicar_movimentos': return 0;
     case 'ligacoes_compartilhadas': return [{ id: 'lc1', envio: 'lc1', de_nome: 'STO', agente_nome: 'Agente Exemplo', tipo: 'boa', observacao: 'Ótimo contorno de preço.', arquivo: 'x/a.mp3', nome_arquivo: 'boa1.mp3', criado_em: new Date().toISOString(), titulo: 'Contorno de preço exemplar', pasta_id: 'pc1', duracao: 312, pasta_nome: 'Ligações boas' }];
