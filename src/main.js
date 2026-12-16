@@ -82,7 +82,7 @@ const GRUPOS = [
   ['Gestão', ['caixa', 'folha', 'confirmacao', 'promocoes', 'documentos', 'inventario', 'importacoes', 'relatorios', 'configuracoes', 'tiacessos', 'chamados', 'seguranca']],
 ];
 // T.I.: Ponto e logo depois os Chamados (a tela principal)
-const GRUPOS_TI = [['Ponto', ['ponto']], ['Suporte técnico', ['chamados', 'tiacessos', 'inventario']], ['Pessoas', ['tarefas']], ['Gestão', ['documentos']]];
+const GRUPOS_TI = [['Suporte técnico', ['chamados', 'tiacessos', 'inventario']], ['Pessoas', ['tarefas']], ['Gestão', ['documentos']]];
 
 // heads, diretoria e STO: grupos por assunto, que abrem e fecham (o estado fica guardado)
 const GRUPOS_GESTAO = [
