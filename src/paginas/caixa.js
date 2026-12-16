@@ -4,6 +4,7 @@
    Mês fechado: nada muda (o banco bloqueia); dá para reabrir. Exporta a planilha (CSV) para o contador. */
 import { sb } from '../sb.js';
 import { $, esc, MES, today, toast, modal, closeM, fdy, lembrar } from '../ui.js';
+import { calcularMes } from '../calculo.js';
 
 const UI = lembrar('caixa', { mes: null, aba: 'lanc', filtro: '' }, ['mes', 'aba']);
 const brl = (v) => 'R$ ' + (+v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -16,6 +17,9 @@ const ORIGEM = { manual: 'lançado', fixo: 'gasto fixo', salario: 'salário', se
 const SOL = { pendente: ['aguardando a diretoria', 'yl'], aprovada: ['aprovada · aguardando recebimento', 'ok'], recusada: ['recusada', 'co'], recebida: ['recebida', 'ok'], cancelada: ['cancelada', 'ln'] };
 const DS = ['', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'domingo'];
 let D = null;
+// fixo ou variável: marcação da categoria; categorias antigas sem marcação seguem esta sugestão
+const FIXAS = new Set(['Salários', 'Aluguel', 'Energia', 'Água', 'Internet e telefonia', 'Impostos e taxas']);
+const natureza = (c) => c?.natureza || (FIXAS.has(c?.nome) ? 'fixo' : 'variavel');
 
 async function carregar(mes) {
   await sb.rpc('fin_gerar_mes', { p_mes: `${mes}-01` }).then(() => {}, () => {});
@@ -56,7 +60,7 @@ export async function paginaCaixa(ctx) {
   const kpis = `<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">
     ${kpi('Entradas', brl(ent), 'recebidas no mês', 'hl')}${kpi('Saídas', brl(sai), 'pagas no mês')}${kpi('Saldo do mês', brl(ent - sai), ent - sai < 0 ? '<span class="neg">negativo</span>' : '')}
     ${kpi('Saldo previsto', brl(previsto), `até o fim do mês · faltam sair ${brl(prevSai + extra)}${extra ? ` (inclui ${brl(D.salAberto)} de salários e ${brl(D.semAberto)} da folha semanal a pagar)` : ''}`)}</div>`;
-  const abas = [['lanc', 'Lançamentos'], ['pagar', `A pagar${D.prev.filter((l) => l.vencimento <= hoje).length ? ` · ${D.prev.filter((l) => l.vencimento <= hoje).length}` : ''}`], ['sol', `Solicitações${D.sol.filter((x) => x.status === (ctx.perfil.perfil === 'diretoria' ? 'pendente' : 'aprovada')).length ? ` · ${D.sol.filter((x) => x.status === (ctx.perfil.perfil === 'diretoria' ? 'pendente' : 'aprovada')).length}` : ''}`], ['fixos', 'Gastos fixos'], ['cat', 'Categorias']];
+  const abas = [['lanc', 'Lançamentos'], ['custos', 'Custos'], ['pagar', `A pagar${D.prev.filter((l) => l.vencimento <= hoje).length ? ` · ${D.prev.filter((l) => l.vencimento <= hoje).length}` : ''}`], ['sol', `Solicitações${D.sol.filter((x) => x.status === (ctx.perfil.perfil === 'diretoria' ? 'pendente' : 'aprovada')).length ? ` · ${D.sol.filter((x) => x.status === (ctx.perfil.perfil === 'diretoria' ? 'pendente' : 'aprovada')).length}` : ''}`], ['fixos', 'Gastos fixos'], ['cat', 'Categorias']];
   const tabs = `<div class="seg mb">${abas.map(([k, n]) => `<button class="${UI.aba === k ? 'on' : ''}" data-cxaba="${k}">${n}</button>`).join('')}</div>`;
   let corpo = '';
   if (UI.aba === 'lanc') {
@@ -67,6 +71,8 @@ export async function paginaCaixa(ctx) {
         <td class="n ${l.tipo === 'saida' ? 'neg' : 'pos'}">${l.tipo === 'saida' ? '− ' : '+ '}${brl(l.valor)}</td>
         <td style="white-space:nowrap">${l.comprovante ? `<button class="lgh" data-cxcomp="${l.id}">comprovante</button> ` : ''}${D.fechado ? '' : `<button class="lgh" data-cxed="${l.id}">${l.origem === 'manual' ? 'editar' : 'anexar'}</button>`}</td></tr>`).join('') || '<tr><td colspan="6" class="mut">Nenhum lançamento pago neste mês.</td></tr>'}
       </tbody></table></div></div>`;
+  } else if (UI.aba === 'custos') {
+    corpo = await abaCustos(C);
   } else if (UI.aba === 'pagar') {
     const prox = D.prev.filter((l) => l.vencimento <= fim);
     corpo = `<div class="card"><h2>Contas a pagar</h2><p class="sm mut" style="margin-top:0">Gastos fixos previstos e lançamentos com vencimento. Vencidos em vermelho.</p>
@@ -96,7 +102,7 @@ export async function paginaCaixa(ctx) {
         <td><button class="lgh" data-cxfx="${f.id}">editar</button></td></tr>`).join('') || '<tr><td colspan="5" class="mut">Nenhum gasto fixo.</td></tr>'}</tbody></table></div></div>`;
   } else {
     corpo = `<div class="card"><div class="row mb"><h2 style="margin:0">Categorias</h2><span class="sp"></span><button class="btn p s" id="cxncat">Nova categoria</button></div>
-      <div class="grid g2" style="gap:14px">${['saida', 'entrada'].map((t) => `<div><div class="lbl">${t === 'saida' ? 'Saídas' : 'Entradas'}</div><div class="list">${D.cat.filter((c) => c.tipo === t).map((c) => `<div class="li"><div class="tx"><b class="sm">${esc(c.nome)}</b>${c.sistema ? ' <span class="sm mut">· automática</span>' : ''}${c.ativo ? '' : ' <span class="tag ln">desativada</span>'}</div>${c.sistema ? '' : `<button class="lgh" data-cxcat="${c.id}">editar</button>`}</div>`).join('')}</div></div>`).join('')}</div></div>`;
+      <div class="grid g2" style="gap:14px">${['saida', 'entrada'].map((t) => `<div><div class="lbl">${t === 'saida' ? 'Saídas' : 'Entradas'}</div><div class="list">${D.cat.filter((c) => c.tipo === t).map((c) => `<div class="li"><div class="tx"><b class="sm">${esc(c.nome)}</b>${t === 'saida' ? ` <span class="tag ${natureza(c) === 'fixo' ? 'ln' : 'yl'}">${natureza(c) === 'fixo' ? 'fixo' : 'variável'}</span>` : ''}${c.sistema ? ' <span class="sm mut">· automática</span>' : ''}${c.ativo ? '' : ' <span class="tag ln">desativada</span>'}</div>${c.sistema && t === 'entrada' ? '' : `<button class="lgh" data-cxcat="${c.id}">editar</button>`}</div>`).join('')}</div></div>`).join('')}</div></div>`;
   }
   return `${top}${kpis}${tabs}${corpo}`;
 }
@@ -229,14 +235,85 @@ function formFixo(render, f) {
   });
 }
 
+/* Custos do mês: quanto a empresa gasta por equipe e no geral, separado em fixo e variável.
+   Pessoas (competência do mês): salário fixo = fixo; comissões, promoções do salário e da folha semanal = variável,
+   na equipe da pessoa (STO, closers gerais e equipe interna ficam em Empresa).
+   Caixa: saídas pagas no mês (menos salários e folha semanal, que já estão acima), em Empresa, pela marcação da categoria. */
+let CU = null;
+async function carregarCustos(mes) {
+  if (CU?.mes === mes) return CU;
+  const [calc, sem] = await Promise.all([
+    calcularMes(mes, { sto: true, closers: true, contas: true, internos: true }),
+    sb.from('promo_registros').select('benef, valor, promocoes(pagamento)').eq('mes_pagamento', `${mes}-01`).eq('status', 'validada'),
+  ]);
+  CU = { mes, calc, sem: (sem.data || []).filter((r) => r.promocoes?.pagamento === 'semanal') };
+  return CU;
+}
+
+async function abaCustos(C) {
+  let X; try { X = await carregarCustos(UI.mes); } catch (e) { return `<div class="card">Não foi possível calcular os custos: ${esc(e.message)}</div>`; }
+  const EQ = X.calc.equipes.map((e) => ({ id: e.id, nome: e.nome })), G = [...EQ, { id: 'emp', nome: 'Empresa' }];
+  const grupo = (id) => (id && EQ.some((e) => e.id === id) ? id : 'emp');
+  const LIN = [['sal', 'Salários fixos', 'fixo'], ['cxf', 'Custos fixos da empresa', 'fixo'], ['com', 'Comissões', 'variavel'], ['pro', 'Promoções no salário', 'variavel'], ['sem', 'Promoções da folha semanal', 'variavel'], ['cxv', 'Custos variáveis da empresa', 'variavel']];
+  const V = Object.fromEntries(LIN.map(([k]) => [k, Object.fromEntries(G.map((g) => [g.id, 0]))]));
+  const eqDe = {};
+  for (const p of X.calc.pessoas) {
+    const g = grupo(p.equipe_id); eqDe[p.pessoa] = g;
+    V.sal[g] += +p.fixo || 0; V.com[g] += +p.comissao || 0; V.pro[g] += +p.promoValidada || 0;
+  }
+  for (const r of X.sem) V.sem[eqDe[r.benef] || eqDe['ag:' + String(r.benef).split(':')[1]] || 'emp'] += +r.valor || 0;
+  const cats = {};
+  for (const l of D.pago.filter((x) => x.tipo === 'saida')) {
+    const c = C(l.categoria_id); if (c.sistema === 'salario' || c.sistema === 'semanal') continue;
+    const n = natureza(c); V[n === 'fixo' ? 'cxf' : 'cxv'].emp += +l.valor;
+    (cats[c.nome] ||= { n, v: 0 }).v += +l.valor;
+  }
+  const soma = (f, g) => LIN.filter(([, , n]) => f(n)).reduce((s, [k]) => s + V[k][g], 0);
+  const fx = (g) => soma((n) => n === 'fixo', g), vr = (g) => soma((n) => n === 'variavel', g), tot = (g) => fx(g) + vr(g);
+  const TT = (f) => G.reduce((s, g) => s + f(g.id), 0);
+  const fat = Object.fromEntries(EQ.map((e) => [e.id, X.calc.pessoas.find((p) => p.papel === 'Head' && p.equipe_id === e.id)?.fat ?? null]));
+  const fatT = X.calc.fatTotal || 0;
+  const pctF = (v, f) => (f ? (v / f * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%' : '—');
+  const kpi = (l, v, n, cls = '') => `<div class="kpi ${cls}"><div class="l">${l}</div><div class="v">${v}</div>${n ? `<div class="n">${n}</div>` : ''}</div>`;
+  const kpis = `<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">${kpi('Custo total', brl(TT(tot)), fatT ? `${pctF(TT(tot), fatT)} do faturamento` : nomeMes(UI.mes), 'hl')}${kpi('Fixo', brl(TT(fx)), `${pctF(TT(fx), TT(tot))} do custo`)}${kpi('Variável', brl(TT(vr)), `${pctF(TT(vr), TT(tot))} do custo`)}</div>`;
+  // gráfico: uma barra por grupo, fixo + variável empilhados (somam o custo do grupo)
+  const max = Math.max(1, ...G.map((g) => tot(g.id))), W = 640, ROT = 130, BW = W - ROT - 110, H = G.length * 44 + 8;
+  const barras = G.map((g, i) => { const y = 8 + i * 44, a = fx(g.id) / max * BW, b = vr(g.id) / max * BW;
+    return `<text x="0" y="${y + 19}" font-size="12.5" fill="var(--ink)">${esc(g.nome)}</text>
+      <rect x="${ROT}" y="${y + 4}" width="${a.toFixed(1)}" height="22" rx="3" fill="#6E6E7A"><title>Fixo: ${brl(fx(g.id))}</title></rect>
+      <rect x="${(ROT + a).toFixed(1)}" y="${y + 4}" width="${b.toFixed(1)}" height="22" rx="3" fill="#FF5A3C"><title>Variável: ${brl(vr(g.id))}</title></rect>
+      <text x="${(ROT + a + b + 8).toFixed(1)}" y="${y + 19}" font-size="12" font-weight="600" fill="var(--ink)">${brl(tot(g.id))}</text>`; }).join('');
+  const graf = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;display:block" role="img" aria-label="Custo por equipe, fixo e variável">${barras}</svg>
+    <div class="row sm mut" style="gap:14px;margin-top:6px"><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#6E6E7A"></i> Fixo</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#FF5A3C"></i> Variável</span></div>`;
+  const td = (v) => `<td class="n">${v ? brl(v) : '<span class="mut">—</span>'}</td>`;
+  const linha = ([k, nome]) => `<tr><td>${nome}</td>${G.map((g) => td(V[k][g.id])).join('')}${td(G.reduce((s, g) => s + V[k][g.id], 0))}</tr>`;
+  const sub = (nome, f) => `<tr><td><b>${nome}</b></td>${G.map((g) => `<td class="n"><b>${brl(f(g.id))}</b></td>`).join('')}<td class="n"><b>${brl(TT(f))}</b></td></tr>`;
+  const tabela = `<div class="scroll"><table class="t"><thead><tr><th></th>${G.map((g) => `<th class="n">${esc(g.nome)}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>
+    ${LIN.filter(([, , n]) => n === 'fixo').map(linha).join('')}${sub('Fixo', fx)}
+    ${LIN.filter(([, , n]) => n === 'variavel').map(linha).join('')}${sub('Variável', vr)}
+    ${sub('Custo total', tot)}
+    <tr><td class="mut">Faturamento</td>${EQ.map((e) => td(fat[e.id])).join('')}<td class="n mut">—</td>${td(fatT)}</tr>
+    <tr><td class="mut">Custo sobre o faturamento</td>${EQ.map((e) => `<td class="n mut">${pctF(tot(e.id), fat[e.id])}</td>`).join('')}<td class="n mut">—</td><td class="n mut">${pctF(TT(tot), fatT)}</td></tr>
+    </tbody></table></div>`;
+  const lc = Object.entries(cats).sort((a, b) => b[1].v - a[1].v);
+  const det = lc.length ? `<div class="list">${lc.map(([n, c]) => `<div class="li"><div class="tx"><b class="sm">${esc(n)}</b> <span class="tag ${c.n === 'fixo' ? 'ln' : 'yl'}">${c.n === 'fixo' ? 'fixo' : 'variável'}</span></div><b>${brl(c.v)}</b></div>`).join('')}</div>` : '<div class="empty">Nenhuma saída da empresa paga neste mês.</div>';
+  return `${kpis}<div class="card mb"><h2>Custo por equipe</h2><p class="sm mut" style="margin-top:0">Pessoas pelo mês trabalhado (salário, comissões e promoções validadas). Em Empresa ficam STO, closers gerais, equipe interna e as saídas do caixa pagas no mês.</p>${graf}</div>
+    <div class="card mb"><h2>Detalhe</h2>${tabela}</div>
+    <div class="card"><h2>Custos da empresa por categoria</h2><p class="sm mut" style="margin-top:0">Saídas pagas no mês, menos salários e folha semanal. Fixo ou variável vem da categoria (aba Categorias).</p>${det}</div>`;
+}
+
 function formCat(render, c) {
   modal(`<h2>${c ? 'Editar categoria' : 'Nova categoria'}</h2><form class="form" id="fcxc"><div class="fr"><label class="f">Nome<input id="ccn" required maxlength="60" value="${esc(c?.nome || '')}"></label>
     <label class="f">Tipo<select id="cct" ${c ? 'disabled' : ''}><option value="saida" ${c?.tipo !== 'entrada' ? 'selected' : ''}>Saída</option><option value="entrada" ${c?.tipo === 'entrada' ? 'selected' : ''}>Entrada</option></select></label></div>
-    ${c ? `<label class="row" style="gap:8px"><input type="checkbox" id="cca" ${c.ativo ? 'checked' : ''} style="width:auto"> Ativa</label>` : ''}
+    <label class="f" id="ccnw" ${c?.tipo === 'entrada' ? 'hidden' : ''}>Custo<select id="ccnat"><option value="fixo" ${natureza(c) === 'fixo' ? 'selected' : ''}>Fixo · se repete todo mês com valor parecido</option><option value="variavel" ${c && natureza(c) !== 'fixo' ? 'selected' : ''}>Variável · muda com a operação</option></select></label>
+    ${c && !c.sistema ? `<label class="row" style="gap:8px"><input type="checkbox" id="cca" ${c.ativo ? 'checked' : ''} style="width:auto"> Ativa</label>` : ''}
     <div class="err" id="ccerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
+  if (c?.sistema) $('#ccn').disabled = true;
+  $('#cct').addEventListener('change', (ev) => { $('#ccnw').hidden = ev.target.value === 'entrada'; });
   $('#fcxc').addEventListener('submit', async (ev) => {
     ev.preventDefault(); const nome = $('#ccn').value.trim(); if (!nome) return;
-    const r = c ? await sb.from('fin_categorias').update({ nome, ativo: $('#cca').checked }).eq('id', c.id) : await sb.from('fin_categorias').insert({ nome, tipo: $('#cct').value, ordem: 50 });
+    const tipo = c?.tipo || $('#cct').value, nat = tipo === 'saida' ? $('#ccnat').value : null;
+    const r = c ? await sb.from('fin_categorias').update(c.sistema ? { natureza: nat } : { nome, ativo: $('#cca').checked, natureza: nat }).eq('id', c.id) : await sb.from('fin_categorias').insert({ nome, tipo, ordem: 50, natureza: nat });
     if (r.error) return ($('#ccerr').textContent = /duplicate|unique/i.test(r.error.message) ? 'Já existe uma categoria com esse nome.' : r.error.message);
     closeM(); toast('Categoria salva.'); render();
   });
@@ -257,7 +334,7 @@ export async function acoesCaixa(e, ctx, render) {
   if (e.type === 'input' && e.target.id === 'cxbusca') { UI.filtro = e.target.value; const p = e.target.selectionStart; await render(); const i = $('#cxbusca'); if (i) { i.focus(); i.setSelectionRange(p, p); } return; }
   if (e.type !== 'click') return;
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.cxaba) { UI.aba = b.dataset.cxaba; return render(); }
+  if (b.dataset.cxaba) { UI.aba = b.dataset.cxaba; CU = null; return render(); }
   if (b.id === 'cxsol' || b.id === 'cxsol2') return formSolicitar(render);
   if (b.dataset.cxsolr) return formResponder(render, D.sol.find((x) => x.id === b.dataset.cxsolr));
   if (b.dataset.cxsolok) return formReceber(render, D.sol.find((x) => x.id === b.dataset.cxsolok));
