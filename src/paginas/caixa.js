@@ -1,5 +1,5 @@
 /* Caixa da empresa (Financeiro e Diretoria): entradas e saídas pela data do pagamento.
-   Abas: Lançamentos · A pagar (vencimentos) · Gastos fixos · Categorias.
+   Abas: Lançamentos · A pagar (vencimentos) · Solicitações (financeiro pede caixa à diretoria) · Gastos fixos · Categorias.
    Salários e promoções semanais pagos entram sozinhos; faturamento do mês entra sozinho (bruto da planilha).
    Mês fechado: nada muda (o banco bloqueia); dá para reabrir. Exporta a planilha (CSV) para o contador. */
 import { sb } from '../sb.js';
@@ -12,14 +12,15 @@ const fimMes = (m) => new Date(+m.slice(0, 4), +m.slice(5, 7), 0).toLocaleDateSt
 const somaMes = (m, k) => { const d = new Date(+m.slice(0, 4), +m.slice(5, 7) - 1 + k, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
 const num = (s) => { const t = String(s ?? '').trim(); if (t === '') return null; return +t.replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'); };
 const dias = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5);
-const ORIGEM = { manual: 'lançado', fixo: 'gasto fixo', salario: 'salário', semanal: 'folha semanal', faturamento: 'planilha' };
+const ORIGEM = { manual: 'lançado', fixo: 'gasto fixo', salario: 'salário', semanal: 'folha semanal', faturamento: 'planilha', aporte: 'solicitação' };
+const SOL = { pendente: ['aguardando a diretoria', 'yl'], aprovada: ['aprovada · aguardando recebimento', 'ok'], recusada: ['recusada', 'co'], recebida: ['recebida', 'ok'], cancelada: ['cancelada', 'ln'] };
 const DS = ['', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'domingo'];
 let D = null;
 
 async function carregar(mes) {
   await sb.rpc('fin_gerar_mes', { p_mes: `${mes}-01` }).then(() => {}, () => {});
   const ini = `${mes}-01`, fim = fimMes(mes);
-  const [cat, fx, pg, pv, fm, fi] = await Promise.all([
+  const [cat, fx, pg, pv, fm, fi, so] = await Promise.all([
     sb.from('fin_categorias').select('*').order('ordem').order('nome'),
     sb.from('fin_fixos').select('*').order('nome'),
     sb.from('fin_lancamentos').select('*').eq('status', 'pago').gte('data_pagamento', ini).lte('data_pagamento', fim).order('data_pagamento', { ascending: false }),
@@ -27,11 +28,12 @@ async function carregar(mes) {
     sb.from('fin_meses').select('*').eq('mes', ini).maybeSingle(),
     // salários a pagar: folha do mês anterior (paga no mês) ainda sem pagamento
     sb.from('folha_itens').select('id, nome, total, pago_em, mes').eq('mes', `${somaMes(mes, -1)}-01`).is('pago_em', null),
+    sb.from('fin_solicitacoes').select('*').order('solicitado_em', { ascending: false }).limit(200),
   ]);
   const er = [cat, fx, pg, pv].find((r) => r.error)?.error; if (er) throw er;
   // promoções semanais validadas ainda não pagas
   const { data: ps } = await sb.from('promo_registros').select('valor, promocoes(pagamento)').eq('status', 'validada').is('pago_em', null);
-  return { cat: cat.data || [], fx: fx.data || [], pago: pg.data || [], prev: pv.data || [], fechado: fm.data || null,
+  return { sol: so.data || [], cat: cat.data || [], fx: fx.data || [], pago: pg.data || [], prev: pv.data || [], fechado: fm.data || null,
     salAberto: (fi.data || []).reduce((s, i) => s + +i.total, 0), semAberto: (ps || []).filter((r) => r.promocoes?.pagamento === 'semanal').reduce((s, r) => s + +r.valor, 0) };
 }
 
@@ -49,12 +51,12 @@ export async function paginaCaixa(ctx) {
   const kpi = (l, v, n, cls = '') => `<div class="kpi ${cls}"><div class="l">${l}</div><div class="v">${v}</div>${n ? `<div class="n">${n}</div>` : ''}</div>`;
   const top = `<div class="top"><div><h1>Caixa</h1><div class="sub">Entradas e saídas pela data do pagamento${D.fechado ? ' · <span class="tag ok">mês fechado</span>' : ''}</div></div>
     <div class="ctrls"><select id="cxmes" aria-label="Mês">${meses.map((m) => `<option value="${m}" ${m === UI.mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select>
-    <button class="btn s" id="cxcsv">Exportar planilha</button>${D.fechado ? '<button class="btn s" id="cxreabrir">Reabrir mês</button>' : '<button class="btn s" id="cxfechar">Fechar mês</button>'}
+    ${ctx.perfil.perfil === 'financeiro' ? '<button class="btn s" id="cxsol">Solicitar caixa</button>' : ''}<button class="btn s" id="cxcsv">Exportar planilha</button>${D.fechado ? '<button class="btn s" id="cxreabrir">Reabrir mês</button>' : '<button class="btn s" id="cxfechar">Fechar mês</button>'}
     ${D.fechado ? '' : '<button class="btn s" id="cxent">Nova entrada</button><button class="btn p s" id="cxsai">Nova saída</button>'}</div></div>`;
   const kpis = `<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">
     ${kpi('Entradas', brl(ent), 'recebidas no mês', 'hl')}${kpi('Saídas', brl(sai), 'pagas no mês')}${kpi('Saldo do mês', brl(ent - sai), ent - sai < 0 ? '<span class="neg">negativo</span>' : '')}
     ${kpi('Saldo previsto', brl(previsto), `até o fim do mês · faltam sair ${brl(prevSai + extra)}${extra ? ` (inclui ${brl(D.salAberto)} de salários e ${brl(D.semAberto)} da folha semanal a pagar)` : ''}`)}</div>`;
-  const abas = [['lanc', 'Lançamentos'], ['pagar', `A pagar${D.prev.filter((l) => l.vencimento <= hoje).length ? ` · ${D.prev.filter((l) => l.vencimento <= hoje).length}` : ''}`], ['fixos', 'Gastos fixos'], ['cat', 'Categorias']];
+  const abas = [['lanc', 'Lançamentos'], ['pagar', `A pagar${D.prev.filter((l) => l.vencimento <= hoje).length ? ` · ${D.prev.filter((l) => l.vencimento <= hoje).length}` : ''}`], ['sol', `Solicitações${D.sol.filter((x) => x.status === (ctx.perfil.perfil === 'diretoria' ? 'pendente' : 'aprovada')).length ? ` · ${D.sol.filter((x) => x.status === (ctx.perfil.perfil === 'diretoria' ? 'pendente' : 'aprovada')).length}` : ''}`], ['fixos', 'Gastos fixos'], ['cat', 'Categorias']];
   const tabs = `<div class="seg mb">${abas.map(([k, n]) => `<button class="${UI.aba === k ? 'on' : ''}" data-cxaba="${k}">${n}</button>`).join('')}</div>`;
   let corpo = '';
   if (UI.aba === 'lanc') {
@@ -73,6 +75,18 @@ export async function paginaCaixa(ctx) {
           <div class="sm ${venc ? 'neg' : 'mut'}">${esc(C(l.categoria_id).nome)} · vence ${fdy(l.vencimento)} · ${venc ? `vencido há ${-dd} dia${dd === -1 ? '' : 's'}` : dd === 0 ? 'vence hoje' : `vence em ${dd} dia${dd === 1 ? '' : 's'}`}</div></div>
           <b>${brl(l.valor)}</b>${D.fechado ? '' : `<button class="btn s p" data-cxpagar="${l.id}">Pagar</button><button class="lgh" data-cxed="${l.id}">editar</button>`}</div>`; }).join('')}</div>` : '<div class="empty">Nada a pagar até o fim do mês.</div>'}
       ${vigente && extra ? `<p class="sm" style="margin:12px 0 0">Também a pagar: <b>${brl(D.salAberto)}</b> de salários (Folha → Salários) e <b>${brl(D.semAberto)}</b> da folha semanal (Folha → Semanal).</p>` : ''}</div>`;
+  } else if (UI.aba === 'sol') {
+    const fin = ctx.perfil.perfil === 'financeiro', dir = ctx.perfil.perfil === 'diretoria';
+    corpo = `<div class="card"><div class="row mb"><h2 style="margin:0">Solicitações de caixa</h2><span class="sp"></span>${fin ? '<button class="btn p s" id="cxsol2">Solicitar caixa</button>' : ''}</div>
+      <p class="sm mut" style="margin-top:0">O financeiro pede, a diretoria aprova (pode ajustar o valor) ou recusa, e o financeiro confirma quando o dinheiro entrar: aí vira entrada no caixa.</p>
+      ${D.sol.length ? `<div class="list">${D.sol.map((x) => { const [st, cor] = SOL[x.status]; const atras = x.status === 'pendente' && x.precisa_em < hoje;
+        return `<div class="li"><span class="dot ${x.status === 'pendente' ? '' : 'g'}"></span><div class="tx"><b class="sm">${esc(x.motivo)}</b>
+          <div class="sm mut">Pedido em ${fdy(x.solicitado_em.slice(0, 10))} · precisa até <span class="${atras ? 'neg' : ''}">${fdy(x.precisa_em)}</span>${x.valor_aprovado && +x.valor_aprovado !== +x.valor ? ` · aprovado ${brl(x.valor_aprovado)} de ${brl(x.valor)}` : ''}${x.recebido_em ? ` · recebido em ${fdy(x.recebido_em)}` : ''}</div>
+          ${x.resposta ? `<div class="sm">Diretoria: ${esc(x.resposta)}</div>` : ''}</div>
+          <b>${brl(x.valor_aprovado || x.valor)}</b><span class="tag ${cor}">${st}</span>
+          ${dir && x.status === 'pendente' ? `<button class="btn s p" data-cxsolr="${x.id}">Responder</button>` : ''}
+          ${fin && x.status === 'aprovada' ? `<button class="btn s p" data-cxsolok="${x.id}">Confirmar recebimento</button>` : ''}
+          ${fin && x.status === 'pendente' ? `<button class="lgh" data-cxsolx="${x.id}">cancelar</button>` : ''}</div>`; }).join('')}</div>` : '<div class="empty">Nenhuma solicitação.</div>'}</div>`;
   } else if (UI.aba === 'fixos') {
     corpo = `<div class="card"><div class="row mb"><h2 style="margin:0">Gastos fixos</h2><span class="sp"></span><button class="btn p s" id="cxnfx">Novo gasto fixo</button></div>
       <p class="sm mut" style="margin-top:0">A cada mês (ou semana) cada gasto aparece em "A pagar" com o vencimento. Ao pagar, informe a data e anexe o comprovante.</p>
@@ -85,6 +99,50 @@ export async function paginaCaixa(ctx) {
       <div class="grid g2" style="gap:14px">${['saida', 'entrada'].map((t) => `<div><div class="lbl">${t === 'saida' ? 'Saídas' : 'Entradas'}</div><div class="list">${D.cat.filter((c) => c.tipo === t).map((c) => `<div class="li"><div class="tx"><b class="sm">${esc(c.nome)}</b>${c.sistema ? ' <span class="sm mut">· automática</span>' : ''}${c.ativo ? '' : ' <span class="tag ln">desativada</span>'}</div>${c.sistema ? '' : `<button class="lgh" data-cxcat="${c.id}">editar</button>`}</div>`).join('')}</div></div>`).join('')}</div></div>`;
   }
   return `${top}${kpis}${tabs}${corpo}`;
+}
+
+/* ---------- solicitações de caixa ---------- */
+function formSolicitar(render) {
+  modal(`<h2>Solicitar caixa à diretoria</h2><form class="form" id="fsol">
+    <div class="fr"><label class="f">Valor (R$)<input id="slv" inputmode="decimal" required placeholder="0,00"></label>
+    <label class="f">Precisa até<input type="date" id="sld" required value="${today()}" min="${today()}"></label></div>
+    <label class="f">Motivo<textarea id="slm" rows="3" required maxlength="600" placeholder="Ex.: pagar aluguel e energia que vencem dia 20"></textarea></label>
+    <div class="err" id="slerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Enviar à diretoria</button></div></form>`);
+  $('#fsol').addEventListener('submit', async (ev) => {
+    ev.preventDefault(); const v = num($('#slv').value);
+    if (v == null || isNaN(v) || v <= 0) return ($('#slerr').textContent = 'Confira o valor.');
+    const { error } = await sb.rpc('solicitar_caixa', { p_valor: v, p_motivo: $('#slm').value.trim(), p_precisa: $('#sld').value });
+    if (error) return ($('#slerr').textContent = error.message);
+    closeM(); UI.aba = 'sol'; toast('Solicitação enviada à diretoria.'); render();
+  });
+}
+function formResponder(render, x) {
+  modal(`<h2>Solicitação de caixa · ${brl(x.valor)}</h2><p class="sm">${esc(x.motivo)}<br><span class="mut">Precisa até ${fdy(x.precisa_em)}</span></p><form class="form" id="fslr">
+    <label class="f">Valor aprovado (R$)<input id="srv" inputmode="decimal" value="${String(x.valor).replace('.', ',')}"><small class="mut">Pode aprovar um valor menor que o pedido.</small></label>
+    <label class="f">Mensagem ao financeiro<textarea id="srm" rows="2" maxlength="400" placeholder="Obrigatória para recusar"></textarea></label>
+    <div class="err" id="srerr"></div><div class="foot"><button type="button" class="btn" id="srno">Recusar</button><span class="sp"></span><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Aprovar</button></div></form>`);
+  const enviar = async (ok) => {
+    const v = num($('#srv').value);
+    if (ok && (v == null || isNaN(v) || v <= 0)) return ($('#srerr').textContent = 'Confira o valor aprovado.');
+    if (!ok && !$('#srm').value.trim()) return ($('#srerr').textContent = 'Escreva o motivo da recusa.');
+    const { error } = await sb.rpc('responder_solicitacao', { p_id: x.id, p_aprovar: ok, p_valor: ok ? v : null, p_resposta: $('#srm').value.trim() || null });
+    if (error) return ($('#srerr').textContent = error.message);
+    closeM(); toast(ok ? 'Solicitação aprovada.' : 'Solicitação recusada.'); render();
+  };
+  $('#srno').addEventListener('click', () => enviar(false));
+  $('#fslr').addEventListener('submit', (ev) => { ev.preventDefault(); enviar(true); });
+}
+function formReceber(render, x) {
+  modal(`<h2>Confirmar recebimento</h2><p class="sm">${esc(x.motivo)} · <b>${brl(x.valor_aprovado)}</b></p><form class="form" id="fslok">
+    <label class="f">Data em que entrou<input type="date" id="sok" required value="${today()}" max="${today()}"></label>
+    <p class="sm mut">Vira uma entrada no caixa (Aporte da diretoria) nessa data.</p>
+    <div class="err" id="sokerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Confirmar</button></div></form>`);
+  $('#fslok').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const { error } = await sb.rpc('receber_solicitacao', { p_id: x.id, p_data: $('#sok').value });
+    if (error) return ($('#sokerr').textContent = error.message);
+    closeM(); toast('Recebimento confirmado e lançado no caixa.'); render();
+  });
 }
 
 /* ---------- formulários ---------- */
@@ -200,6 +258,10 @@ export async function acoesCaixa(e, ctx, render) {
   if (e.type !== 'click') return;
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.cxaba) { UI.aba = b.dataset.cxaba; return render(); }
+  if (b.id === 'cxsol' || b.id === 'cxsol2') return formSolicitar(render);
+  if (b.dataset.cxsolr) return formResponder(render, D.sol.find((x) => x.id === b.dataset.cxsolr));
+  if (b.dataset.cxsolok) return formReceber(render, D.sol.find((x) => x.id === b.dataset.cxsolok));
+  if (b.dataset.cxsolx) { if (!confirm('Cancelar esta solicitação?')) return; const { error } = await sb.rpc('cancelar_solicitacao', { p_id: b.dataset.cxsolx }); if (error) return toast(error.message); toast('Solicitação cancelada.'); return render(); }
   if (b.id === 'cxent') return formLanc(render, 'entrada');
   if (b.id === 'cxsai') return formLanc(render, 'saida');
   if (b.dataset.cxed) return formLanc(render, null, [...D.pago, ...D.prev].find((l) => l.id === b.dataset.cxed));

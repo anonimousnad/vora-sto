@@ -65,6 +65,7 @@ export async function conferirAvisos(ctx, contarPagamentos) {
   if (['agente', 'closer'].includes(p.perfil)) await conquistasDaOperacao(p);
   if (['agente', 'closer', 'lider'].includes(p.perfil)) await pagamentosSemanais(p);
   if (['financeiro', 'diretoria'].includes(p.perfil)) await contasAVencer(p);
+  if (['financeiro', 'diretoria'].includes(p.perfil)) await solicitacoesCaixa(p);
   E.desde = agora;
   for (const t of tar.slice(0, 3)) aviso('Tarefa nova para você', t.titulo + (t.prazo ? ` · prazo ${t.prazo.slice(8, 10)}/${t.prazo.slice(5, 7)}` : ''), 'tarefas');
   if (tar.length > 3) aviso(`Mais ${tar.length - 3} tarefas novas`, '', 'tarefas');
@@ -85,6 +86,16 @@ export async function conferirAvisos(ctx, contarPagamentos) {
 }
 
 /* caixa: uma vez por dia, contas vencidas e as que vencem até amanhã (Financeiro e Diretoria) */
+// solicitações de caixa: a diretoria fica sabendo do pedido novo; o financeiro, da resposta
+async function solicitacoesCaixa(p) {
+  const dir = p.perfil === 'diretoria';
+  const q = sb.from('fin_solicitacoes').select('valor, valor_aprovado, motivo, status');
+  const { data } = await (dir ? q.eq('status', 'pendente').gt('solicitado_em', E.desde) : q.in('status', ['aprovada', 'recusada']).gt('decidido_em', E.desde)).then((r) => r, () => ({ data: [] }));
+  for (const x of (data || []).slice(0, 3)) {
+    if (dir) aviso('Solicitação de caixa', `O financeiro pede ${brl(x.valor)}: ${x.motivo}`, 'caixa');
+    else aviso(x.status === 'aprovada' ? 'Solicitação de caixa aprovada' : 'Solicitação de caixa recusada', `${brl(x.status === 'aprovada' ? x.valor_aprovado : x.valor)} · ${x.motivo}`, 'caixa');
+  }
+}
 async function contasAVencer(p) {
   if (!umaVezHoje(`sto.vencer.${p.id}`)) return;
   const amanha = new Date(Date.now() + 864e5).toLocaleDateString('sv'), hoje = new Date().toLocaleDateString('sv');
