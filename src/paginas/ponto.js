@@ -318,7 +318,7 @@ export async function paginaPonto(ctx) {
   const P = ps.data || [], nome = (id) => P.find((p) => p.id === id)?.nome || '—';
   const AN = Object.fromEntries(P.map((p) => [p.id, analisarPeriodo(p.id, ini, fim, D.BAT, D.J, D.EXP, cfg, { agenteId: p.agente_id, semConta: p.conta === false })]));
   // head: só a própria equipe; lança/corrige batidas e decide correções, sem justificativas nem medidas
-  G = { gere, ajusta: gere || ctx.perfil.perfil === 'lider', cfg, mes, ini, fim, P, D, AN, ctx, MED: med.data || [], SOL: sol.data || [] };
+  G = { gere, just: gere || ctx.perfil.perfil === 'lider', ajusta: gere || ctx.perfil.perfil === 'lider', cfg, mes, ini, fim, P, D, AN, ctx, MED: med.data || [], SOL: sol.data || [] };
   const pendentes = G.SOL.filter((s) => s.status === 'pendente');
   const alertas = calcularAlertas();
   const abas0 = [['hoje', 'Hoje'], ['alertas', `Alertas${alertas.length ? ` (${alertas.length})` : ''}`], ['correcoes', `Correções${pendentes.length ? ` (${pendentes.length})` : ''}`], ['justificativas', 'Justificativas'], ['espelho', 'Espelho'], ['banco', 'Banco de horas']];
@@ -371,7 +371,7 @@ function abaAlertas(alertas) {
     <span class="tag ${a.cor}">${a.corr ? 'Correções' : a.info ? 'Incompleto' : esc(a.motivo)}</span><div style="flex:1;min-width:16em">${a.p ? `<b>${esc(a.p.nome)}</b> · ` : ''}${esc(a.tx)}</div>
     <div class="row" style="gap:6px;flex-wrap:wrap">${!G.ajusta ? '' : a.corr ? '<button class="btn s" data-pga="correcoes">Ver pedidos</button>'
       : a.info ? a.inc.map((d) => `<button class="btn s" data-pglanc="${a.p.id}|${d}">Lançar ${curta(d).slice(0, 5)}</button>`).join('')
-      : !G.gere ? '' : `${a.just ? `<button class="btn s" data-pgjust="${a.p.id}" data-pgdias="${(a.diasFalta || []).join(',')}">Justificar</button>` : ''}<button class="btn s" data-pgmed="${i}|Advertência">Advertir</button><button class="btn s" data-pgmed="${i}|Multa">Multar</button><button class="btn s" data-pgmed="${i}|Sem medida">Sem medida</button>`}</div></div></div>`).join('')}</div>
+      : !G.just ? '' : `${a.just ? `<button class="btn s" data-pgjust="${a.p.id}" data-pgdias="${(a.diasFalta || []).join(',')}">Justificar</button>` : ''}${G.gere ? `<button class="btn s" data-pgmed="${i}|Advertência">Advertir</button><button class="btn s" data-pgmed="${i}|Multa">Multar</button><button class="btn s" data-pgmed="${i}|Sem medida">Sem medida</button>` : ''}`}</div></div></div>`).join('')}</div>
     ${G.MED.length ? `<div class="card" style="margin-top:12px"><h2>Medidas do mês</h2><div class="list">${G.MED.map((m) => `<div class="li"><div class="tx"><b class="sm">${esc(G.P.find((p) => p.id === m.perfil_id)?.nome || '')} · ${esc(m.medida)}${m.valor ? ' de R$ ' + (+m.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : ''}</b><div class="sm mut">${esc(m.motivo)} (${m.qtd})${m.obs ? ' · ' + esc(m.obs) : ''} · ${esc(m.por || '')}</div></div></div>`).join('')}</div></div>` : ''}`;
 }
 
@@ -387,9 +387,9 @@ function abaCorrecoes() {
 
 function abaJustificativas() {
   const { D, P } = G;
-  return `<div class="card"><div class="row mb"><h2 style="margin:0">Justificativas do mês</h2><span class="sp"></span>${G.gere ? '<button class="btn p" data-pgjust="">Nova justificativa</button>' : ''}</div>
+  return `<div class="card"><div class="row mb"><h2 style="margin:0">Justificativas do mês</h2><span class="sp"></span>${G.just ? '<button class="btn p" data-pgjust="">Nova justificativa</button>' : ''}</div>
     ${D.J.length ? `<div class="list">${D.J.map((j) => `<div class="li"><div class="tx"><b class="sm">${j.perfil_id ? esc(P.find((p) => p.id === j.perfil_id)?.nome || '—') : j.agente_id ? esc(P.find((p) => p.agente_id === j.agente_id)?.nome || '—') : 'Todos'} · ${esc(j.tipo)}</b>
-      <div class="sm mut">${curta(j.inicio)}${j.fim !== j.inicio ? ' a ' + curta(j.fim) : ''}${j.obs ? ' · ' + esc(j.obs) : ''}${j.por ? ' · ' + esc(j.por) : ''}</div></div>${G.gere ? `<button class="btn s" data-pgjdel="${j.id}">Excluir</button>` : ''}</div>`).join('')}</div>` : '<div class="empty">Nenhuma justificativa no mês.</div>'}
+      <div class="sm mut">${curta(j.inicio)}${j.fim !== j.inicio ? ' a ' + curta(j.fim) : ''}${j.obs ? ' · ' + esc(j.obs) : ''}${j.por ? ' · ' + esc(j.por) : ''}</div></div>${j.anexo && VE_AT(G.ctx) ? `<button class="btn s" data-atest="${esc(j.anexo)}">Ver atestado</button>` : ''}${G.just ? `<button class="btn s" data-pgjdel="${j.id}">Excluir</button>` : ''}</div>`).join('')}</div>` : '<div class="empty">Nenhuma justificativa no mês.</div>'}
     <p class="sm mut">Atestado, férias, folga, feriado e afastamento abonam o dia. "Falta" registra a falta, mesmo de quem ainda não bate ponto pelo sistema (marcados como "sem login"). Férias e afastamento também tiram o agente dos alertas de resultado.</p></div>`;
 }
 
@@ -409,15 +409,38 @@ function abaBanco() {
     <p class="sm mut">Banco de horas não vira hora extra: serve para negociar quando a pessoa precisar sair ou compensar. Clique numa pessoa para ver o espelho.</p></div>`;
 }
 
+/* atestado: o head (da própria equipe) e o suporte anexam; head, diretoria e suporte abrem. O funcionário não vê. */
+const VE_AT = (ctx) => ['lider', 'diretoria', 'suporte'].includes(ctx?.perfil.perfil);
+const ANEXA = (ctx) => ['lider', 'suporte'].includes(ctx?.perfil.perfil);
+const campoAtestado = (id, ctx) => ANEXA(ctx) ? `<label class="f" id="${id}w" style="display:none">Atestado (foto ou PDF, opcional)<input type="file" id="${id}" accept="image/*,.pdf,application/pdf"><small class="mut">Só o head, a diretoria e o suporte abrem o arquivo.</small></label>` : '';
+function ligarAtestado(tipoId, id) { const t = $('#' + tipoId), w = $('#' + id + 'w'); if (!t || !w) return; const f = () => (w.style.display = t.value === 'Atestado' ? '' : 'none'); t.addEventListener('change', f); f(); }
+async function enviarAtestado(id, tipoId, quem) {
+  const arq = $('#' + id)?.files?.[0]; if (!arq || $('#' + tipoId).value !== 'Atestado') return null;
+  if (!quem) throw new Error('Escolha a pessoa do atestado.');
+  if (arq.size > 10 * 1024 * 1024) throw new Error('O arquivo passa de 10 MB.');
+  const path = `${quem.conta === false ? quem.agente_id : quem.id}/${crypto.randomUUID()}-${arq.name.replace(/[^\w.\-]+/g, '_')}`;
+  const up = await sb.storage.from('atestados').upload(path, arq, { contentType: arq.type || 'application/octet-stream' });
+  if (up.error) throw new Error('Não foi possível enviar o atestado: ' + up.error.message);
+  return path;
+}
+async function abrirAtestado(path) {
+  const { data, error } = await sb.storage.from('atestados').createSignedUrl(path, 300);
+  if (error || !data?.signedUrl) return toast('Não foi possível abrir o atestado.');
+  window.open(data.signedUrl, '_blank', 'noopener');
+}
+
 function formJust(pid, render, dias = []) {
   const { P } = G;
+  const head = G.ctx?.perfil.perfil === 'lider';
   modal(`<h2>Nova justificativa</h2><form class="form" id="fpj">
-    <label class="f">Quem<select id="pjp"><option value="">Todos (feriado, folga geral)</option>${P.map((p) => `<option value="${p.id}" ${p.id === pid ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></label>
+    <label class="f">Quem<select id="pjp" ${head ? 'required' : ''}>${head ? '<option value="">Escolher</option>' : '<option value="">Todos (feriado, folga geral)</option>'}${P.map((p) => `<option value="${p.id}" ${p.id === pid ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></label>
     <label class="f">Tipo<select id="pjt">${JUST.map((t) => `<option>${t}</option>`).join('')}</select></label>
     ${dias.length ? `<div class="f"><span>Dias da falta</span><div class="row" style="gap:12px;flex-wrap:wrap">${dias.map((d) => `<label class="row" style="gap:6px"><input type="checkbox" name="pjd" value="${d}" checked style="width:auto">${curta(d).slice(0, 5)}</label>`).join('')}</div><small class="mut">Desmarque os dias que não entram nesta justificativa.</small></div>`
       : `<div class="fr"><label class="f">De<input type="date" id="pji" required value="${today()}"></label><label class="f">Até<input type="date" id="pjf" required value="${today()}"></label></div>`}
     <label class="f">Observação<input type="text" id="pjo" maxlength="200" placeholder="Ex.: atestado de 2 dias"></label>
+    ${campoAtestado('pja', G.ctx)}
     <div class="err" id="pjerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
+  ligarAtestado('pjt', 'pja');
   $('#fpj').onsubmit = async (ev) => {
     ev.preventDefault();
     const quem = P.find((p) => p.id === $('#pjp').value);
@@ -428,8 +451,11 @@ function formJust(pid, render, dias = []) {
       if (!sel.length) return ($('#pjerr').textContent = 'Marque ao menos um dia.');
       linhas = sel.map((d) => ({ ...o, inicio: d, fim: d }));
     } else if (!o.inicio || !o.fim || o.fim < o.inicio) return ($('#pjerr').textContent = 'Confira as datas.');
+    let anexo = null;
+    try { anexo = await enviarAtestado('pja', 'pjt', quem); } catch (e) { return ($('#pjerr').textContent = e.message); }
+    if (anexo) linhas = linhas.map((x) => ({ ...x, anexo }));
     const { error } = await sb.from('ponto_justificativas').insert(linhas);
-    if (error) return ($('#pjerr').textContent = error.message);
+    if (error) { if (anexo) await sb.storage.from('atestados').remove([anexo]); return ($('#pjerr').textContent = error.message); }
     closeM(); toast('Justificativa registrada.'); render();
   };
 }
@@ -478,7 +504,8 @@ export function acoesPonto(e, ctx, render) {
   const a = e.target.closest('[data-pga]'); if (a) { UI.aba = a.dataset.pga; closeM(); return render(); }
   const v = e.target.closest('[data-pgver]'); if (v) { UI.pessoa = v.dataset.pgver; UI.aba = 'espelho'; return render(); }
   if (e.target.closest('#pgimp')) { const p = G.P.find((x) => x.id === UI.pessoa); return imprimirEspelho(p.nome, G.mes, G.AN[p.id], G.cfg); }
-  if (!G?.gere && !e.target.closest('[data-pgdec]') && !(G?.ajusta && e.target.closest('[data-pglanc]'))) return;
+  if (!G?.gere && !e.target.closest('[data-pgdec],[data-atest]') && !(G?.ajusta && e.target.closest('[data-pglanc]')) && !(G?.just && e.target.closest('[data-pgjust],[data-pgjdel]'))) return;
+  const at = e.target.closest('[data-atest]'); if (at) return abrirAtestado(at.dataset.atest);
   const j = e.target.closest('[data-pgjust]'); if (j) return formJust(j.dataset.pgjust, render, (j.dataset.pgdias || '').split(',').filter(Boolean));
   const m = e.target.closest('[data-pgmed]'); if (m) { const [i, med] = m.dataset.pgmed.split('|'); return formMedida(calcularAlertas()[+i], med, render); }
   const l = e.target.closest('[data-pglanc]'); if (l) { const [pid, dia] = l.dataset.pglanc.split('|'); return formLancar(pid, dia, render); }
@@ -589,7 +616,7 @@ function preEspelho() {
 
 function preJust() {
   const { X, P, ini, fim } = PRE, nome = (j) => j.perfil_id ? P.find((p) => p.id === j.perfil_id)?.nome : j.agente_id ? P.find((p) => p.agente_id === j.agente_id)?.nome : 'Todos';
-  const doPonto = X.J.map((j) => ({ de: j.inicio, txt: `<b class="sm">${esc(nome(j) || '—')} · ${esc(j.tipo)}</b><div class="sm mut">${curta(j.inicio)}${j.fim !== j.inicio ? ' a ' + curta(j.fim) : ''}${j.obs ? ' · ' + esc(j.obs) : ''}${j.por ? ' · ' + esc(j.por) : ''} · lançado no Ponto</div>`, del: j.id }));
+  const doPonto = X.J.map((j) => ({ de: j.inicio, txt: `<b class="sm">${esc(nome(j) || '—')} · ${esc(j.tipo)}</b><div class="sm mut">${curta(j.inicio)}${j.fim !== j.inicio ? ' a ' + curta(j.fim) : ''}${j.obs ? ' · ' + esc(j.obs) : ''}${j.por ? ' · ' + esc(j.por) : ''} · lançado no Ponto</div>${j.anexo && VE_AT(PRE.ctx) ? `<button class="lgh" data-atest="${esc(j.anexo)}">ver atestado</button>` : ''}`, del: j.id }));
   const daProd = [];
   for (const [d, m] of Object.entries(X.MK)) for (const [ag, st] of Object.entries(m)) { const p = P.find((x) => x.agente_id === ag); if (p && d >= ini && d <= fim) daProd.push({ de: d, txt: `<b class="sm">${esc(p.nome)} · ${esc(st)}</b><div class="sm mut">${curta(d)} · motivo do dia na Produtividade</div>` }); }
   for (const [d, m] of Object.entries(X.JP)) for (const [ag, j] of Object.entries(m)) { const p = P.find((x) => x.agente_id === ag); if (p) daProd.push({ de: d, txt: `<b class="sm">${esc(p.nome)} · ${esc(j.motivo)}</b><div class="sm mut">${curta(d)}${j.de ? ' · ' + esc(jpTxt(j).slice(j.motivo.length).trim()) : j.obs ? ' · ' + esc(j.obs) : ''} · justificativa na Produtividade (dia pago)</div>` }); }
@@ -606,12 +633,15 @@ function formJustPre(pid, render) {
     <label class="f">Tipo<select id="pjt2">${JUST.map((t) => `<option>${t}</option>`).join('')}</select></label>
     <div class="fr"><label class="f">De<input type="date" id="pji2" required value="${today()}"></label><label class="f">Até<input type="date" id="pjf2" required value="${today()}"></label></div>
     <label class="f">Observação<input type="text" id="pjo2" maxlength="200" placeholder="Ex.: atestado de 2 dias"></label>
+    ${campoAtestado('pja2', PRE.ctx)}
     <div class="err" id="pjerr2"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
+  ligarAtestado('pjt2', 'pja2');
   $('#fpj2').onsubmit = async (ev) => {
     ev.preventDefault();
     const quem = P.find((p) => p.id === $('#pjp2').value);
     const o = { perfil_id: quem && quem.conta !== false ? quem.id : null, agente_id: quem && quem.conta === false ? quem.agente_id : null, tipo: $('#pjt2').value, inicio: $('#pji2').value, fim: $('#pjf2').value, obs: $('#pjo2').value.trim() || null, por: PRE.ctx.perfil.nome };
     if (!o.inicio || !o.fim || o.fim < o.inicio) return ($('#pjerr2').textContent = 'Confira as datas.');
+    try { o.anexo = await enviarAtestado('pja2', 'pjt2', quem); } catch (e) { return ($('#pjerr2').textContent = e.message); }
     // aviso de duplicado: mesma pessoa com lançamento que cobre algum desses dias
     const rep = PRE.X.J.filter((j) => j.inicio <= o.fim && j.fim >= o.inicio && (quem ? (j.perfil_id && j.perfil_id === o.perfil_id) || (j.agente_id && j.agente_id === (o.agente_id || quem.agente_id)) : !j.perfil_id && !j.agente_id));
     if (rep.length && !confirm(`Já existe lançamento nesse período: ${rep.map((j) => `${j.tipo} de ${curta(j.inicio)}${j.fim !== j.inicio ? ' a ' + curta(j.fim) : ''}`).join('; ')}.\nLançar de novo?`)) return;
@@ -642,6 +672,7 @@ function acoesPrePonto(e, render) {
   const j = e.target.closest('[data-ppjust]'); if (j) return formJustPre(j.dataset.ppjust, render);
   const v = e.target.closest('[data-ppver]'); if (v) { UIp.pessoa = v.dataset.ppver; UIp.aba = 'espelho'; return render(); }
   if (e.target.closest('#ppimp2')) { const p = PRE.P.find((x) => x.id === UIp.pessoa); return imprimirPre(p, PRE.AN[p.id]); }
+  const at = e.target.closest('[data-atest]'); if (at) return abrirAtestado(at.dataset.atest);
   const jd = e.target.closest('[data-ppjdel]'); if (jd) {
     if (!confirm('Excluir este lançamento?')) return;
     sb.from('ponto_justificativas').delete().eq('id', jd.dataset.ppjdel).then(({ error }) => { if (error) return toast(error.message); toast('Lançamento excluído.'); render(); });
