@@ -6,8 +6,9 @@ import { tituloPromo } from '../titulo.js';
 import { sb } from '../sb.js';
 import { $, esc, ini, MES, today, toast, modal, closeM, fdt, fdy, lembrar } from '../ui.js';
 import { calcularMes } from '../calculo.js';
+import { blocoCustos } from './custos.js';
 
-const UI = lembrar('financeiro', { mes: null, aberto: {} }, ['mes']);
+const UI = lembrar('financeiro', { mes: null, aberto: {}, aba: 'sal' }, ['mes', 'aba']);
 const brl = (v) => (v == null ? '—' : 'R$ ' + (+v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const brl0 = (v) => (v == null ? '—' : 'R$ ' + Math.round(+v).toLocaleString('pt-BR'));
 const pct = (v) => (+v).toLocaleString('pt-BR', { maximumFractionDigits: 3 }) + '%';
@@ -51,9 +52,10 @@ export async function paginaFinanceiro(ctx) {
   const kpi = (l, v, n, cls = '') => `<div class="kpi ${cls}"><div class="l">${l}</div><div class="v">${v}</div>${n ? `<div class="n">${n}</div>` : ''}</div>`;
   return `<div class="top"><div><h1>Financeiro</h1><div class="sub">Salário final por pessoa${tudo ? '' : ' (heads e agentes)'}. Líquido = faturamento − ${pct(C.desc)}. Promoções em validação ficam à parte, fora do total.</div></div>
     <div class="ctrls"><select id="fnmes" aria-label="Mês">${meses.map((m) => `<option value="${m}" ${m === UI.mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select>${edita ? '<button class="btn s" id="fnhist">Histórico</button><button class="btn s" id="fncom">Comissões</button><button class="btn p" id="fnreg">Regras de remuneração</button>' : ''}</div></div>
-    <div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">${kpi('Faturamento', brl0(C.fatTotal), nomeMes(UI.mes))}${kpi('Promoções validadas', brl0(soma(() => true, 'promoValidada')))}${kpi('Em validação', brl0(soma(() => true, 'promoParcial')), 'parcial, fora do total')}${kpi('Folha total', brl0(totFolha), C.fatTotal ? `${pct(Math.round(totFolha / C.fatTotal * 1000) / 10)} do faturamento` : '', 'hl')}</div>
+    <div class="seg mb"><button class="${UI.aba !== 'custos' ? 'on' : ''}" data-fnaba="sal">Salários</button><button class="${UI.aba === 'custos' ? 'on' : ''}" data-fnaba="custos">Custos</button></div>
+    ${UI.aba === 'custos' ? await blocoCustos(UI.mes, C) : `<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">${kpi('Faturamento', brl0(C.fatTotal), nomeMes(UI.mes))}${kpi('Promoções validadas', brl0(soma(() => true, 'promoValidada')))}${kpi('Em validação', brl0(soma(() => true, 'promoParcial')), 'parcial, fora do total')}${kpi('Folha total', brl0(totFolha), C.fatTotal ? `${pct(Math.round(totFolha / C.fatTotal * 1000) / 10)} do faturamento` : '', 'hl')}</div>
     ${C.regraOk ? '' : '<div class="note mb">A regra salarial dos agentes ainda não foi cadastrada: os agentes aparecem como "a definir" e ficam fora da folha.</div>'}
-    ${blocos}${closers.length ? card('closers', 'Closers', null, closers) : ''}${sto.length ? card('sto', 'STO', null, sto) : ''}${internos.length ? card('internos', 'Equipe interna', null, internos) : ''}`;
+    ${blocos}${closers.length ? card('closers', 'Closers', null, closers) : ''}${sto.length ? card('sto', 'STO', null, sto) : ''}${internos.length ? card('internos', 'Equipe interna', null, internos) : ''}`}`;
 }
 
 /* ---------- regras de remuneração ---------- */
@@ -146,6 +148,7 @@ export function acoesFinanceiro(e, ctx, render) {
   if (ctx.rota !== 'financeiro') return;
   if (e.type === 'change' && e.target.id === 'fnmes') { UI.mes = e.target.value; return render(); }
   if (e.type !== 'click') return;
+  const ba = e.target.closest('[data-fnaba]'); if (ba) { UI.aba = ba.dataset.fnaba; return render(); }
   const bs = e.target.closest('[data-fnsal]'); if (bs && D?.edita) return formSalario(bs.dataset.fnsal, render);
   const bd = e.target.closest('[data-fndet]'); if (bd) return detalhePessoa(bd.dataset.fndet);
   const pl = e.target.closest('[data-fnp]'); if (pl) { pl.classList.toggle('on'); return; }
