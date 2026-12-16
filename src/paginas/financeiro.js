@@ -6,7 +6,7 @@ import { tituloPromo } from '../titulo.js';
 import { sb } from '../sb.js';
 import { $, esc, ini, MES, today, toast, modal, closeM, fdt, fdy, lembrar } from '../ui.js';
 import { calcularMes } from '../calculo.js';
-import { blocoCustos } from './custos.js';
+import { blocoCustos, trocarNatureza } from './custos.js';
 
 const UI = lembrar('financeiro', { mes: null, aberto: {}, aba: 'sal' }, ['mes', 'aba']);
 const brl = (v) => (v == null ? '—' : 'R$ ' + (+v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
@@ -148,6 +148,7 @@ export function acoesFinanceiro(e, ctx, render) {
   if (ctx.rota !== 'financeiro') return;
   if (e.type === 'change' && e.target.id === 'fnmes') { UI.mes = e.target.value; return render(); }
   if (e.type !== 'click') return;
+  const bn = e.target.closest('[data-cunat]'); if (bn) { if (bn.classList.contains('on')) return; return trocarNatureza(bn.dataset.cunat, bn.dataset.v).then((er) => { if (er) return toast(er.message); toast('Categoria atualizada.'); render(); }); }
   const ba = e.target.closest('[data-fnaba]'); if (ba) { UI.aba = ba.dataset.fnaba; return render(); }
   const bs = e.target.closest('[data-fnsal]'); if (bs && D?.edita) return formSalario(bs.dataset.fnsal, render);
   const bd = e.target.closest('[data-fndet]'); if (bd) return detalhePessoa(bd.dataset.fndet);

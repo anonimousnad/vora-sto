@@ -37,7 +37,7 @@ export async function blocoCustos(mes, calc) {
   for (const l of X.pago) {
     const c = X.cat.find((y) => y.id === l.categoria_id) || { nome: '—' }; if (c.sistema === 'salario' || c.sistema === 'semanal') continue;
     const n = natureza(c); V[n === 'fixo' ? 'cxf' : 'cxv'].emp += +l.valor;
-    (cats[c.nome] ||= { n, v: 0 }).v += +l.valor;
+    (cats[c.nome] ||= { n, v: 0, id: c.id }).v += +l.valor;
   }
   const soma = (f, g) => LIN.filter(([, , n]) => f(n)).reduce((s, [k]) => s + V[k][g], 0);
   const fx = (g) => soma((n) => n === 'fixo', g), vr = (g) => soma((n) => n === 'variavel', g), tot = (g) => fx(g) + vr(g);
@@ -67,8 +67,14 @@ export async function blocoCustos(mes, calc) {
     <tr><td class="mut">Custo sobre o faturamento</td>${EQ.map((e) => `<td class="n mut">${pctF(tot(e.id), fat[e.id])}</td>`).join('')}<td class="n mut">—</td><td class="n mut">${pctF(TT(tot), fatT)}</td></tr>
     </tbody></table></div>`;
   const lc = Object.entries(cats).sort((a, b) => b[1].v - a[1].v);
-  const det = lc.length ? `<div class="list">${lc.map(([n, c]) => `<div class="li"><div class="tx"><b class="sm">${esc(n)}</b> <span class="tag ${c.n === 'fixo' ? 'ln' : 'yl'}">${c.n === 'fixo' ? 'fixo' : 'variável'}</span></div><b>${brl(c.v)}</b></div>`).join('')}</div>` : '<div class="empty">Nenhuma saída da empresa paga neste mês.</div>';
-  return `${kpis}<div class="card mb"><h2>Custo por equipe</h2><p class="sm mut" style="margin-top:0">Pessoas pelo mês trabalhado (salário, comissões e promoções validadas). Em Empresa ficam STO, closers gerais, equipe interna e as saídas do caixa pagas no mês (fixo ou variável pela categoria, na aba Categorias do Caixa).</p>${graf}</div>
+  const det = lc.length ? `<div class="list">${lc.map(([n, c]) => `<div class="li"><div class="tx"><b class="sm">${esc(n)}</b> <span class="seg sm" style="display:inline-flex;margin-left:6px;vertical-align:middle"><button class="${c.n === 'fixo' ? 'on' : ''}" data-cunat="${c.id}" data-v="fixo">Fixo</button><button class="${c.n !== 'fixo' ? 'on' : ''}" data-cunat="${c.id}" data-v="variavel">Variável</button></span></div><b>${brl(c.v)}</b></div>`).join('')}</div>` : '<div class="empty">Nenhuma saída da empresa paga neste mês.</div>';
+  return `${kpis}<div class="card mb"><h2>Custo por equipe</h2><p class="sm mut" style="margin-top:0">Pessoas pelo mês trabalhado (salário, comissões e promoções validadas). Em Empresa ficam STO, closers gerais, equipe interna e as saídas do caixa pagas no mês.</p>${graf}</div>
     <div class="card mb"><h2>Detalhe</h2>${tabela}</div>
-    <div class="card"><h2>Custos da empresa por categoria</h2><p class="sm mut" style="margin-top:0">Saídas pagas no mês, menos salários e folha semanal. Fixo ou variável vem da categoria (Caixa → Categorias).</p>${det}</div>`;
+    <div class="card"><h2>Custos da empresa por categoria</h2><p class="sm mut" style="margin-top:0">Saídas pagas no mês, menos salários e folha semanal. Marque cada categoria como fixo ou variável aqui mesmo; vale para todos os lançamentos dela.</p>${det}</div>`;
+}
+
+/* troca fixo/variável da categoria direto na aba Custos */
+export async function trocarNatureza(id, v) {
+  const { error } = await sb.from('fin_categorias').update({ natureza: v }).eq('id', id);
+  return error;
 }
