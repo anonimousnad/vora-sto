@@ -67,8 +67,14 @@ function formItem(render, i) {
     <div class="fr"><label class="f">Responsável<select name="responsavel"><option value="">Ninguém (fica no local)</option>${opt(COL.map((c) => [c.codigo, `${c.codigo} · ${c.nome}`]), i?.responsavel)}</select></label>
       <label class="f">Local / setor<select name="local"><option value="">—</option>${opt(LOC.map((l) => [l.nome, l.nome]), i?.local)}</select></label></div>
     <label class="f">Observações<textarea name="obs" rows="2" maxlength="600">${esc(i?.obs || '')}</textarea></label>
-    <div class="err" id="fiverr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
+    <div class="err" id="fiverr"></div><div class="foot">${i ? '<button type="button" class="btn" id="ivdel" style="margin-right:auto;color:var(--co, #c0392b)">Excluir</button>' : ''}<button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
   const fm = $('#fiv');
+  $('#ivdel')?.addEventListener('click', async () => {
+    if (!confirm(`Excluir ${i.codigo} · ${i.descricao} do inventário? O histórico do item também é apagado e não dá para desfazer.`)) return;
+    const { error } = await sb.from('inv_itens').delete().eq('id', i.id);
+    if (error) return ($('#fiverr').textContent = error.message);
+    closeM(); toast(`${i.codigo} excluído.`); render();
+  });
   const cod = () => {
     const p = fm.prefixo.value || i?.prefixo, resp = fm.responsavel.value || null;
     const novo = !p ? '' : i && resp === (i.responsavel || null) ? i.codigo : i && !resp && !i.responsavel ? i.codigo : proximo(p, resp, i?.id);
