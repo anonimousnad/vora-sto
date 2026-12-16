@@ -87,8 +87,9 @@ const GRUPOS_TI = [['Suporte técnico', ['chamados', 'tiacessos', 'inventario']]
 
 // heads, diretoria e STO: grupos por assunto, que abrem e fecham (o estado fica guardado)
 const GRUPOS_GESTAO = [
+  ['Ponto', ['ponto']],
   ['Visão geral', ['painel', 'resultados', 'head', 'pote', 'documentos']],
-  ['Operação', ['produtividade', 'boletos', 'pontogestao', 'ponto', 'ligacoes', 'relatorios', 'importacoes']],
+  ['Operação', ['produtividade', 'boletos', 'pontogestao', 'ligacoes', 'relatorios', 'importacoes']],
   ['Desenvolvimento', ['feedbacks', 'qualidade', 'habilidades', 'class']],
   ['Pessoas', ['eu', 'agente', 'funcionarios', 'recrutamento']],
   ['Financeiro', ['financeiro', 'folha', 'caixa', 'confirmacao', 'promocoes']],
