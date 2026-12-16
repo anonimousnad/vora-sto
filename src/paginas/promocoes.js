@@ -114,12 +114,12 @@ function formValidar(id, render) {
     closeM(); toast('Promoção validada.'); render();
   });
 }
-function formMotivo(id, acao, titulo, rotulo, render, prefixo = '') {
-  modal(`<h2>${titulo}</h2><form class="form" id="fpm"><label class="f">${rotulo}<input id="pmo" required></label>
+function formMotivo(id, acao, titulo, rotulo, render, prefixo = '', opcional = false) {
+  modal(`<h2>${titulo}</h2><form class="form" id="fpm">${opcional ? '<p class="sm">A promoção sai deste agente e não vai para a folha. Não conta como reembolso.</p>' : ''}<label class="f">${rotulo}<input id="pmo" ${opcional ? '' : 'required'}></label>
     <div class="err" id="pmerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Confirmar</button></div></form>`);
   $('#pmo').focus();
   $('#fpm').addEventListener('submit', async (ev) => {
-    ev.preventDefault(); const { error } = await sb.rpc('decidir_promocao', { p_id: id, p_acao: acao, p_motivo: prefixo + $('#pmo').value.trim() });
+    ev.preventDefault(); const { error } = await sb.rpc('decidir_promocao', { p_id: id, p_acao: acao, p_motivo: prefixo ? prefixo + ($('#pmo').value.trim() ? ': ' + $('#pmo').value.trim() : '') : $('#pmo').value.trim() });
     if (error) return ($('#pmerr').textContent = error.message);
     closeM(); toast('Feito.'); render();
   });
@@ -255,7 +255,7 @@ export async function acoesPromocoes(e, ctx, render) {
   if (b.dataset.pval && CAN.valida) return formValidar(b.dataset.pval, render);
   if (b.dataset.prec && CAN.valida) return formMotivo(b.dataset.prec, 'recusar', 'Recusar promoção', 'Motivo', render);
   if (b.dataset.preemb && CAN.valida) return formMotivo(b.dataset.preemb, 'reembolso', 'A conta saiu por reembolso', 'Detalhe (cliente, data…)', render);
-  if (b.dataset.perro && CAN.valida) return formMotivo(b.dataset.perro, 'recusar', 'Erro de preenchimento: a conta era de outro agente', 'De quem era a conta? (ex.: era do Otavio)', render, 'Erro de preenchimento: ');
+  if (b.dataset.perro && CAN.valida) return formMotivo(b.dataset.perro, 'recusar', 'Erro de preenchimento', 'O que aconteceu? (opcional: ex.: a conta era do Otavio, linha lançada por engano)', render, 'Erro de preenchimento', true);
   if (b.dataset.pmant && CAN.valida) return formMotivo(b.dataset.pmant, 'manter', 'Manter a promoção', 'Por que a linha saiu? (ex.: erro de lançamento)', render);
   if (b.id === 'pnova' && CAN.cria) return formPromo(render);
   if (b.dataset.plan && CAN.cria) return formLancar(PROMOS.find((x) => x.id === b.dataset.plan), render);
