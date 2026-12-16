@@ -125,11 +125,11 @@ function formNovo(ctx, render, pre = {}) {
   const lid = ctx.perfil.perfil === 'lider', clo = ctx.perfil.perfil === 'closer';
   const meuEq = meuTime(ctx);
   const origs = lid ? { lider: ORIG.lider } : clo ? { closer: ORIG.closer } : { sto: ORIG.sto, sto_sol: ORIG.sto_sol, lider: ORIG.lider };
-  const ags = D.agentes.filter((a) => a.papel === 'agente' && a.ativo && (!meuEq || a.equipe_id === meuEq) && (!UI.team || a.equipe_id === UI.team || pre.ag === a.id));
+  const ags = D.agentes.filter((a) => (a.papel === 'agente' || (a.papel === 'closer' && a.escopo_equipe_id && a.id !== ctx.perfil.agente_id)) && a.ativo && (!meuEq || eqDe(a) === meuEq) && (!UI.team || eqDe(a) === UI.team || pre.ag === a.id));
   const atr = [['sto', 'STO'], ...D.liderancas.filter((l) => l.ativo).map((l) => ['lid:' + l.id, l.nome + ' (head)']), ...D.agentes.filter((a) => a.papel === 'closer' && a.ativo).map((a) => ['clo:' + a.id, a.nome + ' (closer)'])];
   const prazoH = +(D.cfg.prazo_feedback_h ?? 48);
   modal(`<h2>Novo feedback</h2><form class="form" id="ffb">
-  <div class="fr"><label class="f">Agente<select id="fag" required><option value="">Escolher</option>${ags.map((a) => `<option value="${a.id}" ${pre.ag === a.id ? 'selected' : ''}>${esc(a.nome)} · ${esc(EQ(a.equipe_id)?.nome || '')}</option>`).join('')}</select></label>
+  <div class="fr"><label class="f">Agente<select id="fag" required><option value="">Escolher</option>${ags.map((a) => `<option value="${a.id}" ${pre.ag === a.id ? 'selected' : ''}>${esc(a.nome)}${a.papel === 'closer' ? ' (closer)' : ''} · ${esc(EQ(eqDe(a))?.nome || '')}</option>`).join('')}</select></label>
   <label class="f">Tipo<select id="ftipo">${TIPOS.map((t) => `<option>${t}</option>`).join('')}</select></label></div>
   <div class="fr"><label class="f">Origem<select id="forig">${Object.entries(origs).map(([k, v]) => `<option value="${k}" ${pre.orig === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
   <label class="f">Atribuir a<select id="fatr">${atr.filter(([k]) => (!lid || k === 'lid:' + ctx.perfil.lideranca_id) && (!clo || k === 'clo:' + ctx.perfil.agente_id)).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></label></div>
@@ -185,10 +185,10 @@ function formNovo(ctx, render, pre = {}) {
 /* Head e closer: registro simples do feedback (título, tópicos, já aplicado ou data a aplicar, a quem fica atribuído) */
 function formRegistro(ctx, render) {
   const meuEq = meuTime(ctx), eu = minha(ctx);
-  const ags = D.agentes.filter((a) => a.papel === 'agente' && a.ativo && (!meuEq || a.equipe_id === meuEq) && (!UI.team || a.equipe_id === UI.team));
+  const ags = D.agentes.filter((a) => (a.papel === 'agente' || (a.papel === 'closer' && a.escopo_equipe_id && a.id !== ctx.perfil.agente_id)) && a.ativo && (!meuEq || eqDe(a) === meuEq) && (!UI.team || eqDe(a) === UI.team));
   const atr = [...D.liderancas.filter((l) => l.ativo).map((l) => ['lid:' + l.id, l.nome + ' (head)']), ...D.agentes.filter((a) => a.papel === 'closer' && a.ativo).map((a) => ['clo:' + a.id, a.nome + ' (closer)']), ['sto', 'STO']];
   modal(`<h2>Registrar feedback</h2><form class="form" id="ffr">
-  <div class="fr"><label class="f">Agente<select id="frag" required><option value="">Escolher</option>${ags.map((a) => `<option value="${a.id}">${esc(a.nome)}</option>`).join('')}</select></label>
+  <div class="fr"><label class="f">Agente<select id="frag" required><option value="">Escolher</option>${ags.map((a) => `<option value="${a.id}">${esc(a.nome)}${a.papel === 'closer' ? ' (closer)' : ''}</option>`).join('')}</select></label>
   <label class="f">Atribuído a<select id="fratr">${atr.map(([k, v]) => `<option value="${k}" ${k === eu ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label></div>
   <label class="f">Título<input id="frtit" required maxlength="120" placeholder="Ex.: Contorno da objeção de preço"></label>
   <label class="f">Tópicos (um por linha)<textarea id="frtop" rows="5" required placeholder="Ouvir a objeção até o fim&#10;Confirmar com o cliente o que entendeu&#10;Comparar valor, não preço"></textarea></label>
@@ -222,9 +222,9 @@ function formRegistro(ctx, render) {
 
 function formSolic(ctx, render, tipo) {
   const lid = ctx.perfil.perfil === 'lider';
-  const ags = D.agentes.filter((a) => a.papel === 'agente' && a.ativo && (!UI.team || a.equipe_id === UI.team));
+  const ags = D.agentes.filter((a) => (a.papel === 'agente' || (a.papel === 'closer' && a.escopo_equipe_id && a.id !== ctx.perfil.agente_id)) && a.ativo && (!UI.team || eqDe(a) === UI.team));
   modal(`<h2>${tipo === 'card' ? 'Pedir card de um agente' : 'Pedir acompanhamento ao head'}</h2><form class="form" id="fsol">
-  <div class="fr"><label class="f">Agente<select id="sag" required><option value="">Escolher</option>${ags.map((a) => `<option value="${a.id}">${esc(a.nome)}</option>`).join('')}</select></label>
+  <div class="fr"><label class="f">Agente<select id="sag" required><option value="">Escolher</option>${ags.map((a) => `<option value="${a.id}">${esc(a.nome)}${a.papel === 'closer' ? ' (closer)' : ''}</option>`).join('')}</select></label>
   ${tipo === 'acomp' ? `<label class="f">Head<select id="spara">${D.liderancas.filter((l) => l.ativo).map((l) => `<option value="lid:${l.id}" ${l.equipe_id === UI.team ? 'selected' : ''}>${esc(l.nome)}</option>`).join('')}</select></label>` : ''}
   <label class="f">Prazo<input type="date" id="spz" value="${addD(today(), 2)}"></label></div>
   <label class="f">${tipo === 'card' ? 'O que precisa ser avaliado (ligação, data, situação)' : 'O que acompanhar'}<textarea id="smot" required rows="3"></textarea></label>
