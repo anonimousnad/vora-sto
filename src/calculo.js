@@ -100,6 +100,8 @@ export async function calcularMes(mes, opcoes = {}) {
   const iniParc = new Date(+mes.slice(0, 4), +mes.slice(5, 7) - 12, 1).toLocaleDateString('sv');
   let oc = await sb.from('ocorrencias').select('id, agente_id, data_auditoria, desconto, parcelas, providencia, descricao, tipo, motivo, erros_catalogo(curto)').gt('desconto', 0).gte('data_auditoria', iniParc).lte('data_auditoria', fimMes);
   if (oc.error) oc = await sb.from('ocorrencias').select('id, agente_id, data_auditoria, desconto, providencia, descricao, tipo, motivo, erros_catalogo(curto)').gt('desconto', 0).gte('data_auditoria', ini).lte('data_auditoria', fimMes);
+  // multas de atraso aprovadas pelo suporte (todas as pessoas que batem ponto), pelo mês do atraso
+  const { data: PMU } = await sb.from('ponto_atrasos').select('id, perfil_id, dia, minutos, ordem, valor').eq('tipo', 'multa').eq('status', 'aprovada').gte('dia', ini).lte('dia', fimMes).then((r) => r, () => ({ data: [] }));
   const mesesEntre = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5, 7) - +a.slice(5, 7));
   const parcelaDoMes = (o) => { const n = Math.max(1, +o.parcelas || 1), k = mesesEntre(o.data_auditoria, ini); if (k < 0 || k >= n) return null;
     const base = Math.floor((+o.desconto / n) * 100) / 100; return { k: k + 1, n, valor: k === n - 1 ? Math.round((+o.desconto - base * (n - 1)) * 100) / 100 : base }; };
@@ -128,6 +130,7 @@ export async function calcularMes(mes, opcoes = {}) {
     x.promoParcial = ps.filter((p) => PENDENTES.includes(p.status)).reduce((s, p) => s + p.valor, 0);
     const ag = benef.startsWith('ag:') || benef.startsWith('clo:') ? benef.slice(benef.indexOf(':') + 1) : null;   // multas de agentes e closers
     x.descontos = ag ? (oc.data || []).filter((o) => o.agente_id === ag).map((o) => ({ o, p: parcelaDoMes(o) })).filter((y) => y.p).map(({ o, p }) => ({ id: o.id, data: o.data_auditoria, valor: p.valor, nome: ((o.tipo === 'administrativa' ? o.motivo : o.erros_catalogo?.curto) || o.providencia || 'Ocorrência') + (p.n > 1 ? ` (parcela ${p.k} de ${p.n})` : '') })) : [];
+    if (x.perfil_id) for (const m of (PMU || []).filter((y) => y.perfil_id === x.perfil_id)) x.descontos.push({ id: 'atr:' + m.id, data: m.dia, valor: +m.valor || 0, nome: `Multa por atraso (${m.ordem}º no mês, ${m.minutos} min)` });
     x.desconto = x.descontos.reduce((s, d) => s + d.valor, 0);
     x.total = (x.fixo || 0) + (x.comissao || 0) + x.promoValidada - x.desconto;
     return x;

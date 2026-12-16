@@ -105,6 +105,9 @@ function gerarPonto() {
   DB.ponto_batidas = B;
   DB.ponto_justificativas = [];
   DB.ponto_medidas = [];
+  DB.notificacoes = [];
+  { const ps = P.filter((x) => x.perfil === 'agente' || x.perfil === undefined); const d = new Date().toLocaleDateString('sv').slice(0, 8);
+    DB.ponto_atrasos = ps.slice(0, 2).map((x, i) => ({ id: i + 1, perfil_id: x.id, dia: d + '02', minutos: 7 + i * 5, ordem: 3, tipo: 'multa', status: 'pendente', valor: 30, motivo: null })); }
   DB.ponto_solicitacoes = P[0] ? [{ id: 1, perfil_id: P[0].id, dia: B[0]?.dia, tipo: 'almoco_volta', hora: '14:00:00', motivo: 'Bati a volta atrasada, voltei no horário', status: 'pendente', criado_em: new Date().toISOString() }] : [];
 }
 
@@ -167,6 +170,9 @@ function rpc(nome, b) {
     case 'responsaveis_turma': return [{ id: UID, nome: 'Demonstração', perfil: 'admin' }, { id: 'rd1', nome: 'Diretora Exemplo', perfil: 'diretoria' }, { id: 'rl1', nome: 'Head Exemplo', perfil: 'lider' }, { id: 'rc1', nome: 'Closer Exemplo', perfil: 'closer' }];
     case 'senha_trocada': return null;
     case 'emergencia_tem_chave': return false;
+    case 'notificacoes_lidas': return null;
+    case 'definir_multa_atraso': return null;
+    case 'decidir_multa_atraso': { const x = tab('ponto_atrasos').find((y) => y.id === b.p_id); if (x) Object.assign(x, { status: b.p_aprovar ? 'aprovada' : 'justificada', valor: b.p_aprovar ? b.p_valor : x.valor, motivo: b.p_motivo }); return null; }
     case 'ti_pessoas': return tab('agentes').filter((a) => a.ativo && ['agente', 'closer'].includes(a.papel)).map((a) => ({ id: a.id, nome: a.nome, papel: a.papel, equipe: (tab('equipes').find((e) => e.id === (a.equipe_id || a.escopo_equipe_id)) || {}).nome || '' }));
     case 'emergencia_definir_chave': return null;
     case 'solicitar_caixa': tab('fin_solicitacoes').unshift({ id: crypto.randomUUID(), valor: b.p_valor, motivo: b.p_motivo, precisa_em: b.p_precisa, status: 'pendente', valor_aprovado: null, resposta: null, solicitado_em: new Date().toISOString(), decidido_em: null, recebido_em: null }); return null;

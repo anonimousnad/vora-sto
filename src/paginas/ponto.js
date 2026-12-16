@@ -241,12 +241,14 @@ export async function paginaMeuPonto(ctx) {
     <p class="sm mut" style="margin-top:12px">Cada batida só pode ser registrada uma vez, com a hora do sistema. Se registrar errado, peça a correção no espelho abaixo.</p></div>`;
   const pend = (sol.data || []).filter((s) => s.status === 'pendente');
   const solCard = (sol.data || []).length ? `<div class="card mb"><h2>Minhas correções</h2><div class="list">${(sol.data || []).map((s) => `<div class="li"><div class="tx"><b class="sm">${curta(s.dia)} · ${esc(nomeTipo(s.tipo))} para ${String(s.hora).slice(0, 5)}</b> <span class="tag ${s.status === 'aprovada' ? 'ok' : s.status === 'recusada' ? 'co' : 'yl'}">${s.status}</span><div class="sm mut">${esc(s.motivo)}${s.resposta ? ` · resposta: ${esc(s.resposta)}` : ''}</div></div></div>`).join('')}</div></div>` : '';
+  const { data: meusAtr } = await sb.from('ponto_atrasos').select('*').eq('perfil_id', pid).gte('dia', ini).lte('dia', fim).order('dia').then((r) => r, () => ({ data: [] }));
+  const atrCard = (meusAtr || []).filter((x) => x.status !== 'justificada' && x.status !== 'pendente').length ? `<div class="card mb"><h2>Atrasos no mês</h2><div class="list">${meusAtr.filter((x) => x.status !== 'justificada' && x.status !== 'pendente').map((x) => `<div class="li"><span class="dot"></span><div class="tx"><b class="sm">${x.tipo === 'advertencia' ? 'Advertência' : 'Multa'} · ${x.ordem}º atraso</b><div class="sm mut">${curta(x.dia)} · ${x.minutos} min de atraso</div></div>${x.tipo === 'multa' && x.valor ? `<span class="tag co">− R$ ${(+x.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>` : ''}</div>`).join('')}</div><p class="sm mut" style="margin:8px 0 0">O 2º atraso do mês gera advertência; do 3º em diante, multa descontada no salário.</p></div>` : '';
   const medCard = (med.data || []).length ? `<div class="card mb"><h2>Medidas do ponto</h2><div class="list">${(med.data || []).filter((m) => m.medida !== 'Sem medida').map((m) => `<div class="li"><div class="tx"><b class="sm">${esc(m.medida)} · ${esc(m.motivo)}</b><div class="sm mut">${nomeMes(String(m.mes).slice(0, 7))}${m.obs ? ' · ' + esc(m.obs) : ''}</div></div></div>`).join('') || '<p class="sm mut">Nenhuma.</p>'}</div></div>` : '';
   const selMes = `<select id="ppmes">${meses().map((m) => `<option value="${m}" ${m === mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select>`;
   setTimeout(ligarRelogio, 0);
   return `${top}${hojeCard}${pend.length ? `<div class="mcfg"><div><span class="dot"></span><span><b>${pl(pend.length, 'correção aguardando', 'correções aguardando')} o suporte</b></span></div></div>` : ''}
     <div class="card mb"><div class="row mb" style="gap:8px;flex-wrap:wrap"><h2 style="margin:0">Espelho de ponto</h2><span class="sp"></span>${selMes}<button class="btn s" id="ppimp">Imprimir</button></div>
-    ${kpisEspelho(P.tot, cfg, acum)}${tabelaEspelho(P, { corrigir: true })}</div>${solCard}${medCard}`;
+    ${kpisEspelho(P.tot, cfg, acum)}${tabelaEspelho(P, { corrigir: true })}</div>${solCard}${atrCard}${medCard}`;
 }
 
 function confirmarBatida(tipo, render) {
@@ -308,20 +310,21 @@ export async function paginaPonto(ctx) {
   const pre = !ativo;
   const gere = ['suporte', 'admin'].includes(ctx.perfil.perfil), mes = UI.mes || mesAtual(), ini = `${mes}-01`, fim = fimMes(mes), hoje = today();
   const cfg = await config();
-  let D, ps, sol, med;
+  let D, ps, sol, med, atr;
   try {
-    [D, ps, sol, med] = await Promise.all([carregar(ini, fim < hoje ? (mes === mesAtual() ? hoje : fim) : fim),
+    [D, ps, sol, med, atr] = await Promise.all([carregar(ini, fim < hoje ? (mes === mesAtual() ? hoje : fim) : fim),
       sb.rpc('ponto_pessoas'), sb.from('ponto_solicitacoes').select('*').order('criado_em', { ascending: false }).limit(200),
-      sb.from('ponto_medidas').select('*').eq('mes', ini).order('criado_em', { ascending: false })]);
+      sb.from('ponto_medidas').select('*').eq('mes', ini).order('criado_em', { ascending: false }),
+      sb.from('ponto_atrasos').select('*').gte('dia', ini).lte('dia', fim).order('dia', { ascending: false }).then((r) => r, () => ({ data: [] }))]);
     const er = [ps, sol, med].find((r) => r.error)?.error; if (er) throw er;
   } catch (e) { return `<div class="card">Não foi possível carregar o ponto: ${esc(e.message)}</div>`; }
   const P = ps.data || [], nome = (id) => P.find((p) => p.id === id)?.nome || '—';
   const AN = Object.fromEntries(P.map((p) => [p.id, analisarPeriodo(p.id, ini, fim, D.BAT, D.J, D.EXP, cfg, { agenteId: p.agente_id, semConta: p.conta === false })]));
   // head: só a própria equipe; lança/corrige batidas e decide correções, sem justificativas nem medidas
-  G = { gere, just: gere || ctx.perfil.perfil === 'lider', ajusta: gere || ctx.perfil.perfil === 'lider', cfg, mes, ini, fim, P, D, AN, ctx, MED: med.data || [], SOL: sol.data || [] };
+  G = { gere, just: gere || ctx.perfil.perfil === 'lider', ajusta: gere || ctx.perfil.perfil === 'lider', cfg, mes, ini, fim, P, D, AN, ctx, MED: med.data || [], SOL: sol.data || [], ATR: atr?.data || [] };
   const pendentes = G.SOL.filter((s) => s.status === 'pendente');
   const alertas = calcularAlertas();
-  const abas0 = [['hoje', 'Hoje'], ['alertas', `Alertas${alertas.length ? ` (${alertas.length})` : ''}`], ['correcoes', `Correções${pendentes.length ? ` (${pendentes.length})` : ''}`], ['justificativas', 'Justificativas'], ['espelho', 'Espelho'], ['banco', 'Banco de horas']];
+  const abas0 = [['hoje', 'Hoje'], ['alertas', `Alertas${alertas.length ? ` (${alertas.length})` : ''}`], ['correcoes', `Correções${pendentes.length ? ` (${pendentes.length})` : ''}`], ['justificativas', 'Justificativas'], ...(gere ? [['multas', `Multas de atraso${G.ATR.filter((x) => x.status === 'pendente').length ? ` (${G.ATR.filter((x) => x.status === 'pendente').length})` : ''}`]] : []), ['espelho', 'Espelho'], ['banco', 'Banco de horas']];
   const abas = pre ? abas0.filter(([k]) => ['hoje', 'correcoes', 'espelho', 'banco'].includes(k)) : abas0;
   if (pre && !abas.some(([k]) => k === UI.aba)) UI.aba = 'correcoes';
   const top = `<div class="top"><div><h1>Ponto</h1><div class="sub">${gere ? 'Presença, atrasos, faltas, correções e justificativas.' : ctx.perfil.perfil === 'lider' ? 'Ponto da sua equipe: ajuste batidas e decida as correções pedidas.' : 'Acompanhamento da presença.'} · ${nomeMes(mes)}</div></div>
@@ -329,7 +332,7 @@ export async function paginaPonto(ctx) {
     <div class="segm mb" style="flex-wrap:wrap">${abas.map(([k, n]) => `<button data-pga="${k}" class="${UI.aba === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
   if (!P.length) return top + '<div class="card"><div class="empty">Nenhum agente, closer, suporte ou TI ativo.</div></div>';
   const aviso = pre ? '<div class="note sm mb">O ponto ainda não foi ativado: faltas, atrasos e alertas não contam. Já dá para acompanhar as batidas, decidir as correções pedidas e ajustar o ponto.</div>' : '';
-  const corpo = { hoje: abaHoje, alertas: () => abaAlertas(alertas), correcoes: abaCorrecoes, justificativas: abaJustificativas, espelho: abaEspelho, banco: abaBanco }[UI.aba] || abaHoje;
+  const corpo = { hoje: abaHoje, alertas: () => abaAlertas(alertas), correcoes: abaCorrecoes, justificativas: abaJustificativas, multas: abaMultas, espelho: abaEspelho, banco: abaBanco }[UI.aba] || abaHoje;
   return top + aviso + corpo();
 }
 
@@ -338,7 +341,7 @@ function calcularAlertas() {
   const maxQtd = (pid, motivo) => Math.max(0, ...MED.filter((m) => m.perfil_id === pid && m.motivo === motivo).map((m) => m.qtd));
   for (const p of P) {
     const t = AN[p.id].tot;
-    if (t.atrasos > cfg.tolerancia_atrasos && t.atrasos > maxQtd(p.id, 'Atrasos na entrada')) out.push({ p, motivo: 'Atrasos na entrada', qtd: t.atrasos, cor: 'co', tx: `${t.atrasos}º atraso na entrada no mês (${cfg.tolerancia_atrasos} tolerados, ${t.minAtraso} min no total). Advertir ou multar.` });
+    if (false && t.atrasos > cfg.tolerancia_atrasos && t.atrasos > maxQtd(p.id, 'Atrasos na entrada'))   // atrasos: advertência e multa automáticas (aba Multas de atraso) out.push({ p, motivo: 'Atrasos na entrada', qtd: t.atrasos, cor: 'co', tx: `${t.atrasos}º atraso na entrada no mês (${cfg.tolerancia_atrasos} tolerados, ${t.minAtraso} min no total). Advertir ou multar.` });
     if (t.estouros > cfg.tolerancia_pausas && t.estouros > maxQtd(p.id, 'Almoço ou pausa estourados')) out.push({ p, motivo: 'Almoço ou pausa estourados', qtd: t.estouros, cor: 'yl', tx: `Estourou o almoço ou a pausa ${t.estouros} vezes no mês (${cfg.tolerancia_pausas} toleradas).` });
     if (t.faltas && t.faltas > maxQtd(p.id, 'Faltas')) { const dias = AN[p.id].dias.filter((d) => d.falta).map((d) => curta(d.dia).slice(0, 5)); out.push({ p, diasFalta: AN[p.id].dias.filter((d) => d.falta).map((d) => d.dia), motivo: 'Faltas', qtd: t.faltas, cor: 'co', tx: `${pl(t.faltas, 'falta', 'faltas')} sem justificativa: ${dias.join(', ')}. Lance atestado ou justificativa, ou registre a medida.`, just: true }); }
     const inc = AN[p.id].dias.filter((d) => d.incompleto && !d.falta);
@@ -383,6 +386,35 @@ function abaCorrecoes() {
     ${s.status === 'pendente' && (G.ajusta || podeDir) ? (s.perfil_id === eu ? '<span class="sm mut">outra pessoa decide</span>' : `<div class="ac row" style="gap:6px"><button class="btn s" data-pgdec="${s.id}|1">Aprovar</button><button class="btn s" data-pgdec="${s.id}|0">Recusar</button></div>`) : ''}</div>`;
   return `<div class="card mb"><h2>Aguardando decisão</h2>${pend.length ? `<div class="list">${pend.map(item).join('')}</div>` : '<div class="empty">Nenhum pedido pendente.</div>'}</div>
     <div class="card"><h2>Decididos</h2>${hist.length ? `<div class="list">${hist.map(item).join('')}</div>` : '<p class="sm mut">Nenhum ainda.</p>'}</div>`;
+}
+
+/* multas de atraso: geradas sozinhas a partir do 3º atraso do mês (o 2º gera advertência automática) */
+function abaMultas() {
+  const { ATR, P, cfg } = G, nome = (id) => P.find((p) => p.id === id)?.nome || '—';
+  const pend = ATR.filter((x) => x.tipo === 'multa' && x.status === 'pendente'), dec = ATR.filter((x) => !(x.tipo === 'multa' && x.status === 'pendente'));
+  const v = (x) => x.valor != null ? 'R$ ' + (+x.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '<span class="mut">valor a definir</span>';
+  const st = { enviada: ['advertência enviada', 'yl'], aprovada: ['multa aprovada', 'co'], justificada: ['justificada', 'ln'] };
+  return `<div class="card mb"><div class="row mb" style="flex-wrap:wrap;gap:8px"><h2 style="margin:0">Multas de atraso para decidir</h2><span class="sp"></span>
+      <div class="row" style="gap:6px"><label class="sm" for="pmvv">Valor padrão (R$)</label><input id="pmvv" inputmode="decimal" style="width:90px" value="${cfg.multa_atraso != null ? String(cfg.multa_atraso).replace('.', ',') : ''}" placeholder="0,00"><button type="button" class="btn s" id="pmvs">Salvar</button></div></div>
+    <p class="sm mut" style="margin-top:0">O 2º atraso do mês gera advertência automática para a pessoa. Do 3º em diante, a multa aparece aqui: aprove (vai para a folha) ou justifique (exceção à regra). Dia com justificativa (atestado, folga…) não conta.</p>
+    ${pend.length ? `<div class="list">${pend.map((x) => `<div class="li"><span class="dot"></span><div class="tx"><b class="sm">${esc(nome(x.perfil_id))} · ${x.ordem}º atraso</b><div class="sm mut">${curta(x.dia)} · ${x.minutos} min de atraso</div></div>
+      <b>${v(x)}</b><button class="btn s p" data-pmok="${x.id}">Aprovar</button><button class="btn s" data-pmjus="${x.id}">Justificar</button></div>`).join('')}</div>` : '<div class="empty">Nenhuma multa de atraso para decidir.</div>'}</div>
+    ${dec.length ? `<div class="card"><h2>Decididas no mês</h2><div class="list">${dec.map((x) => `<div class="li"><div class="tx"><b class="sm">${esc(nome(x.perfil_id))} · ${x.ordem}º atraso · ${curta(x.dia)}</b><div class="sm mut">${x.minutos} min${x.motivo ? ' · ' + esc(x.motivo) : ''}</div></div>${x.status === 'aprovada' ? `<b>${v(x)}</b>` : ''}<span class="tag ${st[x.status][1]}">${st[x.status][0]}</span></div>`).join('')}</div></div>` : ''}`;
+}
+function formMulta(x, render, aprovar) {
+  const nome = G.P.find((p) => p.id === x.perfil_id)?.nome || '';
+  modal(`<h2>${aprovar ? 'Aprovar multa' : 'Justificar atraso'} · ${esc(nome)}</h2><p class="sm">${x.ordem}º atraso no mês · ${curta(x.dia)} · ${x.minutos} min</p><form class="form" id="fpmu">
+    ${aprovar ? `<label class="f">Valor da multa (R$)<input id="pmuv" inputmode="decimal" required value="${x.valor != null ? String(x.valor).replace('.', ',') : ''}" placeholder="0,00"><small class="mut">Descontado no salário do mês do atraso.</small></label>` : ''}
+    <label class="f">${aprovar ? 'Observação (opcional)' : 'Por que não multar? (exceção)'}<input id="pmum" maxlength="200" ${aprovar ? '' : 'required'}></label>
+    <div class="err" id="pmuerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">${aprovar ? 'Aprovar e enviar para a folha' : 'Justificar'}</button></div></form>`);
+  $('#fpmu').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const val = aprovar ? +String($('#pmuv').value).replace(/\./g, '').replace(',', '.') : null;
+    if (aprovar && !(val > 0)) return ($('#pmuerr').textContent = 'Informe o valor.');
+    const { error } = await sb.rpc('decidir_multa_atraso', { p_id: x.id, p_aprovar: aprovar, p_valor: val, p_motivo: $('#pmum').value.trim() || null });
+    if (error) return ($('#pmuerr').textContent = error.message);
+    closeM(); toast(aprovar ? 'Multa aprovada: vai para a folha.' : 'Atraso justificado.'); render();
+  };
 }
 
 function abaJustificativas() {
@@ -506,6 +538,9 @@ export function acoesPonto(e, ctx, render) {
   if (e.target.closest('#pgimp')) { const p = G.P.find((x) => x.id === UI.pessoa); return imprimirEspelho(p.nome, G.mes, G.AN[p.id], G.cfg); }
   if (!G?.gere && !e.target.closest('[data-pgdec],[data-atest]') && !(G?.ajusta && e.target.closest('[data-pglanc]')) && !(G?.just && e.target.closest('[data-pgjust],[data-pgjdel]'))) return;
   const at = e.target.closest('[data-atest]'); if (at) return abrirAtestado(at.dataset.atest);
+  if (e.target.closest('#pmvs')) { const t = $('#pmvv').value.trim(), v = t ? +t.replace(/\./g, '').replace(',', '.') : null; if (t && !(v >= 0)) return toast('Confira o valor.');
+    sb.rpc('definir_multa_atraso', { p_valor: v }).then(({ error }) => { if (error) return toast(error.message); toast('Valor da multa salvo.'); render(); }); return; }
+  const mok = e.target.closest('[data-pmok],[data-pmjus]'); if (mok) { const id = +(mok.dataset.pmok || mok.dataset.pmjus); return formMulta(G.ATR.find((x) => x.id === id), render, !!mok.dataset.pmok); }
   const j = e.target.closest('[data-pgjust]'); if (j) return formJust(j.dataset.pgjust, render, (j.dataset.pgdias || '').split(',').filter(Boolean));
   const m = e.target.closest('[data-pgmed]'); if (m) { const [i, med] = m.dataset.pgmed.split('|'); return formMedida(calcularAlertas()[+i], med, render); }
   const l = e.target.closest('[data-pglanc]'); if (l) { const [pid, dia] = l.dataset.pglanc.split('|'); return formLancar(pid, dia, render); }
