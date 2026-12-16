@@ -528,3 +528,26 @@ datasBR();
   document.addEventListener('mouseout', (e) => { const el = e.target.closest?.('[data-tip]'); if (el && !el.contains(e.relatedTarget)) tip.style.display = 'none'; });
   addEventListener('scroll', () => { tip.style.display = 'none'; }, true);
 }
+
+/* versão nova publicada: quem deixa o sistema aberto por dias continuava na versão antiga.
+   A cada 5 min confere se o site mudou; se mudou, recarrega sozinho quando não há janela aberta
+   (ou mostra a faixa para atualizar). */
+(function vigiarVersao() {
+  const atual = document.querySelector('script[type="module"][src]')?.getAttribute('src');
+  if (!atual || !/\/assets\//.test(atual)) return;   // em desenvolvimento não há versão para comparar
+  let avisado = false;
+  const conferir = async () => {
+    try {
+      const html = await (await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' })).text();
+      const nova = html.match(/<script[^>]+type="module"[^>]+src="([^"]+)"/)?.[1];
+      if (!nova || nova === atual) return;
+      if (!document.getElementById('ov')?.classList.contains('on') && !document.querySelector('input:focus, textarea:focus, select:focus')) return location.reload();
+      if (avisado) return; avisado = true;
+      const f = document.createElement('div'); f.className = 'vendaop'; f.style.cssText = 'position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:90';
+      f.innerHTML = '<span>Há uma versão nova do sistema.</span><button class="btn s p" style="margin-left:8px">Atualizar</button>';
+      f.querySelector('button').onclick = () => location.reload(); document.body.appendChild(f);
+    } catch { /* sem conexão: tenta depois */ }
+  };
+  setInterval(conferir, 5 * 60e3);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) conferir(); });
+})();
