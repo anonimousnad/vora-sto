@@ -63,6 +63,7 @@ export async function conferirAvisos(ctx, contarPagamentos) {
   if (['admin', 'diretoria', 'suporte', 'lider'].includes(p.perfil)) await promocoesNovas(p);
   if (['agente', 'closer'].includes(p.perfil)) await minhasConquistas(p);
   if (['agente', 'closer'].includes(p.perfil)) await conquistasDaOperacao(p);
+  if (['agente', 'closer'].includes(p.perfil)) await vendasDaOperacao(p);
   if (['agente', 'closer', 'lider'].includes(p.perfil)) await pagamentosSemanais(p);
   if (['financeiro', 'diretoria'].includes(p.perfil)) await contasAVencer(p);
   if (['financeiro', 'diretoria'].includes(p.perfil)) await solicitacoesCaixa(p);
@@ -189,6 +190,27 @@ async function minhasConquistas(p) {
 
 /* conquistas dos colegas (Primeira do dia, Rei/Rainha da semana, Agente imparável e Pote de ouro): todos da operação ficam sabendo.
    Só o nome no sistema, a promoção e a equipe — sem valor. A própria conquista já tem o aviso dela (minhasConquistas). */
+// cada venda do dia aparece no topo da tela para agentes e closers (sem valor e sem cliente)
+async function vendasDaOperacao(p) {
+  const k = `sto.vendasop.${p.id}`, hoje = new Date().toLocaleDateString('sv');
+  const { data, error } = await sb.rpc('vendas_hoje_operacao').then((r) => r, () => ({ error: true }));
+  if (error || !data) return;
+  let vistos = null; try { const v = JSON.parse(localStorage.getItem(k) || 'null'); if (v?.dia === hoje) vistos = v.ids; } catch { /* ok */ }
+  try { localStorage.setItem(k, JSON.stringify({ dia: hoje, ids: data.map((x) => x.id) })); } catch { /* ok */ }
+  if (!vistos) return;   // primeira conferência do dia neste navegador: não repete as vendas que já aconteceram
+  data.filter((x) => !vistos.includes(x.id)).slice(-3).forEach((x, i) => setTimeout(() => faixaVenda(x, p), i * 4500));
+}
+function faixaVenda(x, p) {
+  let c = document.getElementById('vendaop');
+  if (!c) { c = document.createElement('div'); c.id = 'vendaop'; c.setAttribute('aria-live', 'polite'); document.body.appendChild(c); }
+  const eu = x.agente_id && x.agente_id === p.agente_id, el = document.createElement('div');
+  el.className = 'vendaop';
+  el.innerHTML = `<span class="vi" aria-hidden="true">★</span><span><b>${eu ? 'Você' : esc(x.agente || 'Alguém')}</b> fez mais uma venda${x.equipe ? ` para a equipe <b>${esc(x.equipe)}</b>` : ''}.</span><button class="vx" aria-label="Fechar">×</button>`;
+  el.querySelector('.vx').addEventListener('click', () => el.remove());
+  c.prepend(el); while (c.children.length > 2) c.lastChild.remove();
+  setTimeout(() => el.classList.add('sai'), 8e3); setTimeout(() => el.remove(), 8.5e3);
+  if (DONO) gravarNotif([{ t: 'Venda fechada', x: `${eu ? 'Você' : x.agente || ''} · ${x.equipe || ''}${x.hora ? ' · ' + x.hora : ''}`, r: '', h: new Date().toTimeString().slice(0, 5), tipo: 'venda', lida: false }, ...lerNotif()]);
+}
 async function conquistasDaOperacao(p) {
   const k = `sto.conqop.${p.id}`;
   const { data, error } = await sb.rpc('conquistas_recentes').then((r) => r, () => ({ error: true }));
