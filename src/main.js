@@ -71,16 +71,17 @@ import { acoesPagamento, contarPagamentos } from './paginas/pagamento.js';
 import { paginaProdutividade, paginaImportacoes, paginaPendencias, acoesProdutividade, ligarArrastar } from './paginas/produtividade.js';
 
 const ROTAS = [
-  ['eu', 'Meu perfil', 'lid'], ['minhaequipe', 'Equipe', 'lid'], ['minhaprod', 'Minha produtividade', 'prod'], ['resultados', 'Dashboard', 'star'], ['financeiro', 'Financeiro', 'rel'], ['head', 'Meu perfil', 'lid'], ['folha', 'Folha', 'check'], ['caixa', 'Caixa', 'rel'], ['confirmacao', 'Confirmação salarial', 'check'], ['promocoes', 'Promoções', 'star'], ['pote', 'Pote de ouro', 'star'], ['painel', 'Resumo', 'painel'], ['produtividade', 'Produtividade', 'prod'],
+  ['eu', 'Meu perfil', 'lid'], ['minhaequipe', 'Equipe', 'lid'], ['minhaprod', 'Minha produtividade', 'prod'], ['resultados', 'Dashboard', 'star'], ['financeiro', 'Financeiro', 'rel'], ['head', 'Meu perfil', 'lid'], ['caixa', 'Caixa', 'rel'], ['folha', 'Folha', 'check'], ['confirmacao', 'Confirmação salarial', 'check'], ['promocoes', 'Promoções', 'star'], ['pote', 'Pote de ouro', 'star'], ['painel', 'Resumo', 'painel'], ['produtividade', 'Produtividade', 'prod'],
   ['importacoes', 'Importações', 'imp'], ['feedbacks', 'Feedbacks', 'fb'], ['habilidades', 'Habilidades', 'hab'],
   ['ligacoes', 'Ligações', 'audio'], ['tarefas', 'Tarefas', 'check'], ['meusfeedbacks', 'Feedbacks', 'fb'], ['minhasocorrencias', 'Ocorrências', 'qual'], ['qualidade', 'Qualidade e auditorias', 'qual'], ['recrutamento', 'Recrutamento e treinamento', 'lid'], ['treinamento', 'Treinamento', 'hab'], ['class', 'Vora Class', 'hab'], ['documentos', 'Documentos', 'rel'], ['funcionarios', 'Funcionários', 'lid'], ['agente', 'Agentes', 'lid'], ['inventario', 'Inventário', 'box'], ['ponto', 'Meu ponto', 'clock'], ['pontogestao', 'Ponto', 'clock'],
   ['relatorios', 'Relatórios', 'rel'], ['configuracoes', 'Configurações', 'cfg'], ['chamados', 'Chamados', 'cfg'], ['tiacessos', 'Acessos e contas', 'lid'], ['seguranca', 'Segurança', 'cfg'], ['ocorti', 'Ocorrências', 'qual'], ['boletos', 'Boletos e negados', 'check'],
 ];
 const GRUPOS = [
   ['Ponto', ['ponto', 'pontogestao']],
-  ['Resultado', ['eu', 'minhaequipe', 'minhaprod', 'boletos', 'resultados', 'pote', 'financeiro', 'head', 'painel', 'produtividade']],
+  ['Resultado', ['eu', 'minhaequipe', 'minhaprod', 'boletos', 'resultados', 'pote', 'head', 'painel', 'produtividade']],
+  ['Financeiro', ['financeiro', 'caixa', 'folha', 'confirmacao']],
   ['Pessoas', ['feedbacks', 'eu', 'agente', 'tarefas', 'meusfeedbacks', 'minhasocorrencias', 'ligacoes', 'habilidades', 'qualidade', 'recrutamento', 'treinamento', 'class', 'funcionarios']],
-  ['Gestão', ['caixa', 'folha', 'confirmacao', 'promocoes', 'documentos', 'inventario', 'importacoes', 'relatorios', 'configuracoes', 'tiacessos', 'chamados', 'seguranca']],
+  ['Gestão', ['promocoes', 'documentos', 'inventario', 'importacoes', 'relatorios', 'configuracoes', 'tiacessos', 'chamados', 'seguranca']],
 ];
 // T.I.: Ponto e logo depois os Chamados (a tela principal)
 const GRUPOS_TI = [['Suporte técnico', ['chamados', 'tiacessos', 'inventario']], ['Pessoas', ['ocorti', 'tarefas']], ['Gestão', ['documentos']]];
@@ -92,14 +93,13 @@ const GRUPOS_GESTAO = [
   ['Operação', ['produtividade', 'boletos', 'pontogestao', 'ligacoes', 'relatorios', 'importacoes']],
   ['Desenvolvimento', ['feedbacks', 'qualidade', 'habilidades', 'class']],
   ['Pessoas', ['eu', 'agente', 'funcionarios', 'recrutamento']],
-  ['Financeiro', ['financeiro', 'folha', 'caixa', 'confirmacao', 'promocoes']],
+  ['Financeiro', ['financeiro', 'caixa', 'folha', 'confirmacao', 'promocoes']],
   ['Organização', ['tarefas', 'inventario', 'chamados', 'configuracoes', 'tiacessos', 'seguranca']],
 ];
 // telas que viraram abas de outra: some do menu quando a principal está liberada e ganha a faixa de abas no topo
 const FAMILIAS = [
   ['produtividade', [['produtividade', 'Produtividade'], ['importacoes', 'Importações'], ['alertas', 'Pendências']]],
   ['folha', [['folha', 'Folha'], ['confirmacao', 'Confirmação salarial']]],
-  ['financeiro', [['financeiro', 'Financeiro'], ['caixa', 'Caixa']]],
   ['painel', [['painel', 'Resumo'], ['pote', 'Pote de ouro']]],
 ];
 const familiaDe = (r) => FAMILIAS.find(([, l]) => l.some(([h]) => h === r));
