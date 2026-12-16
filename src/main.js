@@ -4,6 +4,7 @@ import { paginaTreinamento, acoesTreinamento, telaApresentacao } from './paginas
 import { paginaClass, acoesClass, posClass } from './paginas/vora_class.js';
 import { paginaChamados, paginaTiAcessos, acoesChamados } from './paginas/chamados.js';
 import { paginaSeguranca, acoesSeguranca } from './paginas/seguranca.js';
+import { paginaOcorrenciasTi, acoesOcorrenciasTi } from './paginas/ocorrencias_ti.js';
 import { paginaBoletos, acoesBoletos } from './paginas/boletos.js';
 import { carregarTitulos } from './titulo.js';
 import './styles.css';
@@ -73,7 +74,7 @@ const ROTAS = [
   ['eu', 'Meu perfil', 'lid'], ['minhaequipe', 'Equipe', 'lid'], ['minhaprod', 'Minha produtividade', 'prod'], ['resultados', 'Dashboard', 'star'], ['financeiro', 'Financeiro', 'rel'], ['head', 'Meu perfil', 'lid'], ['folha', 'Folha', 'check'], ['caixa', 'Caixa', 'rel'], ['confirmacao', 'Confirmação salarial', 'check'], ['promocoes', 'Promoções', 'star'], ['pote', 'Pote de ouro', 'star'], ['painel', 'Resumo', 'painel'], ['produtividade', 'Produtividade', 'prod'],
   ['importacoes', 'Importações', 'imp'], ['feedbacks', 'Feedbacks', 'fb'], ['habilidades', 'Habilidades', 'hab'],
   ['ligacoes', 'Ligações', 'audio'], ['tarefas', 'Tarefas', 'check'], ['meusfeedbacks', 'Feedbacks', 'fb'], ['minhasocorrencias', 'Ocorrências', 'qual'], ['qualidade', 'Qualidade e auditorias', 'qual'], ['recrutamento', 'Recrutamento e treinamento', 'lid'], ['treinamento', 'Treinamento', 'hab'], ['class', 'Vora Class', 'hab'], ['documentos', 'Documentos', 'rel'], ['funcionarios', 'Funcionários', 'lid'], ['agente', 'Agentes', 'lid'], ['inventario', 'Inventário', 'box'], ['ponto', 'Meu ponto', 'clock'], ['pontogestao', 'Ponto', 'clock'],
-  ['relatorios', 'Relatórios', 'rel'], ['configuracoes', 'Configurações', 'cfg'], ['chamados', 'Chamados', 'cfg'], ['tiacessos', 'Acessos e contas', 'lid'], ['seguranca', 'Segurança', 'cfg'], ['boletos', 'Boletos e negados', 'check'],
+  ['relatorios', 'Relatórios', 'rel'], ['configuracoes', 'Configurações', 'cfg'], ['chamados', 'Chamados', 'cfg'], ['tiacessos', 'Acessos e contas', 'lid'], ['seguranca', 'Segurança', 'cfg'], ['ocorti', 'Ocorrências', 'qual'], ['boletos', 'Boletos e negados', 'check'],
 ];
 const GRUPOS = [
   ['Ponto', ['ponto', 'pontogestao']],
@@ -82,7 +83,7 @@ const GRUPOS = [
   ['Gestão', ['caixa', 'folha', 'confirmacao', 'promocoes', 'documentos', 'inventario', 'importacoes', 'relatorios', 'configuracoes', 'tiacessos', 'chamados', 'seguranca']],
 ];
 // T.I.: Ponto e logo depois os Chamados (a tela principal)
-const GRUPOS_TI = [['Suporte técnico', ['chamados', 'tiacessos', 'inventario']], ['Pessoas', ['tarefas']], ['Gestão', ['documentos']]];
+const GRUPOS_TI = [['Suporte técnico', ['chamados', 'tiacessos', 'inventario']], ['Pessoas', ['ocorti', 'tarefas']], ['Gestão', ['documentos']]];
 
 // heads, diretoria e STO: grupos por assunto, que abrem e fecham (o estado fica guardado)
 const GRUPOS_GESTAO = [
@@ -203,6 +204,7 @@ async function pagina(r) {
   if (r === 'boletos') return paginaBoletos(ctx);
   if (r === 'tiacessos') return paginaTiAcessos(ctx);
   if (r === 'seguranca') return paginaSeguranca(ctx);
+  if (r === 'ocorti') return paginaOcorrenciasTi(ctx);
   if (r === 'documentos') return paginaDocumentos(ctx);
   if (r === 'meusfeedbacks') return paginaMeusFeedbacks(ctx);
   if (r === 'minhasocorrencias') return paginaMinhasOcorrencias(ctx);
@@ -414,7 +416,7 @@ document.addEventListener('click', async (e) => {
   acoesMeuPonto(e, ctx, render); acoesPonto(e, ctx, render);
   acoesEvolucao(e, render);
   acoesFolha(e, ctx, render);
-  acoesCaixa(e, ctx, render); acoesSeguranca(e, ctx, render);
+  acoesCaixa(e, ctx, render); acoesSeguranca(e, ctx, render); acoesOcorrenciasTi(e, ctx, render);
   acoesPagamento(e, ctx, render);
 });
 document.addEventListener('change', (e) => { acoesTreinamento(e, ctx, render); acoesClass(e, ctx, render); acoesDocumentos(e, ctx, render); acoesCaixa(e, ctx, render); acoesLigacoes(e, ctx, render); acoesHead(e, ctx, render); acoesEu(e, ctx, render); acoesTarefas(e, ctx, render); acoesFinanceiro(e, ctx, render); acoesPromocoes(e, ctx, render); acoesPote(e, ctx, render); acoesRecrutamento(e, ctx, render); acoesFuncionarios(e, ctx, render); acoesFolha(e, ctx, render); acoesProdutividade(e, ctx, render); acoesResultados(e, ctx, render); acoesResumo(e, ctx, render); acoesHabilidades(e, ctx, render); acoesAgente(e, ctx, render); acoesRelatorios(e, ctx, render); acoesInventario(e, ctx, render); acoesMeuPonto(e, ctx, render); acoesPonto(e, ctx, render); });

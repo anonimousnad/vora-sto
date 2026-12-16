@@ -96,7 +96,13 @@ export async function calcularMes(mes, opcoes = {}) {
   // banco ainda sem as colunas da regra do closer: busca o básico para a folha não perder agentes e closers
   if (ag.error) Object.assign(ag, await sb.from('agentes').select('id, nome, papel, equipe_id, escopo_equipe_id, rotulo, ativo').in('papel', ['agente', 'closer']).order('nome'));
   const fimMes = new Date(+mes.slice(0, 4), +mes.slice(5, 7), 0).toLocaleDateString('sv');
-  const oc = await sb.from('ocorrencias').select('id, agente_id, data_auditoria, desconto, providencia, descricao, tipo, motivo, erros_catalogo(curto)').gt('desconto', 0).gte('data_auditoria', ini).lte('data_auditoria', fimMes);
+  // multas parceladas: entram no mês da ocorrência e nos seguintes (até 12 parcelas), por isso busca o último ano
+  const iniParc = new Date(+mes.slice(0, 4), +mes.slice(5, 7) - 12, 1).toLocaleDateString('sv');
+  let oc = await sb.from('ocorrencias').select('id, agente_id, data_auditoria, desconto, parcelas, providencia, descricao, tipo, motivo, erros_catalogo(curto)').gt('desconto', 0).gte('data_auditoria', iniParc).lte('data_auditoria', fimMes);
+  if (oc.error) oc = await sb.from('ocorrencias').select('id, agente_id, data_auditoria, desconto, providencia, descricao, tipo, motivo, erros_catalogo(curto)').gt('desconto', 0).gte('data_auditoria', ini).lte('data_auditoria', fimMes);
+  const mesesEntre = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5, 7) - +a.slice(5, 7));
+  const parcelaDoMes = (o) => { const n = Math.max(1, +o.parcelas || 1), k = mesesEntre(o.data_auditoria, ini); if (k < 0 || k >= n) return null;
+    const base = Math.floor((+o.desconto / n) * 100) / 100; return { k: k + 1, n, valor: k === n - 1 ? Math.round((+o.desconto - base * (n - 1)) * 100) / 100 : base }; };
   const { data: RRm } = await sb.from('resultados_resumo').select('chave, valor').eq('mes', ini).like('chave', 'meta_equipe:%');
   const contas = await todas(() => sb.from('resultados_contas').select('agente_id, auxiliar_id, equipe_id, faturamento').eq('mes', ini).order('id'));
   const cfg = Object.fromEntries((cf.data || []).map((x) => [x.chave, +x.valor]));
@@ -121,7 +127,7 @@ export async function calcularMes(mes, opcoes = {}) {
     x.promoValidada = ps.filter((p) => p.status === 'validada').reduce((s, p) => s + p.valor, 0);
     x.promoParcial = ps.filter((p) => PENDENTES.includes(p.status)).reduce((s, p) => s + p.valor, 0);
     const ag = benef.startsWith('ag:') || benef.startsWith('clo:') ? benef.slice(benef.indexOf(':') + 1) : null;   // multas de agentes e closers
-    x.descontos = ag ? (oc.data || []).filter((o) => o.agente_id === ag).map((o) => ({ id: o.id, data: o.data_auditoria, valor: +o.desconto, nome: (o.tipo === 'administrativa' ? o.motivo : o.erros_catalogo?.curto) || o.providencia || 'Ocorrência' })) : [];
+    x.descontos = ag ? (oc.data || []).filter((o) => o.agente_id === ag).map((o) => ({ o, p: parcelaDoMes(o) })).filter((y) => y.p).map(({ o, p }) => ({ id: o.id, data: o.data_auditoria, valor: p.valor, nome: ((o.tipo === 'administrativa' ? o.motivo : o.erros_catalogo?.curto) || o.providencia || 'Ocorrência') + (p.n > 1 ? ` (parcela ${p.k} de ${p.n})` : '') })) : [];
     x.desconto = x.descontos.reduce((s, d) => s + d.valor, 0);
     x.total = (x.fixo || 0) + (x.comissao || 0) + x.promoValidada - x.desconto;
     return x;

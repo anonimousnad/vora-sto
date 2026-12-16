@@ -167,6 +167,7 @@ function rpc(nome, b) {
     case 'responsaveis_turma': return [{ id: UID, nome: 'Demonstração', perfil: 'admin' }, { id: 'rd1', nome: 'Diretora Exemplo', perfil: 'diretoria' }, { id: 'rl1', nome: 'Head Exemplo', perfil: 'lider' }, { id: 'rc1', nome: 'Closer Exemplo', perfil: 'closer' }];
     case 'senha_trocada': return null;
     case 'emergencia_tem_chave': return false;
+    case 'ti_pessoas': return tab('agentes').filter((a) => a.ativo && ['agente', 'closer'].includes(a.papel)).map((a) => ({ id: a.id, nome: a.nome, papel: a.papel, equipe: (tab('equipes').find((e) => e.id === (a.equipe_id || a.escopo_equipe_id)) || {}).nome || '' }));
     case 'emergencia_definir_chave': return null;
     case 'solicitar_caixa': tab('fin_solicitacoes').unshift({ id: crypto.randomUUID(), valor: b.p_valor, motivo: b.p_motivo, precisa_em: b.p_precisa, status: 'pendente', valor_aprovado: null, resposta: null, solicitado_em: new Date().toISOString(), decidido_em: null, recebido_em: null }); return null;
     case 'responder_solicitacao': { const x = tab('fin_solicitacoes').find((y) => y.id === b.p_id); if (x) Object.assign(x, { status: b.p_aprovar ? 'aprovada' : 'recusada', valor_aprovado: b.p_aprovar ? (b.p_valor || x.valor) : null, resposta: b.p_resposta, decidido_em: new Date().toISOString() }); return null; }
