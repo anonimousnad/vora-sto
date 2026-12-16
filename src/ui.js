@@ -44,8 +44,29 @@ export const fixLogos=()=>{for(const g of document.querySelectorAll('svg.lg')){t
  const rx=cx+h+gap;r.setAttribute('x',rx);g.setAttribute('viewBox',`0 0 ${rx+r.getComputedTextLength()} 36`)}catch(e){}}};
 document.fonts?.ready?.then(()=>fixLogos());
 export const OWL=(s=20)=>`<svg width="${s}" height="${s}" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 12.5L8.5 5l4.3 4.2Q16 8.3 19.2 9.2L23.5 5l2 7.5Q28 22.5 16 28.5 4 22.5 6.5 12.5z"/><circle cx="12" cy="15.5" r="3.3"/><circle cx="20" cy="15.5" r="3.3"/><circle cx="12" cy="15.5" r=".9" fill="currentColor"/><circle cx="20" cy="15.5" r=".9" fill="currentColor"/><path d="M16 18.6l-1.2 2.2h2.4z" fill="#FF5A3C" stroke="#FF5A3C"/></svg>`;
-export function modal(h,w){const d=$('#dlg');d.className='dlg'+(w?' w':'');d.innerHTML=`<button class="x" data-close aria-label="Fechar">×</button>`+h;$('#ov').classList.add('on');d.querySelector('input:not([disabled]),select,textarea,button:not(.x)')?.focus()}
-export function closeM(){$('#ov').classList.remove('on')}
+export function modal(h,w){const d=$('#dlg');d.className='dlg'+(w?' w':'');d.innerHTML=`<button class="x" data-close aria-label="Fechar">×</button>`+h;$('#ov').classList.add('on');rascunho(d);d.querySelector('input:not([disabled]),select,textarea,button:not(.x)')?.focus()}
+export function closeM(){const d=$('#dlg');if(d&&d._rasc&&(d._rasc.descartar||Date.now()-(d._rasc.enviado||0)<15e3))try{sessionStorage.removeItem(d._rasc.k)}catch{}$('#ov').classList.remove('on')}
+
+/* Rascunho das janelas: o que foi digitado num formulário fica guardado (nesta aba do navegador).
+   Se a janela fechar sem salvar (clique fora, Esc, tela recarregada), ao abrir o mesmo formulário de novo volta de onde parou.
+   Some ao salvar ou ao clicar em Cancelar. Senhas, arquivos e o botão de emergência nunca são guardados. */
+const SEM_RASCUNHO=['fsge','fsgc','fsgk'];
+function rascunho(d){
+  d._rasc=null;const f=d.querySelector('form[id]');if(!f||SEM_RASCUNHO.includes(f.id))return;
+  const k='sto.rasc.'+f.id+'|'+(d.querySelector('h2')?.textContent||'').trim().slice(0,80);
+  const campos=()=>[...f.querySelectorAll('input[id],select[id],textarea[id]')].filter(x=>!['password','file','hidden','submit','button'].includes(x.type));
+  let salvo=null;try{salvo=JSON.parse(sessionStorage.getItem(k)||'null')}catch{}
+  if(salvo&&typeof salvo==='object'){
+    let n=0;for(const x of campos()){if(!(x.id in salvo))continue;const v=salvo[x.id];if(x.type==='checkbox'||x.type==='radio'){if(x.checked!==!!v){x.checked=!!v;n++}}else if(x.value!==v){x.value=v;n++}}
+    if(n){const nt=document.createElement('p');nt.className='sm rasc';nt.innerHTML='Voltou de onde você parou. <button type="button" class="lgh" data-rascdel>começar do zero</button>';f.prepend(nt);
+      nt.querySelector('[data-rascdel]').addEventListener('click',()=>{try{sessionStorage.removeItem(k)}catch{}for(const x of campos()){if(x.type==='checkbox'||x.type==='radio')x.checked=x.defaultChecked;else if(x.tagName==='SELECT'){const o=[...x.options].find(o=>o.defaultSelected);x.value=o?o.value:(x.options[0]?.value??'')}else x.value=x.defaultValue;x.dispatchEvent(new Event('change',{bubbles:true}))}nt.remove()})}
+  }
+  d._rasc={k,enviado:0,descartar:false};
+  const guardar=()=>{const o={};for(const x of campos())o[x.id]=x.type==='checkbox'||x.type==='radio'?x.checked:x.value;try{sessionStorage.setItem(k,JSON.stringify(o))}catch{}};
+  f.addEventListener('input',guardar);f.addEventListener('change',guardar);
+  f.addEventListener('submit',()=>{if(d._rasc)d._rasc.enviado=Date.now()},true);
+  d.querySelectorAll('[data-close]:not(.x)').forEach(b=>b.addEventListener('click',()=>{if(d._rasc)d._rasc.descartar=true},true));
+}
 
 /* Estado de tela que sobrevive ao recarregar (por aba do navegador): filtros, mês, equipe, aba escolhida.
    Uso: const UI = lembrar('pagina', { ...padrões }, ['chave1', 'chave2']) — só as chaves listadas são guardadas. */
