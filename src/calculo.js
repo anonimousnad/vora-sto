@@ -98,12 +98,12 @@ export async function calcularMes(mes, opcoes = {}) {
   const fimMes = new Date(+mes.slice(0, 4), +mes.slice(5, 7), 0).toLocaleDateString('sv');
   // multas parceladas: entram no mês da ocorrência e nos seguintes (até 12 parcelas), por isso busca o último ano
   const iniParc = new Date(+mes.slice(0, 4), +mes.slice(5, 7) - 12, 1).toLocaleDateString('sv');
-  let oc = await sb.from('ocorrencias').select('id, agente_id, data_auditoria, desconto, parcelas, providencia, descricao, tipo, motivo, erros_catalogo(curto)').gt('desconto', 0).gte('data_auditoria', iniParc).lte('data_auditoria', fimMes);
+  let oc = await sb.from('ocorrencias').select('id, agente_id, data_auditoria, mes_desconto, desconto, parcelas, providencia, descricao, tipo, motivo, erros_catalogo(curto)').gt('desconto', 0).gte('data_auditoria', iniParc).lte('data_auditoria', fimMes);
   if (oc.error) oc = await sb.from('ocorrencias').select('id, agente_id, data_auditoria, desconto, providencia, descricao, tipo, motivo, erros_catalogo(curto)').gt('desconto', 0).gte('data_auditoria', ini).lte('data_auditoria', fimMes);
   // multas de atraso aprovadas pelo suporte (todas as pessoas que batem ponto), pelo mês do atraso
   const { data: PMU } = await sb.from('ponto_atrasos').select('id, perfil_id, dia, minutos, ordem, valor').eq('tipo', 'multa').eq('status', 'aprovada').gte('dia', ini).lte('dia', fimMes).then((r) => r, () => ({ data: [] }));
   const mesesEntre = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5, 7) - +a.slice(5, 7));
-  const parcelaDoMes = (o) => { const n = Math.max(1, +o.parcelas || 1), k = mesesEntre(o.data_auditoria, ini); if (k < 0 || k >= n) return null;
+  const parcelaDoMes = (o) => { const n = Math.max(1, +o.parcelas || 1), k = mesesEntre(o.mes_desconto || o.data_auditoria, ini);   // mes_desconto: multa descontada em outro mês if (k < 0 || k >= n) return null;
     const base = Math.floor((+o.desconto / n) * 100) / 100; return { k: k + 1, n, valor: k === n - 1 ? Math.round((+o.desconto - base * (n - 1)) * 100) / 100 : base }; };
   const { data: RRm } = await sb.from('resultados_resumo').select('chave, valor').eq('mes', ini).like('chave', 'meta_equipe:%');
   const contas = await todas(() => sb.from('resultados_contas').select('agente_id, auxiliar_id, equipe_id, faturamento').eq('mes', ini).order('id'));
