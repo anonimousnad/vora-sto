@@ -41,17 +41,18 @@ export async function paginaAgente(ctx) {
   const cfg = Object.fromEntries((cf.data || []).map((x) => [x.chave, x.valor]));
   const meuEq = perfil === 'lider' ? ld.data.find((l) => l.id === ctx.perfil.lideranca_id)?.equipe_id : perfil === 'closer' ? ctx.escopo : null;
   const vis = (a) => !meuEq || (a.equipe_id || a.escopo_equipe_id) === meuEq;
-  const lista = ag.data.filter((a) => a.papel === 'agente' && vis(a) && (a.ativo || a.id === FA.id));
+  const lista = ag.data.filter((a) => (a.papel === 'agente' || (a.papel === 'closer' && a.escopo_equipe_id)) && vis(a) && (a.ativo || a.id === FA.id));
   const a = lista.find((x) => x.id === FA.id) || lista[0];
   if (!a) return '<div class="card"><div class="empty">Nenhum agente no seu escopo.</div></div>';
   FA.id = a.id;
+  const eqA = a.equipe_id || a.escopo_equipe_id;   // closer: a equipe do escopo
   const hoje = today(), mes = FA.mes || hoje.slice(0, 7), atual = mes === hoje.slice(0, 7);
   const [y, m] = mes.split('-').map(Number); const ult = new Date(y, m, 0).getDate(); const fim = `${mes}-${String(ult).padStart(2, '0')}`;
   const ant = (() => { const d = new Date(y, m - 2, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; })();
   const [pd, mk, rcEq, rcAnt, rr, fb, oc, hb, av, er, ldd] = await Promise.all([
     sb.from('produtividade_dia').select('*').eq('agente_id', a.id).gte('data', `${mes}-01`).lte('data', fim).order('data'),
     sb.from('marcacoes_dia').select('*').eq('agente_id', a.id).order('data', { ascending: false }).limit(200),
-    a.equipe_id ? tudo(() => sb.from('resultados_contas').select('id, agente_id, faturamento, cadencia, origem').eq('equipe_id', a.equipe_id).eq('mes', `${mes}-01`).order('id')) : sb.from('resultados_contas').select('id, agente_id, faturamento, cadencia, origem').eq('agente_id', a.id).eq('mes', `${mes}-01`),
+    eqA ? tudo(() => sb.from('resultados_contas').select('id, agente_id, faturamento, cadencia, origem').eq('equipe_id', eqA).eq('mes', `${mes}-01`).order('id')) : sb.from('resultados_contas').select('id, agente_id, faturamento, cadencia, origem').eq('agente_id', a.id).eq('mes', `${mes}-01`),
     sb.from('resultados_contas').select('id').eq('agente_id', a.id).eq('mes', `${ant}-01`),
     sb.from('resultados_resumo').select('chave, valor').eq('mes', `${mes}-01`),
     sb.from('feedbacks').select('*').eq('agente_id', a.id).order('criado_em', { ascending: false }),
@@ -78,7 +79,7 @@ export async function paginaAgente(ctx) {
   const leads = LI ? LI[a.id] || 0 : nomesN.reduce((s, n) => s + (+RES['leads:' + n] || 0), 0);
   const conv = R.filter((r) => ['SERMA', 'MASTER'].includes(N(r.origem))).length;
   const daEq = {}; for (const r of RE) daEq[r.agente_id] = (daEq[r.agente_id] || 0) + 1;
-  const colegas = ag.data.filter((x) => x.papel === 'agente' && x.equipe_id === a.equipe_id && (x.ativo || daEq[x.id]));
+  const colegas = ag.data.filter((x) => x.papel === 'agente' && x.equipe_id === eqA && (x.ativo || daEq[x.id]));
   const pos = contas ? 1 + colegas.filter((x) => (daEq[x.id] || 0) > contas).length : null;
   const tT = P.reduce((s, x) => s + x.tempo, 0), tMed = P.length ? tT / P.length : null;
   const baixa = +(cfg.faixa_baixa_min ?? 90) * 60, alta = +(cfg.faixa_alta_min ?? 180) * 60;
@@ -87,9 +88,9 @@ export async function paginaAgente(ctx) {
   for (let k = 1; k <= ult; k++) { const iso = `${mes}-${String(k).padStart(2, '0')}`; const w = dow(iso); if (w >= 1 && w <= 5) { duTot++; if (iso <= hoje) duPass++; } }
 
   // ---- cabeçalho ----
-  const eqN = eq.data?.find((e) => e.id === a.equipe_id)?.nome || '';
-  const lid = ld.data.find((l) => l.equipe_id === a.equipe_id);
-  const closers = ag.data.filter((x) => x.papel === 'closer' && x.ativo && (!x.escopo_equipe_id || x.escopo_equipe_id === a.equipe_id)).map((x) => x.nome);
+  const eqN = (eq.data?.find((e) => e.id === eqA)?.nome || '') + (a.papel === 'closer' ? ' · Closer' : '');
+  const lid = ld.data.find((l) => l.equipe_id === eqA);
+  const closers = ag.data.filter((x) => x.papel === 'closer' && x.ativo && x.id !== a.id && (!x.escopo_equipe_id || x.escopo_equipe_id === eqA)).map((x) => x.nome);
   const desl = MK.filter((x) => x.status === 'Desligamento').map((x) => x.data).sort().pop() || (!a.ativo ? (a.agente_ramais || []).map((r) => r.ate).filter(Boolean).sort().pop() : null);
   const hab = (hb.data || []).map((h) => ({ ...h, r: interp(AV, a.id, h) }));
   const nota = (k) => (k.r.aj ? +k.r.aj.nota : k.r.m);

@@ -36,6 +36,7 @@ export async function dadosEquipes(ctx) {
   const baixa = +(cfg.faixa_baixa_min ?? 90) * 60, temRes = (rc.data || []).length > 0;
   const AF = await afastados();
   const motivos = (a) => {
+    if (a.papel === 'closer') return venc.has(a.id) ? ['feedback vencido'] : [];   // closer não tem ritmo de contas nem tempo falado
     if (AF.has(a.id)) return [];   // de férias/afastado: sem alerta de ritmo
     let ref = +(cfg.meta_individual ?? 7); for (const n of [a.nome, ...(a.agente_nomes || []).map((x) => x.nome)]) if (RES['meta_agente:' + N(n)] != null) { ref = +RES['meta_agente:' + N(n)]; break; }
     const esp = Math.floor(ref * duPass / Math.max(duTot, 1)), out = [];
@@ -47,7 +48,7 @@ export async function dadosEquipes(ctx) {
   const quadro = (a) => { const mt = motivos(a); const dica = `Abrir ficha de ${a.nome}${mt.length ? '. Atenção: ' + mt.join(', ') : ''}`;
     return `<div class="fq" data-ficha="${a.id}" role="button" tabindex="0" title="${esc(dica)}" aria-label="${esc(dica)}">${mt.length ? '<span class="fqd" aria-hidden="true"></span>' : ''}<span class="av fqa">${esc(ini(a.nome))}</span><b>${esc(a.nome)}</b></div>`; };
   return {
-    quadros: (eid) => ag.data.filter((x) => x.papel === 'agente' && x.equipe_id === eid).map(quadro).join(''),
+    quadros: (eid) => ag.data.filter((x) => (x.papel === 'agente' && x.equipe_id === eid) || (x.papel === 'closer' && x.ativo && x.escopo_equipe_id === eid)).map(quadro).join(''),
     faixa: (eid) => { const st = ls.find((x) => x.l.equipe_id === eid); return st ? faixaLideranca(st) : ''; },
   };
 }
