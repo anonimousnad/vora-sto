@@ -57,9 +57,13 @@ export async function paginaEu(ctx) {
     sb.from('produtividade_dia').select('tempo').eq('agente_id', a.id).gte('data', `${UI.mes}-01`).lte('data', fim),
     sb.from('feedbacks').select('*').eq('agente_id', a.id).eq('status', 'aplicado').order('aplicado_em', { ascending: false }).limit(10),
     sb.from('promo_registros').select('*, promocoes(nome, pagamento)').eq('agente_id', a.id).eq('mes_pagamento', `${UI.mes}-01`).order('referencia'),
-    sb.from('ocorrencias').select('id, data_auditoria, desconto, providencia').eq('agente_id', a.id).gt('desconto', 0).gte('data_auditoria', `${UI.mes}-01`).lte('data_auditoria', new Date(+UI.mes.slice(0, 4), +UI.mes.slice(5, 7), 0).toLocaleDateString('sv')),
+    sb.from('ocorrencias').select('id, data_auditoria, mes_desconto, parcelas, desconto, providencia').eq('agente_id', a.id).gt('desconto', 0).gte('data_auditoria', new Date(+UI.mes.slice(0, 4), +UI.mes.slice(5, 7) - 13, 1).toLocaleDateString('sv')).lte('data_auditoria', new Date(+UI.mes.slice(0, 4), +UI.mes.slice(5, 7), 0).toLocaleDateString('sv')),
   ]);
-  const OCD = ocd.data || [], descOc = OCD.reduce((s, o) => s + +o.desconto, 0);
+  // mesma regra da folha: multa parcelada entra uma parcela por mês; multa já descontada em outro mês (mes_desconto) não entra de novo
+  const mesesEntre = (x, y) => (+y.slice(0, 4) - +x.slice(0, 4)) * 12 + (+y.slice(5, 7) - +x.slice(5, 7));
+  const OCD = (ocd.data || []).map((o) => { const n = Math.max(1, +o.parcelas || 1), k = mesesEntre(o.mes_desconto || o.data_auditoria, `${UI.mes}-01`); if (k < 0 || k >= n) return null;
+    const base = Math.floor((+o.desconto / n) * 100) / 100; return { ...o, desconto: k === n - 1 ? Math.round((+o.desconto - base * (n - 1)) * 100) / 100 : base, parcela: n > 1 ? `${k + 1}/${n}` : '' }; }).filter(Boolean);
+  const descOc = OCD.reduce((s, o) => s + +o.desconto, 0);
   const PR = (pr.data || []).filter((x) => !['recusada', 'cancelada'].includes(x.status));
   // promoções da folha semanal são pagas na semana: aparecem na lista, mas não somam no salário
   const noSal = (x) => x.promocoes?.pagamento !== 'semanal';
