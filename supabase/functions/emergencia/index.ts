@@ -54,16 +54,18 @@ Deno.serve(async (req) => {
   let arquivos = 0;
   const { data: buckets } = await db.storage.listBuckets();
   for (const b of buckets || []) {
-    const pastas = [''];
+    const pastas = [''], vistas = new Set(['']);
     while (pastas.length) {
       const pasta = pastas.pop()!;
-      for (let off = 0; ; off += 1000) {
-        const { data: itens, error } = await db.storage.from(b.id).list(pasta, { limit: 1000, offset: off });
+      for (let volta = 0; volta < 500; volta++) {   // sempre do começo: o que foi apagado sai da lista
+        const { data: itens, error } = await db.storage.from(b.id).list(pasta, { limit: 1000, offset: 0 });
         if (error) { erros.push(`arquivos ${b.id}: ${error.message}`); break; }
+        for (const i of itens || []) { const c = (pasta ? pasta + '/' : '') + i.name; if (!i.id && !vistas.has(c)) { vistas.add(c); pastas.push(c); } }
         const arqs = (itens || []).filter((i) => i.id).map((i) => (pasta ? pasta + '/' : '') + i.name);
-        (itens || []).filter((i) => !i.id).forEach((i) => pastas.push((pasta ? pasta + '/' : '') + i.name));
-        if (arqs.length) { const { error: e } = await db.storage.from(b.id).remove(arqs); if (e) erros.push(`arquivos ${b.id}: ${e.message}`); else arquivos += arqs.length; }
-        if ((itens || []).length < 1000) break;
+        if (!arqs.length) break;
+        const { error: e } = await db.storage.from(b.id).remove(arqs);
+        if (e) { erros.push(`arquivos ${b.id}: ${e.message}`); break; }
+        arquivos += arqs.length;
       }
     }
   }
