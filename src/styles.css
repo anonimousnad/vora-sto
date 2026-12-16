@@ -1187,3 +1187,15 @@ details.km .kmm .km-perigo{color:var(--co,#e5533c)}
 .vendaop .vx{background:#ffffff1f;border:0;color:var(--cr);width:24px;height:24px;border-radius:50%;cursor:pointer;font-size:15px;line-height:1;margin-left:6px;flex:none}
 .vendaop.sai{opacity:0;transform:translateY(-8px);transition:.4s}
 @keyframes vendaEntra{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
+/* modo escuro: fundos claros fixos viram tons escuros (o texto já segue o tema) */
+.ans{background:light-dark(#F4F1EC,#24242E)}
+.qc.esf{background:light-dark(#FFF1ED,#3B211C)}
+.pdias>div.ok{background:light-dark(#FFF4D6,#3A3218)}
+.ptm{background:var(--sf)}
+.kbc.rsok{background:light-dark(#FFF1EC,#3B211C)}
+.fupb{background:light-dark(#fffaf0,#2E2A1C);border-color:light-dark(#f1d98a,#5A4A1E)}
+.pps.ok{background:var(--ok2);border-color:light-dark(#9FCFB0,#2F5A47)}.pps.ok small{color:var(--ok)}
+.pfx.ok{background:var(--ok2);color:var(--ok)}
+.fcd.ch{background:light-dark(#FCEBEB,#3A1F1F)}
+.patrl td{background:light-dark(#FDECEC,#3A1F1F)}
+.lvenc{background:light-dark(#FDECEC,#3A1F1F)}

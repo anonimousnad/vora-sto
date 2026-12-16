@@ -71,7 +71,7 @@ export async function paginaCaixa(ctx) {
     const prox = D.prev.filter((l) => l.vencimento <= fim);
     corpo = `<div class="card"><h2>Contas a pagar</h2><p class="sm mut" style="margin-top:0">Gastos fixos previstos e lançamentos com vencimento. Vencidos em vermelho.</p>
       ${prox.length ? `<div class="list">${prox.map((l) => { const dd = dias(hoje, l.vencimento), venc = dd < 0;
-        return `<div class="li" ${venc ? 'style="background:#FDECEC;border-radius:10px;padding-left:8px"' : ''}><span class="dot ${venc ? '' : 'g'}"></span><div class="tx"><b class="sm">${esc(l.descricao || C(l.categoria_id).nome)}</b>
+        return `<div class="li ${venc ? 'lvenc' : ''}" ${venc ? 'style="border-radius:10px;padding-left:8px"' : ''}><span class="dot ${venc ? '' : 'g'}"></span><div class="tx"><b class="sm">${esc(l.descricao || C(l.categoria_id).nome)}</b>
           <div class="sm ${venc ? 'neg' : 'mut'}">${esc(C(l.categoria_id).nome)} · vence ${fdy(l.vencimento)} · ${venc ? `vencido há ${-dd} dia${dd === -1 ? '' : 's'}` : dd === 0 ? 'vence hoje' : `vence em ${dd} dia${dd === 1 ? '' : 's'}`}</div></div>
           <b>${brl(l.valor)}</b>${D.fechado ? '' : `<button class="btn s p" data-cxpagar="${l.id}">Pagar</button><button class="lgh" data-cxed="${l.id}">editar</button>`}</div>`; }).join('')}</div>` : '<div class="empty">Nada a pagar até o fim do mês.</div>'}
       ${vigente && extra ? `<p class="sm" style="margin:12px 0 0">Também a pagar: <b>${brl(D.salAberto)}</b> de salários (Folha → Salários) e <b>${brl(D.semAberto)}</b> da folha semanal (Folha → Semanal).</p>` : ''}</div>`;
