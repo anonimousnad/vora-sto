@@ -48,7 +48,7 @@ export async function paginaPromocoes(ctx) {
   const linha = (r) => {
     const s = STAT[r.status]; const p = promo(r);
     const acoes = !CAN.valida ? '' : r.status === 'validacao' ? `<button class="btn s p" data-pval="${r.id}">Validar</button><button class="btn s" data-prec="${r.id}">Recusar</button>`
-      : r.status === 'revisao' ? `<button class="btn s" data-preemb="${r.id}">Foi reembolso</button><button class="btn s" data-pmant="${r.id}">Manter</button>` : '';
+      : r.status === 'revisao' ? `<button class="btn s" data-preemb="${r.id}">Foi reembolso</button><button class="btn s" data-perro="${r.id}" title="A conta era de outro agente: tira a promoção deste, sem contar como reembolso">Erro de preenchimento</button><button class="btn s" data-pmant="${r.id}">Manter</button>` : '';
     return `<div class="prow"><div class="prt"><b>${esc(quem(r))}</b><span class="sm">${esc(p.nome || '')} · ${quando(r)}</span><span class="sm mut">${esc(r.detalhe || '')}${r.status === 'carencia' && r.libera_em ? ` · entra no salário em ${fdy(r.libera_em)}` : ''}${r.motivo ? ' · ' + esc(r.motivo) : ''}</span></div>
       <div class="prv"><b>${brl0(r.valor)}</b><span class="tag ${s[1]}">${s[0]}</span></div>${acoes ? `<div class="pra">${acoes}</div>` : ''}</div>`;
   };
@@ -114,12 +114,12 @@ function formValidar(id, render) {
     closeM(); toast('Promoção validada.'); render();
   });
 }
-function formMotivo(id, acao, titulo, rotulo, render) {
+function formMotivo(id, acao, titulo, rotulo, render, prefixo = '') {
   modal(`<h2>${titulo}</h2><form class="form" id="fpm"><label class="f">${rotulo}<input id="pmo" required></label>
     <div class="err" id="pmerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Confirmar</button></div></form>`);
   $('#pmo').focus();
   $('#fpm').addEventListener('submit', async (ev) => {
-    ev.preventDefault(); const { error } = await sb.rpc('decidir_promocao', { p_id: id, p_acao: acao, p_motivo: $('#pmo').value.trim() });
+    ev.preventDefault(); const { error } = await sb.rpc('decidir_promocao', { p_id: id, p_acao: acao, p_motivo: prefixo + $('#pmo').value.trim() });
     if (error) return ($('#pmerr').textContent = error.message);
     closeM(); toast('Feito.'); render();
   });
@@ -255,6 +255,7 @@ export async function acoesPromocoes(e, ctx, render) {
   if (b.dataset.pval && CAN.valida) return formValidar(b.dataset.pval, render);
   if (b.dataset.prec && CAN.valida) return formMotivo(b.dataset.prec, 'recusar', 'Recusar promoção', 'Motivo', render);
   if (b.dataset.preemb && CAN.valida) return formMotivo(b.dataset.preemb, 'reembolso', 'A conta saiu por reembolso', 'Detalhe (cliente, data…)', render);
+  if (b.dataset.perro && CAN.valida) return formMotivo(b.dataset.perro, 'recusar', 'Erro de preenchimento: a conta era de outro agente', 'De quem era a conta? (ex.: era do Otavio)', render, 'Erro de preenchimento: ');
   if (b.dataset.pmant && CAN.valida) return formMotivo(b.dataset.pmant, 'manter', 'Manter a promoção', 'Por que a linha saiu? (ex.: erro de lançamento)', render);
   if (b.id === 'pnova' && CAN.cria) return formPromo(render);
   if (b.dataset.plan && CAN.cria) return formLancar(PROMOS.find((x) => x.id === b.dataset.plan), render);
