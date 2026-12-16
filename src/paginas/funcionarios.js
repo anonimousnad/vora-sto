@@ -48,13 +48,16 @@ export function calcFerias(f, L, hoje = today()) {
   const per = Math.max(0, anosEntre(f.admissao, hoje)), gozo = L.filter((x) => x.tipo === 'gozo');
   const aj = L.filter((x) => x.tipo === 'ajuste').reduce((s, x) => s + x.dias, 0), usados = gozo.reduce((s, x) => s + x.dias, 0);
   const saldo = per * 30 + aj - usados, prox = addAnos(f.admissao, per + 1);
-  const avos = Math.min(12, Math.max(0, 12 - Math.ceil(diasEntre(hoje, prox) / 30.44)));
+  // proporcional do período em formação: 1/12 (2,5 dias) por mês desde o último aniversário de admissão; fração de 15 dias ou mais conta como mês (CLT)
+  const ini = addAnos(f.admissao, per), [yi, mi, di] = ini.split('-').map(Number), [yh, mh, dh] = hoje.split('-').map(Number);
+  let meses = (yh - yi) * 12 + (mh - mi), resto = dh - di; if (resto < 0) { meses--; resto += new Date(yh, mh - 1, 0).getDate(); }
+  const avos = Math.min(12, Math.max(0, meses + (resto >= 15 ? 1 : 0))), prop = avos * 2.5;
   const agora = gozo.find((x) => x.inicio <= hoje && x.fim >= hoje);
   const proxGozo = gozo.filter((x) => x.inicio > hoje).sort((a, b) => (a.inicio < b.inicio ? -1 : 1))[0];
   let venc = null;
   if (saldo > 30) venc = { tipo: 'vencida', dias: saldo - 30 };
   else if (saldo > 0 && per >= 1 && diasEntre(hoje, prox) <= 60 && !(proxGozo && proxGozo.inicio < prox && proxGozo.dias >= saldo)) venc = { tipo: 'vence', dias: saldo, em: prox };
-  return { per, saldo, prox, avos, agora, proxGozo, venc };
+  return { per, saldo, prox, avos, prop, agora, proxGozo, venc };
 }
 
 /* ---------- campos pessoais (formulário de admissão e cadastro pelo suporte) ---------- */
@@ -172,7 +175,7 @@ export async function paginaFuncionarios(ctx) {
   const hoje = today();
   const linha = (f) => {
     const fr = calcFerias(f, lancDe(f.id), hoje);
-    const ferTxt = !fr ? '<span class="mut">—</span>' : fr.agora ? '<span class="tag co">de férias</span>' : `${fr.saldo} dias${fr.venc ? ` <span class="tag ${fr.venc.tipo === 'vencida' ? 'co' : 'yl'}">${fr.venc.tipo === 'vencida' ? 'vencida' : 'vence ' + fdy(fr.venc.em).slice(0, 5)}</span>` : ''}`;
+    const ferTxt = !fr ? '<span class="mut">—</span>' : fr.agora ? '<span class="tag co">de férias</span>' : `${fr.saldo} dias <span class="mut sm">+ ${String(fr.prop).replace('.', ',')} acumulando</span>${fr.venc ? ` <span class="tag ${fr.venc.tipo === 'vencida' ? 'co' : 'yl'}">${fr.venc.tipo === 'vencida' ? 'vencida' : 'vence ' + fdy(fr.venc.em).slice(0, 5)}</span>` : ''}`;
     return `<tr data-fu="${f.id}" class="clk"><td><div class="row" style="gap:10px"><span class="av sm">${esc(ini(f.nome))}</span><div><b title="${esc(f.nome)}">${esc(nomeCurto(f.nome))}</b>${f.codigo || f.avatar ? `<div class="sm mut">${[f.codigo, f.avatar].filter(Boolean).map(esc).join(' · ')}</div>` : ''}</div></div></td>
       <td title="${esc(nomeSetor(f.setor_id, f.equipe_id))}">${esc(setorCurto(f.setor_id, f.equipe_id))}</td><td>${f.admissao ? fdy(f.admissao) : '<span class="mut">a definir</span>'}</td>
       <td>${f.status === 'desligado' ? (f.desligamento ? 'saiu ' + fdy(f.desligamento) : '—') : tempoCasa(f.admissao, hoje)}</td>
@@ -235,11 +238,13 @@ function verFicha(f, render) {
   const st = { ativo: ['Ativo', 'ok'], pendente: ['Aguardando conferência', 'yl'], desligado: ['Desligado', 'ln'] }[f.status];
   const ferias = !fr ? '' : `<div class="fuf"><div class="row" style="gap:10px;align-items:flex-end"><div><span class="sm mut">Saldo de férias</span><div class="fub">${fr.saldo} <small>dias</small></div></div><span class="sp"></span>
       ${GER ? '<button class="btn s" id="fufer">Registrar férias</button><button class="btn s" id="fuaj">Ajustar saldo</button>' : ''}</div>
-    <div class="sm mut">${pl(fr.per, 'período completo', 'períodos completos')} · próximo período completa em ${fdy(fr.prox)} (${fr.avos}/12 avos)</div>
+    <div class="sm">Acumulando no período atual: <b>${String(fr.prop).replace('.', ',')} de 30 dias</b> (${fr.avos}/12 avos) · completa em ${fdy(fr.prox)}</div>
+    <div class="fubar" title="${fr.avos}/12 avos"><i style="width:${Math.round(fr.avos / 12 * 100)}%"></i></div>
+    <div class="sm mut">${pl(fr.per, 'período completo', 'períodos completos')}: o saldo acima é o que já pode tirar; o acumulado vira saldo ao completar 12 meses.</div>
     ${fr.agora ? `<div class="sm"><span class="tag co">de férias</span> até ${fdy(fr.agora.fim)}</div>` : fr.proxGozo ? `<div class="sm">Próximas férias: ${fdy(fr.proxGozo.inicio)} a ${fdy(fr.proxGozo.fim)}</div>` : ''}
     ${fr.venc ? `<div class="sm fuv">${fr.venc.tipo === 'vencida' ? `${pl(fr.venc.dias, 'dia', 'dias')} além de um período: confira se há férias vencidas (pagamento em dobro).` : `${pl(fr.venc.dias, 'dia vence', 'dias vencem')} em ${fdy(fr.venc.em)}. Agende antes para não pagar em dobro.`}</div>` : ''}
     ${L.length ? `<div class="list" style="margin-top:6px">${L.map((x) => `<div class="li"><div class="tx sm">${x.tipo === 'gozo' ? `<b>Férias</b> ${fdy(x.inicio)} a ${fdy(x.fim)} · ${x.dias} dias${x.status === 'programada' ? ' <span class="tag yl">programada</span>' : ''}` : `<b>Ajuste</b> ${x.dias > 0 ? '+' : ''}${x.dias} dias`}${x.obs ? ` · <span class="mut">${esc(x.obs)}</span>` : ''}</div>${GER ? `<button class="chx" data-fudel="${x.id}" title="Apagar lançamento" aria-label="Apagar lançamento">×</button>` : ''}</div>`).join('')}</div>` : ''}
-    <div class="sm mut">Estimativa pela CLT: 30 dias a cada 12 meses de casa, menos os dias registrados. Use "Ajustar saldo" para saldo anterior ao sistema ou abono.</div></div>`;
+    <div class="sm mut">Estimativa pela CLT: 2,5 dias por mês de casa (30 a cada 12 meses), menos os dias registrados. Faltas sem justificativa podem reduzir o direito. Use "Ajustar saldo" para saldo anterior ao sistema ou abono.</div></div>`;
   modal(`<div class="row" style="gap:12px"><span class="av">${esc(ini(f.nome))}</span><div><h2 style="margin:0">${esc(f.nome)}</h2><div class="sm mut">${esc(nomeSetor(f.setor_id, f.equipe_id))}${f.admissao ? ' · desde ' + fdy(f.admissao) + ' · ' + tempoCasa(f.admissao) : ''}</div></div><span class="sp"></span><span class="tag ${st[1]}">${st[0]}</span></div>
     ${SAL ? `<div class="fusal"><div><span class="sm mut">Salário inicial</span><div class="fub">${f.salario == null ? '<span class="mut" style="font-size:16px">não definido</span>' : brl(f.salario)}</div></div><span class="sp"></span><button class="btn s" id="fusalb">${f.salario == null ? 'Definir' : 'Editar'}</button></div>` : ''}
     ${f.status === 'pendente' && GER ? `<div class="fupend">Enviado pelo formulário em ${fdy(f.criado_em)}. Confira os dados, defina o setor e a data de admissão para ativar.<button class="btn p s" id="fuativar">Conferir e ativar</button></div>` : ''}

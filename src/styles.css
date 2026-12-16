@@ -1199,3 +1199,4 @@ details.km .kmm .km-perigo{color:var(--co,#e5533c)}
 .fcd.ch{background:light-dark(#FCEBEB,#3A1F1F)}
 .patrl td{background:light-dark(#FDECEC,#3A1F1F)}
 .lvenc{background:light-dark(#FDECEC,#3A1F1F)}
+.fubar{height:6px;border-radius:4px;background:var(--ln);margin:6px 0 4px;overflow:hidden}.fubar i{display:block;height:100%;background:var(--co)}
