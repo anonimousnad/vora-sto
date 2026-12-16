@@ -649,7 +649,7 @@ function acoesPrePonto(e, render) {
 }
 
 /* ---------- destaque no topo de todas as telas: próxima batida de hoje ---------- */
-export const BATEM = ['agente', 'closer', 'suporte', 'ti'];
+export const BATEM = ['agente', 'closer', 'suporte', 'ti', 'lider', 'admin'];
 export async function proximaBatida(ctx) {
   if (!ctx.pontoAtivo || !BATEM.includes(ctx.perfil?.perfil) || dow(today()) === 0) return null;
   const { data, error } = await sb.from('ponto_batidas').select('tipo, hora').eq('perfil_id', ctx.perfil.id).eq('dia', today());
