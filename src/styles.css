@@ -264,7 +264,10 @@ svg text{font-family:Inter,sans-serif}
 .okr{border:1px solid #E3DDD3;border-radius:10px;padding:12px 16px;margin-top:12px;font-size:13.5px}
 .okr ul{margin:6px 0 0;padding-left:20px;line-height:1.6}
 .dl2{font-weight:600;white-space:nowrap}
-.dl2.up{color:#2F6B55}.dl2.dn{color:#C8381C}
+.dl2.up{color:#2F6B55}.dl2.dn{color:#C8381C;display:inline}
+.relcmp td:first-child{white-space:nowrap}
+.relgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.acao b{font-weight:600}.acao .quem{color:var(--mut);font-size:12.5px;margin-top:3px}
 .q4{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:8px}
 .qc{border:1px solid #E3DDD3;border-radius:10px;padding:12px 14px;font-size:13px;display:flex;flex-direction:column;gap:8px}
 .qc.ref{background:#111116;color:#F4F1EC;border-color:#111116}
