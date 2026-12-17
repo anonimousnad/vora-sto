@@ -51,25 +51,28 @@ export async function paginaEu(ctx) {
   const head = (ld.data || []).find((l) => l.equipe_id === a.equipe_id)?.nome;
 
   const desde = `${meses[meses.length - 1]}-01`, fim = (() => { const [y, m] = UI.mes.split('-').map(Number); return `${UI.mes}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`; })();
-  await sb.rpc('gerar_promocoes', { p_mes: `${UI.mes}-01` });
-  const [rc, pd, fb, pr, ocd] = await Promise.all([
+  // antes de dezembro/2026 as promoções foram pagas fora do sistema: só o total recebido no mês
+  const ANTIGO = UI.mes < '2026-12';
+  if (!ANTIGO) await sb.rpc('gerar_promocoes', { p_mes: `${UI.mes}-01` });
+  const [rc, pd, fb, pr, ocd, ph] = await Promise.all([
     sb.from('resultados_contas').select('mes, faturamento').eq('agente_id', a.id).gte('mes', desde).order('id').range(0, 4999),
     sb.from('produtividade_dia').select('tempo').eq('agente_id', a.id).gte('data', `${UI.mes}-01`).lte('data', fim),
     sb.from('feedbacks').select('*').eq('agente_id', a.id).eq('status', 'aplicado').order('aplicado_em', { ascending: false }).limit(10),
     sb.from('promo_registros').select('*, promocoes(nome, pagamento)').eq('agente_id', a.id).eq('mes_pagamento', `${UI.mes}-01`).order('referencia'),
     sb.from('ocorrencias').select('id, data_auditoria, mes_desconto, parcelas, desconto, providencia').eq('agente_id', a.id).gt('desconto', 0).gte('data_auditoria', new Date(+UI.mes.slice(0, 4), +UI.mes.slice(5, 7) - 13, 1).toLocaleDateString('sv')).lte('data_auditoria', new Date(+UI.mes.slice(0, 4), +UI.mes.slice(5, 7), 0).toLocaleDateString('sv')),
+    ANTIGO ? sb.from('promo_historico').select('total').eq('agente_id', a.id).eq('mes', `${UI.mes}-01`).limit(1) : Promise.resolve({ data: null })
   ]);
   // mesma regra da folha: multa parcelada entra uma parcela por mês; multa já descontada em outro mês (mes_desconto) não entra de novo
   const mesesEntre = (x, y) => (+y.slice(0, 4) - +x.slice(0, 4)) * 12 + (+y.slice(5, 7) - +x.slice(5, 7));
   const OCD = (ocd.data || []).map((o) => { const n = Math.max(1, +o.parcelas || 1), k = mesesEntre(o.mes_desconto || o.data_auditoria, `${UI.mes}-01`); if (k < 0 || k >= n) return null;
     const base = Math.floor((+o.desconto / n) * 100) / 100; return { ...o, desconto: k === n - 1 ? Math.round((+o.desconto - base * (n - 1)) * 100) / 100 : base, parcela: n > 1 ? `${k + 1}/${n}` : '' }; }).filter(Boolean);
   const descOc = OCD.reduce((s, o) => s + +o.desconto, 0);
-  const PR = (pr.data || []).filter((x) => !['recusada', 'cancelada'].includes(x.status));
+  const PR = ANTIGO ? [] : (pr.data || []).filter((x) => !['recusada', 'cancelada'].includes(x.status));
   // promoções da folha semanal são pagas na semana: aparecem na lista, mas não somam no salário
   const noSal = (x) => x.promocoes?.pagamento !== 'semanal';
   // folha semanal: validadas no mês, já pagas (com data) e a receber
   const SEM = PR.filter((x) => !noSal(x) && x.status === 'validada'), semPago = SEM.filter((x) => x.pago_em).reduce((s, x) => s + +x.valor, 0), semAReceber = SEM.filter((x) => !x.pago_em).reduce((s, x) => s + +x.valor, 0);
-  const promoOk = PR.filter((x) => noSal(x) && x.status === 'validada').reduce((s, x) => s + +x.valor, 0), promoParc = PR.filter((x) => noSal(x) && x.status !== 'validada').reduce((s, x) => s + +x.valor, 0);
+  const promoOk = ANTIGO ? +(ph.data?.[0]?.total || 0) : PR.filter((x) => noSal(x) && x.status === 'validada').reduce((s, x) => s + +x.valor, 0), promoParc = PR.filter((x) => noSal(x) && x.status !== 'validada').reduce((s, x) => s + +x.valor, 0);
   const porMes = Object.fromEntries(meses.map((m) => [m, { fat: 0, n: 0 }]));
   for (const r of rc.data || []) { const m = String(r.mes).slice(0, 7); if (porMes[m]) { porMes[m].fat += +r.faturamento || 0; porMes[m].n++; } }
   const M = porMes[UI.mes] || { fat: 0, n: 0 }, liqMes = M.fat * (1 - desc / 100), R = calcular(liqMes, regra, M.n);
@@ -91,7 +94,7 @@ export async function paginaEu(ctx) {
   const resultado = `<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">
     ${kpi('Contas', M.n, `referência ${ref} · ${nomeMes(UI.mes)}`, 'hl')}${kpi('Faturamento líquido', brl0(liqMes))}${kpi('Ticket médio', M.n ? brl0(liqMes / M.n) : '—')}${kpi('Tempo falado médio', hm(tMed), P.length ? `${P.length} dia${P.length > 1 ? 's' : ''} com atividade` : 'sem atividade no mês')}</div>`;
   const salario = regra ? `<div class="kpis mb k3">
-    ${kpi('Salário fixo', regra.salario != null ? brl(regra.salario) : '—')}${kpi('Comissão', brl(R.com), (R.P.faixas ? `${pct(R.P.pct)} do líquido${R.P.goalTot ? ` + GOALs ${brl0(R.P.goalTot)}` : ''}` : regra.comissao_pct != null ? `${pct(regra.comissao_pct)} do líquido` : '') + (extT ? ` · inclui ${EXT.map((x) => esc(x.nome) + ' ' + brl0(x.valor)).join(', ')}` : ''))}${descOc ? kpi('Descontos', '− ' + brl(descOc), `${OCD.length} ocorrência${OCD.length > 1 ? 's' : ''} no mês`) : ''}${kpi('Promoções', brl(promoOk), promoParc ? `+ ${brl0(promoParc)} em validação` : 'validadas no mês')}${SEM.length ? kpi('Folha semanal', brl(semPago + semAReceber), [semPago ? `${brl0(semPago)} recebido` : '', semAReceber ? `${brl0(semAReceber)} a receber` : ''].filter(Boolean).join(' · ') + ' · pago por semana, fora do salário') : ''}${kpi(`Valor total<button class="kcalc" id="ecalcab" title="Calculadora de salário" aria-label="Abrir a calculadora de salário"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><rect x="8" y="6" width="8" height="3" rx=".5"/><path d="M8.5 13h.01M12 13h.01M15.5 13h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01"/></svg></button>`, brl(R.total), 'salário + comissão + promoções', 'hl')}</div>`
+    ${kpi('Salário fixo', regra.salario != null ? brl(regra.salario) : '—')}${kpi('Comissão', brl(R.com), (R.P.faixas ? `${pct(R.P.pct)} do líquido${R.P.goalTot ? ` + GOALs ${brl0(R.P.goalTot)}` : ''}` : regra.comissao_pct != null ? `${pct(regra.comissao_pct)} do líquido` : '') + (extT ? ` · inclui ${EXT.map((x) => esc(x.nome) + ' ' + brl0(x.valor)).join(', ')}` : ''))}${descOc ? kpi('Descontos', '− ' + brl(descOc), `${OCD.length} ocorrência${OCD.length > 1 ? 's' : ''} no mês`) : ''}${kpi(ANTIGO ? 'Promoções recebidas' : 'Promoções', brl(promoOk), ANTIGO ? 'total pago no mês' : promoParc ? `+ ${brl0(promoParc)} em validação` : 'validadas no mês')}${SEM.length ? kpi('Folha semanal', brl(semPago + semAReceber), [semPago ? `${brl0(semPago)} recebido` : '', semAReceber ? `${brl0(semAReceber)} a receber` : ''].filter(Boolean).join(' · ') + ' · pago por semana, fora do salário') : ''}${kpi(`Valor total<button class="kcalc" id="ecalcab" title="Calculadora de salário" aria-label="Abrir a calculadora de salário"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><rect x="8" y="6" width="8" height="3" rx=".5"/><path d="M8.5 13h.01M12 13h.01M15.5 13h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01"/></svg></button>`, brl(R.total), 'salário + comissão + promoções', 'hl')}</div>`
     : `<div class="card mb"><div class="row" style="gap:10px"><b>Salário</b><span class="sm mut">A regra salarial dos agentes ainda vai ser definida. Quando estiver pronta, o valor aparece aqui.</span></div></div>`;
   const PL = R.P, falt = (x) => `${x} conta${x === 1 ? '' : 's'}`;
   const plano = regra && PL.faixas ? `<div class="card mb plc"><div class="row mb" style="gap:8px;flex-wrap:wrap"><h2 style="margin:0">Meu plano de comissão</h2><span class="sp"></span>
