@@ -148,19 +148,21 @@ export async function paginaRelatorios(ctx) {
   // crenças (PNL) e as demais avançadas ficam só para os antigos
   let NOV = new Set(); try { const { data } = await sb.rpc('agentes_novatos'); NOV = new Set((data || []).map((x) => (typeof x === 'string' ? x : Object.values(x)[0]))); } catch { /* sem acesso */ }
   const PRI = ['BENEF', 'NEGOCIA', 'FECHAMENTO'].map((w) => hab.find((k) => N(k.nome).includes(w))).filter(Boolean);
-  const soAntigos = (k) => PRI.includes(k) || N(k.nome).includes('CRENC');
   eqsAlvo.forEach((e) => {
     const ae = ags.filter((a) => a.equipe_id === e.id);
-    const nov = ae.filter((a) => NOV.has(a.id)), prox = new Map();
-    // segue a ordem da lista de habilidades: a primeira com nota baixa vem antes; sem nota, só as prioritárias (benefício, negociação, fechamento)
+    const nov = ae.filter((a) => NOV.has(a.id)), ant = ae.filter((a) => !NOV.has(a.id));
+    const lin = new Map(); const L0 = (k) => { if (!lin.has(k)) lin.set(k, { nov: [], ant: [], baixa: [] }); return lin.get(k); };
+    // novatos: segue a ordem da lista; a primeira com nota baixa vem antes; sem nota, só as prioritárias (benefício, negociação, fechamento); crenças fora
     const ordem = hab.filter((k) => !N(k.nome).includes('CRENC'));
-    nov.forEach((a) => { const k = ordem.find((k) => { const v = NT.get(a.id).get(k.id); return v != null ? v < REGRA.dev : PRI.includes(k); }); if (k) { if (!prox.has(k)) prox.set(k, []); prox.get(k).push(a); } });
-    ordem.filter((k) => prox.has(k)).forEach((k) => { const l = prox.get(k), baixa = l.some((a) => NT.get(a.id).get(k.id) != null); if (baixa) alertaNov.push([e, k, l.filter((a) => NT.get(a.id).get(k.id) != null)]);
-      add(e.id, `${baixa ? '<span class="tag co">prioridade</span> ' : ''}<b>Trabalhar ${esc(k.nome.toLowerCase())}</b>${com(l)} <span class="mut">(novato${l.length > 1 ? 's' : ''}${baixa ? ', nota baixa' : ''})</span>`, '2 semanas', baixa); });
-    const ks = hab.map((k) => { const va = ae.filter((a) => !(NOV.has(a.id) && soAntigos(k))).map((a) => [a, NT.get(a.id).get(k.id)]).filter((x) => x[1] != null); return { k, m: media0(va.map((x) => x[1])), quem: va.filter((x) => x[1] < REGRA.dev).sort((a, b) => a[1] - b[1]).map((x) => x[0]) }; }).filter((x) => x.m != null && (x.quem.length || x.m < REGRA.cons)).sort((a, b) => b.quem.length - a.quem.length || a.m - b.m).slice(0, 2);
-    ks.forEach((x) => { const f = indPior(x.k, ae); add(e.id, `<b>Trabalhar ${esc(x.k.nome.toLowerCase())}</b>${x.quem.length ? com(x.quem) : kind === 'ag' ? '' : ' com o time todo'}${f ? ` <span class="mut">(foco: ${esc(f.toLowerCase())})</span>` : ''}`, '2 semanas'); });
+    nov.forEach((a) => { const k = ordem.find((k) => { const v = NT.get(a.id).get(k.id); return v != null ? v < REGRA.dev : PRI.includes(k); }); if (k) { L0(k).nov.push(a); if (NT.get(a.id).get(k.id) != null) L0(k).baixa.push(a); } });
+    // antigos: as 2 habilidades mais fracas do time
+    hab.map((k) => { const va = ant.map((a) => [a, NT.get(a.id).get(k.id)]).filter((x) => x[1] != null); return { k, m: media0(va.map((x) => x[1])), quem: va.filter((x) => x[1] < REGRA.dev).sort((a, b) => a[1] - b[1]).map((x) => x[0]) }; })
+      .filter((x) => x.m != null && x.quem.length).sort((a, b) => b.quem.length - a.quem.length || a.m - b.m).slice(0, 2).forEach((x) => L0(x.k).ant.push(...x.quem));
+    hab.filter((k) => lin.has(k)).forEach((k) => { const x = lin.get(k), l = [...x.baixa, ...x.nov.filter((a) => !x.baixa.includes(a)), ...x.ant], f = indPior(k, l), nm0 = /^trabalhar /i.test(k.nome) ? k.nome : 'Trabalhar ' + k.nome.toLowerCase();
+      if (x.baixa.length) alertaNov.push([e, k, x.baixa]);
+      add(e.id, `${x.baixa.length ? '<span class="tag co">prioridade</span> ' : ''}<b>${esc(nm0.charAt(0).toUpperCase() + nm0.slice(1))}</b>${com(l)}${x.nov.length && kind !== 'ag' ? ` <span class="mut">(novato${x.nov.length > 1 ? 's' : ''}${x.ant.length ? ': ' + ee(x.nov) : ''}${x.baixa.length ? ', nota baixa' : ''})</span>` : ''}${f ? ` <span class="mut">· foco: ${esc(f.toLowerCase())}</span>` : ''}`, '2 semanas', x.baixa.length > 0); });
   });
-  porTime(Q.esf).forEach(([e, l]) => add(e.id, `<b>Feedback de fechamento</b>${com(l)} <span class="mut">(STO escuta 2 ligações de cada e prepara)</span>`, '48h'));
+  porTime(Q.esf.filter((p) => !NOV.has(p.a.id))).forEach(([e, l]) => add(e.id, `<b>Feedback de fechamento</b>${com(l)} <span class="mut">(STO escuta 2 ligações de cada e prepara)</span>`, '48h'));
   porTime(Q.at).forEach(([e, l]) => add(e.id, `<b>Acompanhar a rotina diária</b>${com(l)}`, 'diário, 2 semanas'));
   porTime(cadAlta).forEach(([e, l]) => add(e.id, `<b>Revisar o follow-up</b>${com(l)} <span class="mut">(cadência acima de ${alerta} dias)</span>`, 'esta semana'));
   if (ocTop) { const la = Object.keys(ocAg[ocTop[0]] || {}).map((aid) => ags.find((a) => a.id === aid)).filter(Boolean);
