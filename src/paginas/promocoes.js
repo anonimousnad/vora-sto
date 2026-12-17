@@ -62,7 +62,7 @@ export async function paginaPromocoes(ctx) {
       : p.tipo === 'pote' ? `equipes; meta do dia ${p.parametros.ponto_meta} pts e alto ${p.parametros.ponto_alto} pts; agentes: quem mais colocou contas (${brl0(p.parametros.cofre_meta)} e ${brl0(p.parametros.cofre_alto)} no cofre); mínimo ${p.parametros.minimo} pts; ${p.parametros.pct_agente}% / ${p.parametros.pct_escritorio}% / ${p.parametros.pct_time}% happy hour`
       : (p.tipo === 'percentual' ? `${String(p.parametros.pct).replace('.', ',')}% sobre o valor de cada conta do período`
         : p.tipo === 'goal' ? `${brl0(p.parametros.valor)} a cada ${p.parametros.a_cada} contas (acumula)`
-        : p.tipo === 'duplas' ? `${(p.parametros.grupos || []).length} duplas · ${p.parametros.meta} contas por dupla (mínimo ${p.parametros.minimo} ${p.parametros.minimo_modo === 'algum' ? 'de pelo menos um' : 'de cada um'}) = ${brl0(p.parametros.valor)} dividido${p.parametros.bonus_valor ? ` · a dupla que mais pontuar, a partir de ${p.parametros.bonus_minimo} contas, leva +${brl0(p.parametros.bonus_valor)} dividido (empate pelo faturamento)` : ''}`
+        : p.tipo === 'duplas' ? `${(p.parametros.grupos || []).length} duplas${(p.parametros.grupos || []).filter((g) => (g.agentes || []).length !== 2 || g.meta != null || g.valor != null).map((g) => { const n = (g.agentes || []).length; return ` (${esc(g.nome)}: ${g.meta ?? Math.ceil(p.parametros.meta * n / 2)} contas = ${brl0(g.valor ?? p.parametros.valor * n / 2)} dividido${p.parametros.bonus_valor ? `, bônus proporcional` : ''})`; }).join('')} · ${p.parametros.meta} contas por dupla (mínimo ${p.parametros.minimo} ${p.parametros.minimo_modo === 'algum' ? 'de pelo menos um' : 'de cada um'}) = ${brl0(p.parametros.valor)} dividido${p.parametros.bonus_valor ? ` · a dupla que mais pontuar, a partir de ${p.parametros.bonus_minimo} contas, leva +${brl0(p.parametros.bonus_valor)} dividido (empate pelo faturamento)` : ''}`
         : p.tipo === 'manual' ? `${p.parametros.regra || 'regra livre'} · ganhadores lançados à mão`
         : (p.parametros.faixas || []).map((f) => `${f.min} contas: ${brl0(f.valor)}`).join(' · ')) + (p.alvo === 'heads' ? ' (para os heads, contas da equipe)' : p.alvo === 'closers' ? ' (para os closers, contas em que entrou como auxílio)' : '') + (p.apuracao === 'semana' ? ' · por semana' : p.apuracao === 'dia' ? ' · por dia' : '')
         + (p.pagamento === 'semanal' ? ' · folha semanal' : ' · no salário')
@@ -126,7 +126,8 @@ function formMotivo(id, acao, titulo, rotulo, render, prefixo = '', opcional = f
 }
 
 const linhaDupla = (g, i) => { const opt = (sel) => `<option value="">— escolha —</option>${(PESS.agentes || []).filter((x) => x.ativo !== false || sel === x.id).map((x) => `<option value="${x.id}" ${sel === x.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}`;
-  return `<div class="row pdl" style="gap:8px;margin-top:6px;flex-wrap:wrap"><input class="pdn" placeholder="Dupla ${i + 1}" value="${esc(g.nome || '')}" maxlength="40" style="width:130px"><select class="pda" style="flex:1;min-width:140px">${opt(g.agentes?.[0])}</select><select class="pda" style="flex:1;min-width:140px">${opt(g.agentes?.[1])}</select><button type="button" class="lgh" data-pdx aria-label="Tirar dupla">×</button></div>`; };
+  const ags = (g.agentes?.length || 0) > 2 ? g.agentes : [g.agentes?.[0], g.agentes?.[1]];   // trio (ou mais) mantém os membros e a regra própria
+  return `<div class="row pdl" style="gap:8px;margin-top:6px;flex-wrap:wrap" ${g.meta != null ? `data-meta="${+g.meta}"` : ''} ${g.valor != null ? `data-valor="${+g.valor}"` : ''}><input class="pdn" placeholder="Dupla ${i + 1}" value="${esc(g.nome || '')}" maxlength="40" style="width:130px">${ags.map((a) => `<select class="pda" style="flex:1;min-width:140px">${opt(a)}</select>`).join('')}<button type="button" class="lgh" data-pdadd title="Vira trio: meta, prêmio e bônus proporcionais">+ pessoa</button><button type="button" class="lgh" data-pdx aria-label="Tirar dupla">×</button>${g.meta != null || g.valor != null ? `<span class="sm mut" style="flex-basis:100%">Regra própria: ${g.meta ?? '—'} contas · ${g.valor != null ? brl0(g.valor) : '—'} dividido</span>` : ''}</div>`; };
 
 function formLancar(p, render) {
   const L = [...(PESS.agentes || []), ...(PESS.closers || [])].filter((x) => x.ativo !== false);
@@ -190,6 +191,7 @@ function formPromo(render, p) {
   const eqVis = () => { const w = $('#ppeqw'); if (w) w.style.display = alvoAtual() === 'closers' ? 'none' : ''; const c = $('#ppcdw'); if (c) c.style.display = alvoAtual() === 'closers' ? '' : 'none'; };
   if (!fixa) { document.querySelectorAll('[name=ppa]').forEach((r) => r.addEventListener('change', eqVis)); eqVis(); mostra(); $('#ppt')?.addEventListener('change', mostra); }
   $('#pdmais')?.addEventListener('click', () => $('#pdlist').insertAdjacentHTML('beforeend', linhaDupla({}, document.querySelectorAll('.pdl').length)));
+  $('#pdlist')?.addEventListener('click', (ev) => { const b = ev.target.closest('[data-pdadd]'); if (!b) return; const sel = b.parentElement.querySelector('.pda'); const nv = sel.cloneNode(true); nv.value = ''; b.before(nv); });
   $('#pdlist')?.addEventListener('click', (e) => { const x = e.target.closest('[data-pdx]'); if (x) x.closest('.pdl').remove(); });
   if (!fixa && !p) {   // campanha nova: diária de closers vai para a folha semanal, as outras para o salário
     const sug = () => { $('#pppag').value = alvoAtual() === 'closers' && $('#ppap').value === 'dia' ? 'semanal' : 'salario'; };
@@ -222,7 +224,8 @@ function formPromo(render, p) {
       if (tp === 'percentual') { const v = num($('#pp_pct').value); if (!(v > 0 && v <= 100)) return (err.textContent = 'Informe o percentual.'); par = { pct: v }; }
       else if (tp === 'goal') { const a = Math.round(num($('#pp_a_cada').value)), v = num($('#pp_gval').value); if (!(a >= 1) || !(v > 0)) return (err.textContent = 'Informe a quantidade de contas e o bônus.'); par = { a_cada: a, valor: v }; }
       else if (tp === 'duplas') {
-        const grupos = [...document.querySelectorAll('.pdl')].map((d, i) => ({ nome: d.querySelector('.pdn').value.trim() || `Dupla ${i + 1}`, agentes: [...d.querySelectorAll('.pda')].map((x) => x.value).filter(Boolean) })).filter((g) => g.agentes.length);
+        const grupos = [...document.querySelectorAll('.pdl')].map((d, i) => ({ nome: d.querySelector('.pdn').value.trim() || `Dupla ${i + 1}`, agentes: [...d.querySelectorAll('.pda')].map((x) => x.value).filter(Boolean),
+          ...(d.dataset.meta ? { meta: +d.dataset.meta } : {}), ...(d.dataset.valor ? { valor: +d.dataset.valor } : {}) })).filter((g) => g.agentes.length);
         if (!grupos.length) return (err.textContent = 'Cadastre ao menos uma dupla.');
         if (grupos.some((g) => new Set(g.agentes).size < 2)) return (err.textContent = 'Cada dupla precisa de duas pessoas diferentes.');
         const todos = grupos.flatMap((g) => g.agentes); if (new Set(todos).size < todos.length) return (err.textContent = 'A mesma pessoa está em mais de uma dupla.');
