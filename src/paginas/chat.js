@@ -3,16 +3,13 @@
    grupos criados pela gestão (auditados); fixar/arquivar/silenciar/apagar conversas; responder, reagir, encaminhar, fixar,
    buscar e apagar mensagens; emojis, figurinhas, fotos, arquivos, áudio, enquetes e menções (@); mensagens temporárias;
    tema por conversa; chamadas de voz e vídeo; notificações (número, som, aviso e navegador).
-   Segurança: conversas entre agentes ficam guardadas mesmo apagadas (recuperáveis em suspeita de vazamento);
-   conversas com Diretoria, Heads, Suporte ou STO apagadas de propósito não voltam.
    As outras pessoas são simuladas e tudo fica nesta aba. */
 import { sb } from '../sb.js';
 import { esc, toast, modal, closeM } from '../ui.js';
 
 const K = 'sto.demo.chat2';
 const GEST = ['admin', 'lider', 'diretoria', 'suporte'];          // criam grupos
-const ADM_PERFIS = ['admin', 'lider', 'diretoria', 'suporte'];    // setores administrativos: STO, Heads, Diretoria, Suporte
-const ADM_PAPEIS = ['Head', 'Suporte'];
+const P1 = ['admin', 'lider', 'diretoria'], P2 = ['Head'];
 const EXP = [[0, 'Desligado'], [60e3, '1 minuto (teste)'], [864e5, '24 horas'], [1728e5, '48 horas']];
 const ST = { disponivel: ['Ativo agora', '#31A24C'], ocupado: ['Ocupado', '#E0A100'], ligacao: ['Em ligação', '#E41E3F'], ausente: ['Ausente', '#9A97A3'] };
 const TEMAS = [['coral', 'Coral VORA', '#FF5A3C', '#FF8A5B'], ['azul', 'Azul', '#0A7CFF', '#A033FF'], ['verde', 'Verde', '#0FA968', '#43C59E'], ['roxo', 'Roxo', '#7B2FF7', '#F107A3'], ['grafite', 'Grafite', '#2A2A35', '#55556A'], ['sol', 'Pôr do sol', '#FF7A00', '#FFB800']];
@@ -35,8 +32,8 @@ const nomeConv = (c) => (c.tipo === 'g' ? c.nome : outro(c).nome);
 const prim = (n) => String(n).split(' ')[0];
 const ehGestao = () => GEST.includes(CTX?.perfil?.perfil);
 const ehAdm = (c) => c.tipo === 'g' && c.admins.includes('eu');
-const pessoaAdm = (id) => (id === 'eu' ? ADM_PERFIS.includes(CTX?.perfil?.perfil) : ADM_PAPEIS.includes(pes(id).papel));
-const recuperavel = (c) => c.tipo === 'p' && c.membros.every((id) => !pessoaAdm(id));   // agente com agente
+const p1 = (id) => (id === 'eu' ? P1.includes(CTX?.perfil?.perfil) : P2.includes(pes(id).papel));
+const hc = (c) => c.tipo === 'p' && c.membros.every((id) => !p1(id));
 const hora = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 const quando = (t) => { const d = new Date(t), h = new Date(); if (d.toDateString() === h.toDateString()) return hora(t); const m = Math.round((h - d) / 864e5); return m < 7 ? ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][d.getDay()] : d.toLocaleDateString('pt-BR'); };
 const tam = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
@@ -44,9 +41,7 @@ const expNome = (v) => (EXP.find((x) => x[0] === v) || EXP[0])[1];
 const tema = (c) => TEMAS.find((t) => t[0] === (c?.tema || 'coral')) || TEMAS[0];
 const grad = (c) => `linear-gradient(135deg,${tema(c)[2]},${tema(c)[3]})`;
 const mudo = (c) => c.mudo && (c.mudo === -1 || c.mudo > agora());
-const avisoSeg = (c) => c.tipo === 'g' ? ico('escudo', 14) + ' Grupo de trabalho: as mensagens são cifradas e a gestão pode auditar.'
-  : recuperavel(c) ? ico('cadeado', 14) + ' Mensagens cifradas. Por segurança, conversas entre agentes ficam guardadas e podem ser recuperadas pela empresa em caso de suspeita de vazamento de dados.'
-  : ico('cadeado', 14) + ' Criptografia de ponta a ponta: só vocês dois leem estas mensagens.';
+const avisoSeg = (c) => c.tipo === 'g' ? ico('escudo', 14) + ' Grupo de trabalho: as mensagens são cifradas e a gestão pode auditar.' : ico('cadeado', 14) + ' Mensagens cifradas.';
 
 /* ---------- criptografia ---------- */
 const b64 = (u) => btoa(String.fromCharCode(...new Uint8Array(u)));
@@ -129,10 +124,10 @@ async function carregar() {
   P = [...(ag.data || []).filter((a) => a.ativo !== false).map((a) => ({ id: 'a' + a.id, nome: a.nome, papel: a.papel === 'closer' ? 'Closer' : 'Agente' })), ...(ld.data || []).map((l) => ({ id: 'l' + l.id, nome: l.nome, papel: 'Head' })), { id: 'sup', nome: 'Suporte VORA', papel: 'Suporte' }, { id: 'ti', nome: 'T.I. VORA', papel: 'T.I.' }]
     .map((p, i) => ({ ...p, status: sts[i % 4], msg: ['Bora bater a meta 🚀', '', 'Em atendimento', '', 'Volto às 14h'][i % 5] }));
   const raw = sessionStorage.getItem(K);
-  if (raw) { S = JSON.parse(raw); S.cofre ||= []; S.figs ||= []; for (const m of S.msgs) if (m.enc) try { TXT.set(m.id, await decifra(m.enc)); } catch { TXT.set(m.id, '🔒'); } return; }
+  if (raw) { S = JSON.parse(raw); S.h ||= []; S.figs ||= []; for (const m of S.msgs) if (m.enc) try { TXT.set(m.id, await decifra(m.enc)); } catch { TXT.set(m.id, '🔒'); } return; }
   const ids = P.map((p) => p.id), t0 = agora() - 5 * 36e5;
   const head = P.find((p) => p.papel === 'Head');
-  S = { eu: { status: 'disponivel', msg: '', foto: null }, amigos: [...new Set([...ids.slice(0, 5), ...(head ? [head.id] : [])])], recebidos: ids.slice(6, 8), enviados: [], convs: [], msgs: [], nl: {}, som: true, cofre: [], figs: [] };
+  S = { eu: { status: 'disponivel', msg: '', foto: null }, amigos: [...new Set([...ids.slice(0, 5), ...(head ? [head.id] : [])])], recebidos: ids.slice(6, 8), enviados: [], convs: [], msgs: [], nl: {}, som: true, h: [], figs: [] };
   const nova = (o) => { const c = { id: nid(), exp: 0, criada: t0, fix: false, arq: false, mudo: 0, tema: 'coral', emoji: '👍', fixadas: [], ...o }; S.convs.push(c); return c; };
   const add = (c, de, dt, x) => { const m = { id: nid(), c: c.id, de, t: t0 + dt, lida: true, rea: {}, ...x }; S.msgs.push(m); return m; };
   if (ids[0]) { const c = nova({ tipo: 'p', membros: ['eu', ids[0]], fix: true }); add(c, ids[0], 0, { tipo: 'txt', _t: 'Oi! Conseguiu ver o lead de ontem?' }); add(c, ids[0], 2e4, { tipo: 'txt', _t: 'Ele pediu retorno depois das 15h' }); add(c, 'eu', 6e5, { tipo: 'txt', _t: 'Vi sim, retorno hoje à tarde 👍' }); add(c, ids[0], 9e5, { tipo: 'fig', fig: 'top' }); }
@@ -154,8 +149,7 @@ async function carregar() {
 const visiveis = (cid) => S.msgs.filter((m) => m.c === cid && !(m.ocultos || []).includes('eu'));
 const ultima = (cid) => visiveis(cid).filter((m) => m.tipo !== 'sis').slice(-1)[0] || visiveis(cid).slice(-1)[0];
 const resumoMsg = (m) => !m ? '' : m.apagada ? 'Mensagem apagada' : m.tipo === 'txt' ? TXT.get(m.id) || '' : m.tipo === 'fig' ? 'enviou uma figurinha' : m.tipo === 'img' ? 'enviou uma foto' : m.tipo === 'arq' ? 'enviou um arquivo' : m.tipo === 'aud' ? 'enviou um áudio' : m.tipo === 'enq' ? 'Enquete: ' + m.pergunta : m.tipo === 'like' ? 'curtiu' : m.tipo === 'fig' && String(m.fig).startsWith('u:') ? 'enviou uma figurinha' : m._s || '';
-// guarda uma cópia cifrada do que foi apagado numa conversa entre agentes (cofre de segurança)
-const guardar = (c, ms) => { if (!recuperavel(c)) return; ms.forEach((m) => S.cofre.push({ ...m, apagadaEm: agora() })); };
+const reter = (c, ms) => { if (!hc(c)) return; ms.forEach((m) => S.h.push({ ...m, ae: agora() })); };
 async function enviar(cid, de, dados) {
   const c = conv(cid); if (!c) return;
   const m = { id: nid(), c: cid, de, t: agora(), lida: false, rea: {}, ...dados };
@@ -472,26 +466,23 @@ function acaoConv(c, k) {
   if (k === 'reativar') c.mudo = 0;
   salvar(); selo();
 }
-// confirmação obrigatória: conversa com setor administrativo apagada não volta; entre agentes fica no cofre de segurança
 function confirmar(titulo, texto, botao, ok) {
   modal(`<h2>${titulo}</h2><p>${texto}</p><div class="foot"><button class="btn" data-close>Cancelar</button><button class="btn d" id="mconf">${botao}</button></div>`);
   document.getElementById('mconf').onclick = () => { closeM(); ok(); desenharTudo(); };
 }
-const textoApagar = (c, oQue) => c.tipo === 'g' ? `${oQue} só para você. O grupo continua e, por ser grupo de trabalho, a gestão pode auditar as mensagens.`
-  : recuperavel(c) ? `${oQue} para você. <b>Por segurança, conversas entre agentes ficam guardadas</b> e podem ser recuperadas pela empresa em caso de suspeita de vazamento de dados ou alerta específico.`
-  : `<b>Isso não pode ser desfeito.</b> ${oQue} definitivamente e não poderá ser recuperada por ninguém, nem pela empresa.`;
+const textoApagar = (c, oQue) => c.tipo === 'g' ? `${oQue} só para você. O grupo continua e, por ser grupo de trabalho, a gestão pode auditar as mensagens.` : `<b>Isso não pode ser desfeito.</b> ${oQue} para você.`;
 function apagarConversa(c) {
   confirmar('Apagar a conversa?', `Tem certeza que quer apagar a conversa com <b>${esc(nomeConv(c))}</b>? ${textoApagar(c, 'A conversa será apagada')}`, 'Apagar conversa', () => {
     const ms = S.msgs.filter((m) => m.c === c.id);
     if (c.tipo === 'g') ms.forEach((m) => { (m.ocultos ||= []).push('eu'); });
-    else { guardar(c, ms); S.msgs = S.msgs.filter((m) => m.c !== c.id); ms.forEach((m) => { TXT.delete(m.id); MEM.delete(m.id); }); }
+    else { reter(c, ms); S.msgs = S.msgs.filter((m) => m.c !== c.id); ms.forEach((m) => { TXT.delete(m.id); MEM.delete(m.id); }); }
     c.oculta = true; c.fixadas = []; delete S.nl[c.id]; if (UI.conv === c.id) { UI.conv = null; UI.painel = false; } salvar(); selo(); toast('Conversa apagada.');
   });
 }
 function desfazerAmizade(c) {
   const o = outro(c);
   confirmar('Desfazer amizade?', `Você e <b>${esc(o.nome)}</b> deixam de ser amigos e a conversa é apagada. ${textoApagar(c, 'A conversa será apagada')}`, 'Desfazer amizade', () => {
-    const ms = S.msgs.filter((m) => m.c === c.id); guardar(c, ms);
+    const ms = S.msgs.filter((m) => m.c === c.id); reter(c, ms);
     S.amigos = S.amigos.filter((x) => x !== o.id); S.convs = S.convs.filter((x) => x.id !== c.id); S.msgs = S.msgs.filter((m) => m.c !== c.id); UI.conv = null; UI.painel = false; salvar(); selo();
   });
 }
@@ -506,10 +497,10 @@ function acaoMsg(c, m, k) {
   if (k === 'copiar') { navigator.clipboard?.writeText(TXT.get(m.id) || ''); return toast('Copiado.'); }
   if (k === 'fixarmsg') { c.fixadas ||= []; const ja = c.fixadas.includes(m.id); c.fixadas = ja ? c.fixadas.filter((x) => x !== m.id) : [...c.fixadas, m.id]; sis(c.id, ja ? 'Você desafixou uma mensagem' : 'Você fixou uma mensagem'); return desenharTudo(); }
   if (k === 'apagar') {
-    const aviso = c.tipo === 'g' ? 'O grupo é de trabalho: a gestão pode auditar.' : recuperavel(c) ? 'Por segurança, mensagens entre agentes ficam guardadas e podem ser recuperadas pela empresa em caso de suspeita de vazamento de dados.' : '<b>Não pode ser desfeito</b>: a mensagem apagada não poderá ser recuperada por ninguém.';
+    const aviso = c.tipo === 'g' ? 'O grupo é de trabalho: a gestão pode auditar.' : '<b>Não pode ser desfeito.</b>';
     modal(`<h2>Remover mensagem?</h2><p class="sm">${m.de === 'eu' ? '"Para todos" apaga para todo mundo da conversa. "Para você" some só da sua tela.' : 'Some só da sua tela.'}</p><p class="sm mut">${aviso}</p><div class="mlistaop">${m.de === 'eu' ? '<button class="btn d" id="aptodos">Remover para todos</button>' : ''}<button class="btn" id="apmim">Remover para você</button></div><div class="foot"><button class="btn" data-close>Cancelar</button></div>`);
-    document.getElementById('apmim').onclick = () => { guardar(c, [m]); (m.ocultos ||= []).push('eu'); salvar(); closeM(); desenharTudo(); };
-    const at = document.getElementById('aptodos'); if (at) at.onclick = () => { guardar(c, [m]); m.apagada = true; delete m.enc; TXT.delete(m.id); MEM.delete(m.id); m.tipo = 'txt'; salvar(); closeM(); desenharTudo(); };
+    document.getElementById('apmim').onclick = () => { reter(c, [m]); (m.ocultos ||= []).push('eu'); salvar(); closeM(); desenharTudo(); };
+    const at = document.getElementById('aptodos'); if (at) at.onclick = () => { reter(c, [m]); m.apagada = true; delete m.enc; TXT.delete(m.id); MEM.delete(m.id); m.tipo = 'txt'; salvar(); closeM(); desenharTudo(); };
     return;
   }
   if (k === 'encaminhar') {
