@@ -49,6 +49,28 @@ function cardResumo(f) {
   <div class="fbf"><span>${f.status === 'aplicado' ? 'Aplicado por ' + esc(quem(f.atribuido_a)) : 'Aplicar: ' + esc(quem(f.atribuido_a))}</span><span>${f.aplicado_em ? fdt(f.aplicado_em) : f.prazo ? 'prazo ' + fdt(f.prazo) : ''}</span></div></button>`;
 }
 
+/* um card por feedback em grupo / alinhamento do time (cada agente tem a sua linha no banco) */
+const rotGrupo = (g) => (g?.tipo === 'time' ? 'Alinhamento do time' : `Em grupo · ${g?.n || ''} agentes`);
+function cardGrupo(l) {
+  const f = l[0], c = f.conteudo || {}, ab = l.filter((x) => x.status !== 'aplicado'), venc = ab.some((x) => status(x) === 'Vencido');
+  const s = ab.length ? (venc ? 'Vencido' : 'Pendente') : 'Aplicado';
+  const nomes = l.map((x) => AG(x.agente_id)?.nome).filter(Boolean);
+  return `<button class="fbc mdl reg ${s === 'Vencido' ? 'venc' : s === 'Pendente' ? 'pend' : ''}" data-fbgrupo="${c.grupo.id}"><div class="fbh"><span class="av">${l.length}</span><div><b>${esc(rotGrupo(c.grupo))}</b><small>${fdy(f.criado_em.slice(0, 10))} · por ${esc(c.reg || '')}</small></div>${stag(s)}</div>
+  <div class="fs"><div class="lbl">${esc(f.titulo)}</div>${topicosHtml(c)}</div>
+  <div class="fs"><p class="c2 sm mut">${esc(nomes.join(', '))}</p></div>
+  <div class="fbf"><span>${ab.length ? 'Aplicar: ' + esc(quem(f.atribuido_a)) : 'Aplicado por ' + esc(quem(f.atribuido_a))}</span><span>${ab.length ? (l.length - ab.length ? `${l.length - ab.length} de ${l.length} aplicados · ` : '') + (f.prazo ? 'aplicar até ' + diaSP(f.prazo) : '') : f.aplicado_em ? fdt(f.aplicado_em) : ''}</span></div></button>`;
+}
+function detalheGrupo(ctx, gid) {
+  const l = D.feedbacks.filter((x) => x.conteudo?.grupo?.id === gid && x.status !== 'cancelado'); if (!l.length) return;
+  const f = l[0], c = f.conteudo, ab = l.filter((x) => x.status === 'pendente');
+  const pode = ab.length && podeConfirmar(ctx, f), admin = ctx.perfil.perfil === 'admin';
+  modal(`<div class="card fb"><div class="row" style="margin-bottom:12px"><span class="av" style="width:44px;height:44px">${l.length}</span><div><h2 style="margin:0">${esc(rotGrupo(c.grupo))}</h2><div class="sm mut">${esc(EQ(eqDe(AG(f.agente_id)))?.nome || '')}</div></div></div>
+  <dl class="meta"><dt>Registrado por</dt><dd>${esc(c.reg || '')} em ${fdt(f.criado_em)}</dd><dt>${ab.length ? 'Atribuído a' : 'Aplicado por'}</dt><dd>${esc(quem(f.atribuido_a))}</dd>${ab.length && f.prazo ? `<dt>Aplicar até</dt><dd>${diaSP(f.prazo)}</dd>` : ''}</dl>
+  <div style="margin-top:16px"><div class="sec"><div class="lbl">${esc(f.titulo)}</div>${topicosHtml(c) || '<p class="sm mut">Sem tópicos.</p>'}</div>
+  <div class="sec"><div class="lbl">Agentes</div><div class="list">${l.map((x) => `<div class="li"><span class="av">${esc(ini(AG(x.agente_id)?.nome || '?'))}</span><div class="tx"><b class="sm">${esc(AG(x.agente_id)?.nome || '')}</b>${x.observacao_aplicacao ? `<div class="sm mut">${esc(x.observacao_aplicacao)}</div>` : ''}</div>${stag(status(x))}${x.status === 'pendente' && podeConfirmar(ctx, x) ? `<button class="btn s" data-fba="${x.id}">Confirmar só este</button>` : ''}</div>`).join('')}</div></div></div>
+  ${pode || (admin && ab.length) ? `<div class="foot">${admin ? `<button class="btn" data-fbgc="${gid}">Cancelar</button>` : ''}${pode ? `<button class="btn p" data-fbga="${gid}">Confirmar aplicação para todos (${ab.length})</button>` : ''}</div>` : ''}</div>`, true);
+}
+
 export async function paginaFeedbacks(ctx) {
   try { await carregar(); } catch (e) { return `<div class="card">Não foi possível carregar os feedbacks: ${esc(e.message)}</div>`; }
   const novo = ['admin', 'lider', 'closer'].includes(ctx.perfil.perfil);
@@ -70,9 +92,12 @@ export async function paginaFeedbacks(ctx) {
     return `<div class="top"><div><h1>Feedbacks</h1><div class="sub">Abra o painel da equipe para ver os cards, ou clique num agente para abrir a ficha. <span class="fqd" style="position:static;display:inline-block;vertical-align:middle;margin:0 4px 0 6px"></span>precisa de atenção.</div></div><div class="ctrls">${novo ? `<button class="btn p" id="novofb">${ctx.perfil.perfil === 'admin' ? 'Novo card' : 'Registrar feedback'}</button>` : ''}</div></div><div class="grid g2" style="align-items:start">${cards}</div>`;
   }
   const e = EQ(UI.team);
-  const fs = ativos.filter((f) => eqDe(AG(f.agente_id)) === UI.team);
+  const fsT = ativos.filter((f) => eqDe(AG(f.agente_id)) === UI.team);
+  const fs = fsT.filter((f) => !f.conteudo?.grupo);
   const pri = (f) => (status(f) === 'Vencido' ? 0 : 1);
   const grupos = {}; for (const f of fs) (grupos[f.agente_id] ??= []).push(f);
+  const emGrupo = {}; for (const f of fsT.filter((x) => x.conteudo?.grupo)) (emGrupo[f.conteudo.grupo.id] ??= []).push(f);
+  const gruposH = Object.values(emGrupo).sort((a, b) => b[0].criado_em.localeCompare(a[0].criado_em)).map(cardGrupo).join('');
   const blocos = Object.entries(grupos).map(([id, l]) => {
     const v = l.filter((f) => status(f) === 'Vencido').length, p = l.filter((f) => status(f) === 'Pendente').length, ap = l.filter((f) => f.status === 'aplicado').length;
     const ult = l.map((f) => f.criado_em).sort().pop();
@@ -87,11 +112,12 @@ export async function paginaFeedbacks(ctx) {
     return `<div class="li"><span class="av">${esc(ini(AG(x.agente_id)?.nome || '?'))}</span><div class="tx"><div class="row"><b>${esc(AG(x.agente_id)?.nome || '')}</b><span class="tag ln">${card ? 'Card pedido pelo head' : 'Acompanhamento pedido'}</span></div><div class="sm">${esc(x.texto)}</div><div class="sm mut">${card ? 'para o STO' : 'para ' + esc(quem(x.para))}${x.prazo ? ` · prazo ${fdy(x.prazo)}${venc ? ' <span class="tag co">vencido</span>' : ''}` : ''}</div></div>
     <div class="ac">${card ? (admin ? `<button class="btn s p" data-prep="${x.id}">Preparar card</button><button class="btn s" data-scancel="${x.id}">Recusar</button>` : '<span class="tag ln">Aguardando o STO</span>') : `${minha(ctx) === x.para || admin ? `<button class="btn s p" data-acomp="${x.id}">Registrar acompanhamento</button>` : ''}${admin ? `<button class="btn s" data-scancel="${x.id}">Cancelar</button>` : ''}`}</div></div>`;
   }).join('');
-  const pend = fs.filter((f) => f.status !== 'aplicado').length, apl = fs.filter((f) => f.status === 'aplicado').length;
+  const pend = fsT.filter((f) => f.status !== 'aplicado').length, apl = fsT.filter((f) => f.status === 'aplicado').length;
   return `${fixo ? '' : `<div style="margin-bottom:14px"><button class="btn s" data-fbteam="">${ic('chev', 16)} Todas as equipes</button></div>`}
   <div class="top"><div><h1>Feedbacks · ${esc(e?.nome || '')}</h1><div class="sub">${pend} em aberto · ${apl} aplicados</div></div><div class="ctrls">${novo ? `<button class="btn p" id="novofb">${ctx.perfil.perfil === 'admin' ? 'Novo card' : 'Registrar feedback'}</button>` : ''}</div></div>
   ${fixo && agentesH(UI.team) ? `<div class="card mb">${agentesH(UI.team)}</div>` : ''}
-  ${blocos.length ? blocos.map((b) => b.html).join('') : '<div class="card mb"><div class="empty">Nenhum card criado para esta equipe.</div></div>'}
+  ${gruposH ? `<details class="agb" data-agb="_grupos" ${UI.open._grupos !== false ? 'open' : ''}><summary><b>Alinhamentos do time e feedbacks em grupo</b><span class="sp"></span><span class="sm mut">${Object.keys(emGrupo).length}</span></summary><div class="fbg">${gruposH}</div></details>` : ''}
+  ${blocos.length ? blocos.map((b) => b.html).join('') : gruposH ? '' : '<div class="card mb"><div class="empty">Nenhum card criado para esta equipe.</div></div>'}
   <details class="card sold" ${UI.solOpen ? 'open' : ''}><summary><b>Solicitações</b> <span class="sm mut">${sol.length ? sol.length + ' em aberto' : 'nenhuma em aberto'}</span><span class="sp"></span>${['lider', 'closer'].includes(ctx.perfil.perfil) ? '<button class="btn s" id="pedircard">Pedir card</button>' : ''}${admin || ctx.perfil.perfil === 'diretoria' ? '<button class="btn s" id="pediracomp">Pedir acompanhamento</button>' : ''}</summary>${sol.length ? `<div class="list">${solH}</div>` : '<div class="empty">Nenhuma solicitação em aberto.</div>'}</details>`;
 }
 
@@ -188,9 +214,12 @@ function formRegistro(ctx, render) {
   const ags = D.agentes.filter((a) => (a.papel === 'agente' || (a.papel === 'closer' && a.escopo_equipe_id && a.id !== ctx.perfil.agente_id)) && a.ativo && (!meuEq || eqDe(a) === meuEq) && (!UI.team || eqDe(a) === UI.team));
   const atr = [...D.liderancas.filter((l) => l.ativo).map((l) => ['lid:' + l.id, l.nome + ' (head)']), ...D.agentes.filter((a) => a.papel === 'closer' && a.ativo).map((a) => ['clo:' + a.id, a.nome + ' (closer)']), ['sto', 'STO']];
   modal(`<h2>Registrar feedback</h2><form class="form" id="ffr">
-  <div class="fr"><label class="f">Agente<select id="frag" required><option value="">Escolher</option>${ags.map((a) => `<option value="${a.id}">${esc(a.nome)}${a.papel === 'closer' ? ' (closer)' : ''}</option>`).join('')}</select></label>
+  <div class="f"><span style="display:block;margin-bottom:6px">Para quem</span><div class="seg" id="frpara" style="width:max-content;max-width:100%;flex-wrap:wrap"><button type="button" class="on" data-p="um">Um agente</button><button type="button" data-p="grupo">Grupo de agentes</button><button type="button" data-p="time">Time todo · alinhamento</button></div></div>
+  <div class="fr"><label class="f" id="fragw">Agente<select id="frag"><option value="">Escolher</option>${ags.map((a) => `<option value="${a.id}">${esc(a.nome)}${a.papel === 'closer' ? ' (closer)' : ''}</option>`).join('')}</select></label>
   <label class="f">Atribuído a<select id="fratr">${atr.map(([k, v]) => `<option value="${k}" ${k === eu ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label></div>
-  <label class="f">Título<input id="frtit" required maxlength="120" placeholder="Ex.: Contorno da objeção de preço"></label>
+  <div class="f" id="frgw" hidden><span style="display:block;margin-bottom:6px">Agentes do grupo</span><div class="chips">${ags.map((a) => `<label class="chip nb"><input type="checkbox" class="frg" value="${a.id}"> ${esc(a.nome)}${a.papel === 'closer' ? ' (closer)' : ''}</label>`).join('')}</div></div>
+  <div class="note" id="frtw" hidden>Vai para os ${ags.length} agentes da equipe. Cada um vê o alinhamento nos próprios feedbacks.</div>
+  <label class="f">Título<input type="text" id="frtit" required maxlength="120" placeholder="Ex.: Contorno da objeção de preço"></label>
   <label class="f">Tópicos (um por linha)<textarea id="frtop" rows="5" required placeholder="Ouvir a objeção até o fim&#10;Confirmar com o cliente o que entendeu&#10;Comparar valor, não preço"></textarea></label>
   <div class="f"><span>Situação</span><div class="row" style="gap:16px;flex-wrap:wrap">
     <label class="row sm" style="gap:6px"><input type="radio" name="frst" value="aplicado" checked> Já foi aplicado</label>
@@ -198,6 +227,13 @@ function formRegistro(ctx, render) {
   <label class="f" id="frdw" hidden>Data a aplicar<input type="date" id="frdt" value="${today()}"></label>
   <div class="err" id="frerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
   document.querySelectorAll('input[name="frst"]').forEach((r) => r.addEventListener('change', () => { $('#frdw').hidden = document.querySelector('input[name="frst"]:checked').value !== 'pendente'; }));
+  let para = 'um';
+  $('#frpara').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-p]'); if (!b) return; para = b.dataset.p;
+    $('#frpara').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+    $('#fragw').hidden = para !== 'um'; $('#frgw').hidden = para !== 'grupo'; $('#frtw').hidden = para !== 'time';
+    if (para === 'time' && !$('#frtit').value) $('#frtit').placeholder = 'Ex.: Alinhamento da semana';
+  });
   $('#ffr').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const btn = ev.target.querySelector('button.p'), err = $('#frerr');
@@ -206,17 +242,22 @@ function formRegistro(ctx, render) {
     const aplicado = document.querySelector('input[name="frst"]:checked').value === 'aplicado', dt = $('#frdt').value;
     if (!aplicado && !dt) return (err.textContent = 'Escolha a data a aplicar.');
     const titulo = $('#frtit').value.trim(), atrib = $('#fratr').value, agora = new Date();
+    const ids = para === 'um' ? [$('#frag').value].filter(Boolean) : para === 'time' ? ags.map((a) => a.id) : [...document.querySelectorAll('.frg:checked')].map((x) => x.value);
+    if (!ids.length) return (err.textContent = para === 'um' ? 'Escolha o agente.' : para === 'grupo' ? 'Marque pelo menos um agente.' : 'Nenhum agente ativo na equipe.');
+    const grupo = para === 'um' ? null : { id: crypto.randomUUID(), tipo: para, n: ids.length, equipe: meuEq || UI.team || null };
     btn.disabled = true;
-    const reg = {
-      agente_id: $('#frag').value, titulo, atribuido_a: atrib,
+    const regs = ids.map((agente_id) => ({
+      agente_id, titulo, atribuido_a: atrib,
       responsavel_tipo: atrib === 'sto' ? 'sto' : atrib.startsWith('lid:') ? 'lider' : 'closer',
-      conteudo: { modelo: 'registro', tipo: titulo, topicos, ideia: topicos.join(' · '), origem: ctx.perfil.perfil === 'lider' ? 'lider' : 'closer', reg: ctx.perfil.nome },
+      conteudo: { modelo: 'registro', tipo: titulo, topicos, ideia: topicos.join(' · '), origem: ctx.perfil.perfil === 'lider' ? 'lider' : 'closer', reg: ctx.perfil.nome, ...(grupo ? { grupo } : {}) },
       status: aplicado ? 'aplicado' : 'pendente', prazo: aplicado ? null : new Date(dt + 'T23:59:00-03:00').toISOString(),
       aplicado_em: aplicado ? agora.toISOString() : null, aplicado_por: aplicado ? ctx.perfil.id : null, criado_por: ctx.perfil.id,
-    };
-    const { error } = await sb.from('feedbacks').insert(reg);
+    }));
+    const { error } = await sb.from('feedbacks').insert(regs);
     if (error) { btn.disabled = false; return (err.textContent = error.message); }
-    closeM(); UI.open[reg.agente_id] = true; await render(); toast(aplicado ? 'Feedback registrado como aplicado.' : `Feedback registrado para aplicar até ${fdy(dt)}.`);
+    closeM(); if (!grupo) UI.open[ids[0]] = true; await render();
+    const quem2 = grupo ? (grupo.tipo === 'time' ? 'Alinhamento do time' : `Feedback em grupo (${ids.length} agentes)`) : 'Feedback';
+    toast(aplicado ? `${quem2} registrado como aplicado.` : `${quem2} registrado para aplicar até ${fdy(dt)}.`);
   });
 }
 
@@ -249,6 +290,22 @@ export async function acoesFeedbacks(e, ctx, render) {
   if (bt.id === 'novofb') return ctx.perfil.perfil === 'admin' ? formNovo(ctx, render) : formRegistro(ctx, render);
   if (bt.id === 'pedircard') { e.preventDefault(); return formSolic(ctx, render, 'card'); }
   if (bt.id === 'pediracomp') { e.preventDefault(); return formSolic(ctx, render, 'acomp'); }
+  if (bt.dataset.fbgrupo) return detalheGrupo(ctx, bt.dataset.fbgrupo);
+  if (bt.dataset.fbga || bt.dataset.fbgc) {
+    const gid = bt.dataset.fbga || bt.dataset.fbgc, ids = D.feedbacks.filter((x) => x.conteudo?.grupo?.id === gid && x.status === 'pendente').map((x) => x.id);
+    if (bt.dataset.fbgc) {
+      modal('<h2>Cancelar para todos?</h2><p>Os registros ainda não aplicados ficam no histórico como cancelados.</p><div class="foot"><button class="btn" data-close>Voltar</button><button class="btn p" id="okgc">Cancelar</button></div>');
+      $('#okgc').onclick = async () => { const { error } = await sb.from('feedbacks').update({ status: 'cancelado' }).in('id', ids); closeM(); if (error) return toast(error.message); render(); };
+      return;
+    }
+    modal(`<h2>Confirmar aplicação</h2><p class="sm">Para os ${ids.length} agentes que ainda estão pendentes.</p><form class="form" id="fgap"><label class="f">Observação (opcional)<textarea id="gapo" rows="3"></textarea></label><div class="foot"><button type="button" class="btn" data-close>Voltar</button><button class="btn p">Confirmar</button></div></form>`);
+    $('#fgap').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const { error } = await sb.from('feedbacks').update({ status: 'aplicado', aplicado_em: new Date().toISOString(), aplicado_por: ctx.perfil.id, observacao_aplicacao: $('#gapo').value.trim() || null }).in('id', ids);
+      closeM(); if (error) return toast(error.message); render(); toast('Aplicação confirmada para todos.');
+    });
+    return;
+  }
   if (bt.dataset.fbopen) { const f = D.feedbacks.find((x) => x.id === bt.dataset.fbopen); return modal(await cardCompleto(ctx, f), true); }
   if (bt.dataset.fba) {
     const f = D.feedbacks.find((x) => x.id === bt.dataset.fba);
