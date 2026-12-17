@@ -1390,3 +1390,11 @@ details.km .kmm .km-perigo{color:var(--co,#e5533c)}
 .mcbar button,.mcadd{color:#fff}.mcbar .off{background:#fff;color:#18191A}
 .mibts span{color:#050505}
 .mic .mi{width:22px;height:22px}.mcirc .mi{color:#050505}
+.mcpalco{position:relative;flex:1;min-height:0;margin:0 24px;border-radius:14px;overflow:hidden;background:#000;display:flex;align-items:center;justify-content:center}
+.mcpalco video{width:100%;height:100%;object-fit:contain}
+.mcbadge{position:absolute;top:12px;left:12px;background:rgba(0,0,0,.65);color:#fff;border-radius:20px;padding:6px 8px 6px 12px;font-size:13px;display:flex;align-items:center;gap:8px}
+.mcbadge button{border:0;background:#E41E3F;color:#fff;border-radius:14px;padding:4px 10px;font-weight:600;cursor:pointer}
+.mcgrid.faixa{flex:none;padding:12px 24px;gap:10px}.mcgrid.faixa .mct{width:150px;height:110px;gap:2px}.mcgrid.faixa .mct small{display:none}.mcgrid.faixa .mct b{font-size:12px}
+.mcme .mcmeav{display:none}.mcme.semcam .mcmeav{display:block}.mcme.semcam video{display:none}
+.mcme .mcmudo{position:absolute;right:8px;bottom:8px;width:24px;height:24px;border-radius:50%;background:#E41E3F;color:#fff;display:none;align-items:center;justify-content:center}.mcme.mudo .mcmudo{display:flex}
+.mcbar .ativo{background:#31A24C}
