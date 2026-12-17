@@ -15,7 +15,9 @@ const CURTO = { entrada: 'Entrada', almoco_saida: 'Almoço', almoco_volta: 'Volt
 const PADRAO = { entrada: '10:00', almoco_saida: '13:00', almoco_volta: '14:00', pausa_saida: '17:00', pausa_volta: '17:10', saida: '19:00', almoco_min: 60, pausa_min: 10, jornada_min: 480, jornada_sabado_min: 270, tolerancia_atrasos: 2, tolerancia_pausas: 2 };
 const JUST = ['Atestado', 'Férias', 'Folga', 'Feriado', 'Afastamento', 'Falta justificada', 'Falta'];
 // sábado tem horário reduzido: sem pausa (4 batidas) e jornada própria (padrão 9h às 14h com 30 min de almoço = 4h30)
-export const tiposDoDia = (dia) => (dow(dia) === 6 ? TIPOS.filter(([k]) => !k.startsWith('pausa')) : TIPOS);
+// heads e STO não têm a pausa de 10 min obrigatória: só entrada, almoço, volta e saída
+const SEM_PAUSA = new Set(['lider', 'admin']);
+export const tiposDoDia = (dia, perfil) => (dow(dia) === 6 || SEM_PAUSA.has(perfil) ? TIPOS.filter(([k]) => !k.startsWith('pausa')) : TIPOS);
 const jornadaDo = (dia, cfg) => (dow(dia) === 6 ? cfg.jornada_sabado_min ?? 270 : cfg.jornada_min);
 const nomeTipo = (t) => TIPOS.find(([k]) => k === t)?.[1] || t;
 const UI = lembrar('ponto', { mes: null, aba: 'hoje', pessoa: '' }, ['mes', 'aba', 'pessoa']);
@@ -87,7 +89,7 @@ async function config() {
 /* justificativa do dia: para todos, para a conta ou para o agente (quem não tem conta) */
 function justDe(J, pid, dia, agenteId = null) { return J.find((j) => ((!j.perfil_id && !j.agente_id) || j.perfil_id === pid || (agenteId && j.agente_id === agenteId)) && j.inicio <= dia && j.fim >= dia)?.tipo || null; }
 
-export function analisarDia(dia, B, just, expediente, cfg, hoje = today()) {
+export function analisarDia(dia, B, just, expediente, cfg, hoje = today(), perfil = null) {
   const nb = Object.keys(B).length;
   if (just && just !== 'Falta') return { st: just, cls: 'ln', abonado: true, nb };
   if (just === 'Falta' || (!nb && expediente && dia < hoje)) return { st: 'Falta', cls: 'co', falta: true, nb };
@@ -97,7 +99,7 @@ export function analisarDia(dia, B, just, expediente, cfg, hoje = today()) {
   const atraso = ent != null ? Math.max(0, ent - minStr(cfg.entrada)) : 0;
   const alm = as != null && av != null ? av - as : null, pau = ps != null && pv != null ? pv - ps : null;
   const estAlm = alm != null ? Math.max(0, alm - cfg.almoco_min) : 0, estPau = pau != null ? Math.max(0, pau - cfg.pausa_min) : 0;
-  const req = tiposDoDia(dia).length, incompleto = nb < req && dia < hoje;
+  const req = tiposDoDia(dia, perfil).length, incompleto = nb < req && dia < hoje;
   let trab = null, saldo = null;
   if (ent != null && sa != null) { trab = sa - ent - (alm ?? cfg.almoco_min) - Math.max(0, (pau ?? cfg.pausa_min) - cfg.pausa_min); saldo = trab - jornadaDo(dia, cfg); }
   const st = incompleto ? 'Incompleto' : atraso ? 'Atraso' : estAlm || estPau ? 'Estourou' : nb < req ? 'Em andamento' : 'Completo';
@@ -106,13 +108,13 @@ export function analisarDia(dia, B, just, expediente, cfg, hoje = today()) {
 
 /* dias do período de uma pessoa: expediente, dias com batida dela ou com justificativa */
 /* semConta: quem não bate ponto no sistema só tem falta quando ela é lançada à mão */
-export function analisarPeriodo(pid, ini, fim, BAT, J, EXP, cfg, { agenteId = null, semConta = false } = {}) {
+export function analisarPeriodo(pid, ini, fim, BAT, J, EXP, cfg, { agenteId = null, semConta = false, perfil = null } = {}) {
   const hoje = today(), dias = [], tot = { atrasos: 0, minAtraso: 0, estouros: 0, faltas: 0, incompletos: 0, saldo: 0, trab: 0, dias: 0 };
   const minhas = {}; for (const b of BAT) if (b.perfil_id === pid) (minhas[b.dia] ??= {})[b.tipo] = b;
   for (let d = DESDE && DESDE > ini ? DESDE : ini; d <= fim && d <= hoje; d = addD(d, 1)) {
     const B = minhas[d] || {}, just = justDe(J, pid, d, agenteId), exp = !semConta && EXP.has(d);
     if (dow(d) === 0 && !Object.keys(B).length) continue;
-    const r = analisarDia(d, B, just, exp, cfg, hoje); if (!r) continue;
+    const r = analisarDia(d, B, just, exp, cfg, hoje, perfil); if (!r) continue;
     dias.push({ dia: d, B, ...r });
     if (r.atraso) { tot.atrasos++; tot.minAtraso += r.atraso; }
     tot.estouros += (r.estAlm ? 1 : 0) + (r.estPau ? 1 : 0);
@@ -219,18 +221,18 @@ export async function paginaMeuPonto(ctx) {
   const hojeB = {}; let bh = D.BAT.filter((b) => b.dia === hoje);
   if (!bh.length && (hoje < ini || hoje > fim)) { const { data } = await sb.from('ponto_batidas').select('perfil_id, dia, tipo, hora, origem').eq('perfil_id', pid).eq('dia', hoje); bh = data || []; }
   for (const b of bh) hojeB[b.tipo] = b;
-  const ordem = tiposDoDia(hoje).map(([k]) => k), ult = Math.max(-1, ...Object.keys(hojeB).map((k) => ordem.indexOf(k)));
+  const ordem = tiposDoDia(hoje, ctx.perfil.perfil).map(([k]) => k), ult = Math.max(-1, ...Object.keys(hojeB).map((k) => ordem.indexOf(k)));
   const restantes = ordem.slice(ult + 1), prox = restantes[0];
   MEU = { pid, cfg, mes, hojeB, restantes };
-  const P = analisarPeriodo(pid, ini, fim, D.BAT, D.J, D.EXP, cfg, { agenteId: ctx.perfil.agente_id });
+  const P = analisarPeriodo(pid, ini, fim, D.BAT, D.J, D.EXP, cfg, { agenteId: ctx.perfil.agente_id, perfil: ctx.perfil.perfil });
   // acumulado do banco desde a primeira batida
   let acum = null;
   try {
     const { data: pri } = await sb.from('ponto_batidas').select('dia').eq('perfil_id', pid).order('dia').limit(1);
-    if (pri?.[0]) { const A = await carregar(pri[0].dia, hoje, pid); acum = analisarPeriodo(pid, pri[0].dia, hoje, A.BAT, A.J, A.EXP, cfg, { agenteId: ctx.perfil.agente_id }).tot.saldo; }
+    if (pri?.[0]) { const A = await carregar(pri[0].dia, hoje, pid); acum = analisarPeriodo(pid, pri[0].dia, hoje, A.BAT, A.J, A.EXP, cfg, { agenteId: ctx.perfil.agente_id, perfil: ctx.perfil.perfil }).tot.saldo; }
   } catch { /* sem acumulado */ }
   const domingo = dow(hoje) === 0;
-  const slots = tiposDoDia(hoje).map(([k, n]) => { const b = hojeB[k]; return `<div class="pps ${b ? 'ok' : k === prox ? 'nx' : ''}"><span class="sm mut">${n}</span><b>${b ? hSP(b.hora) : cfg[k]}</b><small>${b ? (b.origem !== 'batida' ? 'corrigida' : 'registrada') : k === prox ? 'próxima' : 'prevista'}</small></div>`; }).join('');
+  const slots = tiposDoDia(hoje, ctx.perfil.perfil).map(([k, n]) => { const b = hojeB[k]; return `<div class="pps ${b ? 'ok' : k === prox ? 'nx' : ''}"><span class="sm mut">${n}</span><b>${b ? hSP(b.hora) : cfg[k]}</b><small>${b ? (b.origem !== 'batida' ? 'corrigida' : 'registrada') : k === prox ? 'próxima' : 'prevista'}</small></div>`; }).join('');
   const botao = domingo ? '<p class="mut">Domingo não tem expediente.</p>' : !prox ? '<p><span class="tag ok">Todas as batidas de hoje registradas</span></p>'
     : `<button class="btn p" id="ppbater" style="font-size:20px;padding:16px 28px;min-width:16em">Bater ponto · ${esc(nomeTipo(prox))}</button>
        ${restantes.length > 1 ? '<div style="margin-top:10px"><button class="lnk sm" id="pppulei">Pulei uma batida</button></div>' : ''}`;
@@ -295,7 +297,7 @@ export function acoesMeuPonto(e, ctx, render) {
   const c = e.target.closest('[data-ppcorr]'); if (c) return formCorrecao(c.dataset.ppcorr, render);
   if (e.target.closest('#ppimp')) {
     const mes = UIm.mes || mesAtual();
-    return carregar(`${mes}-01`, fimMes(mes), MEU.pid).then((D) => imprimirEspelho(ctx.perfil.nome, mes, analisarPeriodo(MEU.pid, `${mes}-01`, fimMes(mes), D.BAT, D.J, D.EXP, MEU.cfg, { agenteId: ctx.perfil.agente_id }), MEU.cfg));
+    return carregar(`${mes}-01`, fimMes(mes), MEU.pid).then((D) => imprimirEspelho(ctx.perfil.nome, mes, analisarPeriodo(MEU.pid, `${mes}-01`, fimMes(mes), D.BAT, D.J, D.EXP, MEU.cfg, { agenteId: ctx.perfil.agente_id, perfil: ctx.perfil.perfil }), MEU.cfg));
   }
 }
 
@@ -319,7 +321,7 @@ export async function paginaPonto(ctx) {
     const er = [ps, sol, med].find((r) => r.error)?.error; if (er) throw er;
   } catch (e) { return `<div class="card">Não foi possível carregar o ponto: ${esc(e.message)}</div>`; }
   const P = ps.data || [], nome = (id) => P.find((p) => p.id === id)?.nome || '—';
-  const AN = Object.fromEntries(P.map((p) => [p.id, analisarPeriodo(p.id, ini, fim, D.BAT, D.J, D.EXP, cfg, { agenteId: p.agente_id, semConta: p.conta === false })]));
+  const AN = Object.fromEntries(P.map((p) => [p.id, analisarPeriodo(p.id, ini, fim, D.BAT, D.J, D.EXP, cfg, { agenteId: p.agente_id, semConta: p.conta === false, perfil: p.perfil })]));
   // head: só a própria equipe; lança/corrige batidas e decide correções, sem justificativas nem medidas
   G = { gere, just: gere || ctx.perfil.perfil === 'lider', ajusta: gere || ctx.perfil.perfil === 'lider', cfg, mes, ini, fim, P, D, AN, ctx, MED: med.data || [], SOL: sol.data || [], ATR: atr?.data || [] };
   const pendentes = G.SOL.filter((s) => s.status === 'pendente');
@@ -358,7 +360,7 @@ function abaHoje() {
   if (!P.length) return '<div class="card"><div class="empty">Ninguém bate ponto pelo sistema ainda. Atestados, faltas e férias podem ser lançados em Justificativas.</div></div>';
   const rows = P.map((p) => {
     const B = {}; D.BAT.filter((b) => b.perfil_id === p.id && b.dia === hoje).forEach((b) => (B[b.tipo] = b));
-    const r = analisarDia(hoje, B, justDe(D.J, p.id, hoje, p.agente_id), exp, cfg, hoje) || { st: '—', cls: '' };
+    const r = analisarDia(hoje, B, justDe(D.J, p.id, hoje, p.agente_id), exp, cfg, hoje, p.perfil) || { st: '—', cls: '' };
     return `<tr${r.atraso ? ' class="patrl"' : ''}><td>${pessoaCel(p)}</td>${TIPOS.map(([k]) => `<td class="n${k === 'entrada' && r.atraso ? ' patr' : ''}">${B[k] ? hSP(B[k].hora) : '<span class="mut">—</span>'}</td>`).join('')}<td><span class="tag ${r.atraso && !r.incompleto ? 'atr' : r.cls}">${esc(r.st)}</span>${r.atraso ? ` <span class="sm patr">${r.atraso} min</span>` : ''}</td>
       ${G.ajusta ? `<td><button class="btn s" data-pglanc="${p.id}|${hoje}">Lançar</button></td>` : ''}</tr>`;
   }).join('');
@@ -720,7 +722,7 @@ export async function proximaBatida(ctx) {
   if (!ctx.pontoAtivo || !BATEM.includes(ctx.perfil?.perfil) || dow(today()) === 0) return null;
   const { data, error } = await sb.from('ponto_batidas').select('tipo, hora').eq('perfil_id', ctx.perfil.id).eq('dia', today());
   if (error) return null;
-  const B = Object.fromEntries((data || []).map((b) => [b.tipo, b])), ordem = tiposDoDia(today()).map(([k]) => k);
+  const B = Object.fromEntries((data || []).map((b) => [b.tipo, b])), ordem = tiposDoDia(today(), ctx.perfil.perfil).map(([k]) => k);
   const ult = Math.max(-1, ...Object.keys(B).map((k) => ordem.indexOf(k)));
   return { prox: ordem[ult + 1] || null, feitas: Object.keys(B).length, total: ordem.length, B };
 }
@@ -766,7 +768,7 @@ export async function resumoPontoSuporte() {
     const [D, ps, sol, med] = await Promise.all([carregar(ini, today()), sb.rpc('ponto_pessoas'), sb.from('ponto_solicitacoes').select('perfil_id, status').eq('status', 'pendente'), sb.from('ponto_medidas').select('*').eq('mes', ini)]);
     if (ps.error) return '';
     const P = ps.data || [];
-    G = { gere: true, cfg, mes, ini, fim, P, D, AN: Object.fromEntries(P.map((p) => [p.id, analisarPeriodo(p.id, ini, fim, D.BAT, D.J, D.EXP, cfg, { agenteId: p.agente_id, semConta: p.conta === false })])), MED: med.data || [], SOL: sol.data || [], ctx: null };
+    G = { gere: true, cfg, mes, ini, fim, P, D, AN: Object.fromEntries(P.map((p) => [p.id, analisarPeriodo(p.id, ini, fim, D.BAT, D.J, D.EXP, cfg, { agenteId: p.agente_id, semConta: p.conta === false, perfil: p.perfil })])), MED: med.data || [], SOL: sol.data || [], ctx: null };
     const al = calcularAlertas().filter((a) => !a.info);
     const hoje = today(), bateram = new Set(D.BAT.filter((b) => b.dia === hoje).map((b) => b.perfil_id)).size, comConta = P.filter((p) => p.conta !== false).length;
     return `<div class="card mb"><div class="row"><h2 style="margin:0">Ponto</h2><span class="sp"></span><a class="btn s" href="#pontogestao">Abrir</a></div>
