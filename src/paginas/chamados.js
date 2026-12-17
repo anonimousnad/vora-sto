@@ -137,7 +137,7 @@ export async function acoesChamados(e, ctx, render) {
   if (b.dataset.tist || b.id === 'tisalva') {
     const v = { status: b.dataset.tist || TIS?.status || 'disponivel', msg: $('#timsg')?.value.trim() || null, volta: $('#tivolta')?.value || null, em: b.dataset.tist ? new Date().toISOString() : (TIS?.em || new Date().toISOString()), por: ctx.perfil.id };
     if (b.dataset.tist === 'disponivel') { v.msg = null; v.volta = null; }
-    const { error } = await sb.from('configuracoes').upsert({ chave: 'ti_status', valor: v });
+    const { error } = await sb.from('configuracoes').upsert({ chave: 'ti_status', valor: v }, { onConflict: 'chave' });
     if (error) return toast(error.message);
     toast(`Status: ${TI_ST[v.status][0]}.`); return render();
   }
