@@ -30,6 +30,8 @@ export function interp(avals, agId, sk) {
   const lst = avals.filter((a) => a.agente_id === agId && a.habilidade_id === sk.id);
   const av = lst.filter((a) => a.origem === 'rubrica');
   const aj = lst.filter((a) => a.origem === 'ajuste').pop() || null;
+  const na = lst.filter((a) => a.origem === 'na').pop() || null;   // "não avaliar": fica fora das médias e dos gaps
+  if (na) return { est: 0, aj: null, na, txt: `Não avaliada para este agente: ${na.justificativa || 'sem justificativa'}.`, av, m: null };
   if (!av.length) return { est: aj ? aj.estagio : 0, aj, txt: 'Ainda sem pontuação.', av, m: aj ? +aj.nota : null };
   const notas = (a) => (a.indicadores?.length ? a.indicadores.map(Number) : [+a.nota]);
   const L = av[av.length - 1], m = media(notas(L)), P = av.length > 1 ? media(notas(av[av.length - 2])) : null;
@@ -61,13 +63,13 @@ export async function paginaHabilidades(ctx) {
       const col = D.hab.map((k) => { const v = lista.map((a) => notaDe(interp(D.av, a.id, k))).filter((x) => x != null); return v.length ? media(v) : null; });
       const gaps = col.map((m, i) => [m, i]).filter((x) => x[0] != null && x[0] < REGRA.cons).sort((a, b) => a[0] - b[0]).slice(0, 3).map((x) => x[1]);
       return `<div class="card mb"><div class="row mb"><h2 style="margin:0">${esc(e.nome)}</h2><span class="sp"></span><span class="sm mut">${lista.length} agente${lista.length !== 1 ? 's' : ''}</span></div>
-      <div class="scroll"><table class="t hm"><thead><tr><th class="sticky">Agente</th>${D.hab.map((k, i) => `<th class="${gaps.includes(i) ? 'gap' : ''}" title="${esc(k.nome)}">${esc(k.nome)}${gaps.includes(i) ? '<em>gap</em>' : ''}</th>`).join('')}</tr></thead><tbody>${lista.map((a) => `<tr><td class="sticky"><a href="#agente" data-fa="${a.id}">${esc(a.nome)}</a></td>${D.hab.map((k) => { const n = notaDe(interp(D.av, a.id, k)); return `<td class="c ${cor(n)}"><button data-hm="${a.id}|${k.id}" title="${esc(a.nome)} · ${esc(k.nome)}">${n == null ? '·' : n1(n)}</button></td>`; }).join('')}</tr>`).join('')}</tbody>
+      <div class="scroll"><table class="t hm"><thead><tr><th class="sticky">Agente</th>${D.hab.map((k, i) => `<th class="${gaps.includes(i) ? 'gap' : ''}" title="${esc(k.nome)}">${esc(k.nome)}${gaps.includes(i) ? '<em>gap</em>' : ''}</th>`).join('')}</tr></thead><tbody>${lista.map((a) => `<tr><td class="sticky"><a href="#agente" data-fa="${a.id}">${esc(a.nome)}</a></td>${D.hab.map((k) => { const n = notaDe(interp(D.av, a.id, k)); const r0 = interp(D.av, a.id, k); return `<td class="c ${cor(n)}"><button data-hm="${a.id}|${k.id}" title="${esc(a.nome)} · ${esc(k.nome)}${r0.na ? ' · não avaliada: ' + esc(r0.na.justificativa || '') : ''}">${r0.na ? '<span class="mut sm">n/a</span>' : n == null ? '·' : n1(n)}</button></td>`; }).join('')}</tr>`).join('')}</tbody>
       <tfoot><tr><td class="sticky">Média</td>${col.map((m, i) => `<td class="c ${cor(m)} ${gaps.includes(i) ? 'gap' : ''}"><b>${m == null ? '—' : n1(m)}</b></td>`).join('')}</tr></tfoot></table></div></div>`;
     };
     const blocos = D.equipes.filter((e) => !meuEq || e.id === meuEq).map(mapa).join('');
     return `<div class="top"><div><h1>Desenvolvimento de habilidades</h1><div class="sub">Notas de 0 a ${MAXN} por agente. Clique numa nota para ${admin || ctx.perfil.perfil === 'lider' ? 'avaliar ou ajustar' : 'ver as avaliações'}; no nome, para abrir a ficha.</div></div></div>
     ${blocos || '<div class="card"><div class="empty">Nenhum agente no seu escopo.</div></div>'}
-    <div class="legend"><span><i class="h1"></i>abaixo de ${n1(REGRA.dev)}</span><span><i class="h2"></i>${n1(REGRA.dev)} a ${n1(REGRA.cons)}</span><span><i class="h3"></i>a partir de ${n1(REGRA.cons)}</span><span>· sem avaliação</span><span>Gap: as até 3 habilidades com média mais baixa da equipe, abaixo de ${n1(REGRA.cons)}.</span></div>`;
+    <div class="legend"><span><i class="h1"></i>abaixo de ${n1(REGRA.dev)}</span><span><i class="h2"></i>${n1(REGRA.dev)} a ${n1(REGRA.cons)}</span><span><i class="h3"></i>a partir de ${n1(REGRA.cons)}</span><span>· sem avaliação</span><span>n/a não avaliada (justificada, fica fora das médias)</span><span>Gap: as até 3 habilidades com média mais baixa da equipe, abaixo de ${n1(REGRA.cons)}.</span></div>`;
   }
 }
 
@@ -85,14 +87,23 @@ function skForm(ctx, render, skId) {
   <label class="f">Observação<textarea id="sko" rows="2"></textarea></label>
   <div class="foot"><button type="button" class="btn" data-close>Fechar</button><button class="btn p">Salvar avaliação</button></div></form>
   <form class="form" id="faj" style="border-top:1px solid var(--ln);padding-top:16px;margin-top:16px"><h3>Ajustar estágio manualmente</h3><div class="fr"><label class="f">Estágio<select id="aje">${ESTAGIOS.map((e, i) => `<option value="${i}" ${estAtual === i ? 'selected' : ''}>${e}</option>`).join('')}</select></label><label class="f">Nota (0 a ${MAXN})<input type="number" id="ajn" min="0" max="${MAXN}" step="0.5" value="${notaDe(r) ?? 0}"></label><label class="f">Justificativa<input type="text" id="ajj" required value="${esc(r.aj?.justificativa || '')}"></label></div>
-  <div class="foot">${r.aj ? '<button type="button" class="btn" id="ajx">Voltar para a sugestão</button>' : ''}<button class="btn d">Aplicar ajuste</button></div></form>`, true);
+  <div class="foot">${r.aj ? '<button type="button" class="btn" id="ajx">Voltar para a sugestão</button>' : ''}<button class="btn d">Aplicar ajuste</button></div></form>
+  <form class="form" id="fna" style="border-top:1px solid var(--ln);padding-top:16px;margin-top:16px"><h3>Não avaliar esta habilidade</h3>
+  ${r.na ? `<p class="sm">Fora das médias desde ${fdy(r.na.data)}: ${esc(r.na.justificativa || '')}</p><div class="foot"><button type="button" class="btn" id="nax">Voltar a avaliar</button></div>` : `<p class="sm mut" style="margin-top:0">Para quando a habilidade ainda não se aplica ao agente (ex.: novato que ainda não chegou nessa etapa). Ela sai das médias, dos gaps e dos relatórios até ser avaliada.</p><label class="f">Justificativa<input type="text" id="naj" required placeholder="Ex.: novato, ainda em treinamento inicial"></label><div class="foot"><button class="btn">Não avaliar</button></div>`}</form>`, true);
+  const tirarNa = () => sb.from('avaliacoes_habilidade').delete().eq('agente_id', ag.id).eq('habilidade_id', sk.id).eq('origem', 'na');
+  $('#fna').addEventListener('submit', async (ev) => {
+    ev.preventDefault(); if (r.na) return;
+    const { error } = await sb.from('avaliacoes_habilidade').insert({ agente_id: ag.id, habilidade_id: sk.id, nota: 0, justificativa: $('#naj').value.trim(), origem: 'na', data: today(), por: ctx.perfil.id });
+    closeM(); if (error) return toast(error.message); render(); toast('Habilidade fora da avaliação deste agente.');
+  });
+  $('#nax')?.addEventListener('click', async () => { const { error } = await tirarNa(); closeM(); if (error) return toast(error.message); render(); });
   $('#fsk').addEventListener('submit', async (ev) => {
-    ev.preventDefault(); const ind = [...document.querySelectorAll('.skn')].map((x) => +x.value);
+    ev.preventDefault(); const ind = [...document.querySelectorAll('.skn')].map((x) => +x.value); if (r.na) await tirarNa();
     const { error } = await sb.from('avaliacoes_habilidade').insert({ agente_id: ag.id, habilidade_id: sk.id, nota: Math.round(media(ind) * 10) / 10, indicadores: ind, observacao: $('#sko').value.trim() || null, origem: 'rubrica', data: $('#skd').value, por: ctx.perfil.id });
     closeM(); if (error) return toast(error.message); render(); toast('Avaliação registrada.');
   });
   $('#faj').addEventListener('submit', async (ev) => {
-    ev.preventDefault();
+    ev.preventDefault(); if (r.na) await tirarNa();
     const { error } = await sb.from('avaliacoes_habilidade').insert({ agente_id: ag.id, habilidade_id: sk.id, nota: +$('#ajn').value, estagio: +$('#aje').value, justificativa: $('#ajj').value.trim(), origem: 'ajuste', data: today(), por: ctx.perfil.id });
     closeM(); if (error) return toast(error.message); render(); toast('Estágio ajustado.');
   });
