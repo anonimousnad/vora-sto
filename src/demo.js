@@ -254,6 +254,7 @@ function rpc(nome, b) {
       if (minhas.some((x) => ordem.indexOf(x.tipo) > ordem.indexOf(b.p_tipo))) return { __erro: 'Essa batida vem antes de uma que você já registrou hoje. Peça a correção.' };
       const h = new Date().toISOString(); tab('ponto_batidas').push({ id: Date.now(), perfil_id: UID, dia: hoje, tipo: b.p_tipo, hora: h, origem: 'batida' }); return h;
     }
+    case 'agentes_novatos': return tab('agentes').filter((a) => a.papel === 'agente' && a.ativo).slice(-2).map((a) => a.id);
     case 'sac_nomes': return pessoasPonto().map((x) => ({ id: x.id, nome: x.avatar || x.nome }));
     case 'decidir_correcao': {
       const s0 = tab('ponto_solicitacoes').find((x) => String(x.id) === String(b.p_id)); if (!s0) return null;

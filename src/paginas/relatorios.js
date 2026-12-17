@@ -144,9 +144,17 @@ export async function paginaRelatorios(ctx) {
   const com = (l) => kind === 'ag' ? '' : ` com ${ee(l)}`;
   const media0 = (v) => v.length ? v.reduce((p, q) => p + q, 0) / v.length : null;
   const G = new Map(); const add = (gid, t, p) => { if (!G.has(gid)) G.set(gid, []); G.get(gid).push([t, p]); };
+  // novatos (admissão há menos de 90 dias): prioridade em produto em benefício → negociação → fechamento, uma por vez;
+  // crenças (PNL) e as demais avançadas ficam só para os antigos
+  let NOV = new Set(); try { const { data } = await sb.rpc('agentes_novatos'); NOV = new Set((data || []).map((x) => (typeof x === 'string' ? x : Object.values(x)[0]))); } catch { /* sem acesso */ }
+  const PRI = ['BENEF', 'NEGOCIA', 'FECHAMENTO'].map((w) => hab.find((k) => N(k.nome).includes(w))).filter(Boolean);
+  const soAntigos = (k) => PRI.includes(k) || N(k.nome).includes('CRENC');
   eqsAlvo.forEach((e) => {
     const ae = ags.filter((a) => a.equipe_id === e.id);
-    const ks = hab.map((k) => { const va = ae.map((a) => [a, NT.get(a.id).get(k.id)]).filter((x) => x[1] != null); return { k, m: media0(va.map((x) => x[1])), quem: va.filter((x) => x[1] < REGRA.dev).sort((a, b) => a[1] - b[1]).map((x) => x[0]) }; }).filter((x) => x.m != null && (x.quem.length || x.m < REGRA.cons)).sort((a, b) => b.quem.length - a.quem.length || a.m - b.m).slice(0, 2);
+    const nov = ae.filter((a) => NOV.has(a.id)), prox = new Map();
+    nov.forEach((a) => { const k = PRI.find((k) => { const v = NT.get(a.id).get(k.id); return v == null || v < REGRA.dev; }); if (k) { if (!prox.has(k)) prox.set(k, []); prox.get(k).push(a); } });
+    PRI.filter((k) => prox.has(k)).forEach((k) => add(e.id, `<b>Trabalhar ${esc(k.nome.toLowerCase())}</b>${com(prox.get(k))} <span class="mut">(novato${prox.get(k).length > 1 ? 's' : ''})</span>`, '2 semanas'));
+    const ks = hab.map((k) => { const va = ae.filter((a) => !(NOV.has(a.id) && soAntigos(k))).map((a) => [a, NT.get(a.id).get(k.id)]).filter((x) => x[1] != null); return { k, m: media0(va.map((x) => x[1])), quem: va.filter((x) => x[1] < REGRA.dev).sort((a, b) => a[1] - b[1]).map((x) => x[0]) }; }).filter((x) => x.m != null && (x.quem.length || x.m < REGRA.cons)).sort((a, b) => b.quem.length - a.quem.length || a.m - b.m).slice(0, 2);
     ks.forEach((x) => { const f = indPior(x.k, ae); add(e.id, `<b>Trabalhar ${esc(x.k.nome.toLowerCase())}</b>${x.quem.length ? com(x.quem) : kind === 'ag' ? '' : ' com o time todo'}${f ? ` <span class="mut">(foco: ${esc(f.toLowerCase())})</span>` : ''}`, '2 semanas'); });
   });
   porTime(Q.esf).forEach(([e, l]) => add(e.id, `<b>Feedback de fechamento</b>${com(l)} <span class="mut">(STO escuta 2 ligações de cada e prepara)</span>`, '48h'));
