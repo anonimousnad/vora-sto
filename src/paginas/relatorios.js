@@ -25,6 +25,11 @@ export async function paginaRelatorios(ctx) {
   const perfil = ctx.perfil.perfil;
   if (!UI.ref) UI.ref = today();
   const P = periodos(UI.tp, UI.ref);
+  // período ainda em andamento: compara com o mesmo trecho do período anterior (ex.: 1 a 17/12 contra 1 a 17/11)
+  { const hj = today(); if (P.ini <= hj && hj < P.fim) {
+    const dias = Math.round((new Date(hj + 'T12:00') - new Date(P.ini + 'T12:00')) / 864e5), cut = addD(P.aIni, dias);
+    P.aFimCheio = P.aFim; if (cut < P.aFim) P.aFim = cut; P.parcial = true;
+    P.ant = `${P.ant} (até ${fdy(P.aFim).slice(0, 5)})`; P.atual = `Atual (até ${fdy(hj).slice(0, 5)})`; } }
   let eq, ag, ld, cf, rc, rr, pd, hb, av, fb, oc, ldd = [];
   try {
     [eq, ag, ld, cf, hb, av, fb] = await Promise.all([
@@ -63,6 +68,10 @@ export async function paginaRelatorios(ctx) {
   const conv = (rs) => rs.filter((r) => ['SERMA', 'MASTER'].includes(N(r.origem))).length;
   const res = (mes) => Object.fromEntries((rr.data || []).filter((x) => x.mes.slice(0, 7) === mes).map((x) => [x.chave, x.valor]));
   const leads = (mes) => { const li = leadsPorAgente(ldd, mes); if (li) return ags.reduce((s, a) => s + (li[a.id] || 0), 0); const r = res(mes); return ags.reduce((s, a) => s + (+r['leads:' + N(a.nome)] || 0), 0); };
+  // leads do mês anterior só até o mesmo dia quando o mês atual ainda não fechou (por dia, ou proporcional se só houver o total do mês)
+  const leadsAnt = (mes) => { if (!P.parcial) return leads(mes);
+    const li = ldd.filter((x) => String(x.data).slice(0, 7) === mes); if (li.length) return li.filter((x) => x.data <= P.aFim && ids.has(x.agente_id)).reduce((s, x) => s + x.qtd, 0);
+    const tot = leads(mes), dm = +P.aFimCheio.slice(8, 10), d = +P.aFim.slice(8, 10); return tot ? tot * d / dm : tot; };
   const metaEq = (mes, e) => { const r = res(mes); const k = Object.keys(r).find((k) => k.startsWith('meta_equipe:') && N(k.slice(12)).split(' ')[0] === N(e.nome).split(' ')[0]); return k ? +r[k] : null; };
   const metaDe = (mes) => kind === 'geral' ? eq.data.reduce((s, e) => s + (metaEq(mes, e) || 0), 0) : kind === 'eq' ? metaEq(mes, EQ(id)) : metaInd;
   const cadM = (rs) => { const c = rs.filter((r) => r.cadencia != null); return c.length ? c.reduce((s, r) => s + r.cadencia, 0) / c.length : null; };
@@ -73,10 +82,10 @@ export async function paginaRelatorios(ctx) {
     ...(UI.tp === 'mes' && metaDe(mA) ? [['Meta atingida', metaDe(mB) ? Rb.length / metaDe(mB) * 100 : null, Ra.length / metaDe(mA) * 100, (v) => v == null ? '—' : n1(v) + '%', true]] : []),
     ['Tempo falado médio por dia', sb2.n ? sb2.t / sb2.n : null, sa.n ? sa.t / sa.n : null, hm],
     ['Contatos reais', sb2.c, sa.c, nf],
-    ...(UI.tp === 'mes' ? [['Conversão', leads(mB) ? conv(Rb) / leads(mB) * 100 : null, leads(mA) ? conv(Ra) / leads(mA) * 100 : null, (v) => v == null ? '—' : n1(v) + '%', true]] : []),
+    ...(UI.tp === 'mes' ? [['Conversão', leadsAnt(mB) ? conv(Rb) / leadsAnt(mB) * 100 : null, leads(mA) ? conv(Ra) / leads(mA) * 100 : null, (v) => v == null ? '—' : n1(v) + '%', true]] : []),
     ['Cadência média (dias)', cadM(Rb), cadM(Ra), (v) => v == null ? '—' : n1(v), false, true],
   ];
-  const tab = `<table class="t"><thead><tr><th></th><th class="n">${esc(P.ant)}</th><th class="n">Atual</th><th class="n">Variação</th></tr></thead><tbody>${linhas.map(([n, b, a, f, pp, inv]) => { const v = pp ? (a != null && b != null ? a - b : null) : pct(a, b); const vv = inv && v != null ? -v : v; return `<tr><td>${n}</td><td class="n">${b == null ? '—' : f(b)}</td><td class="n">${a == null ? '—' : f(a)}</td><td class="n">${v == null ? '<span class="mut">—</span>' : pp ? `<span class="dl2 ${v >= 0 ? 'up' : 'dn'}">${v >= 0 ? '▲' : '▼'} ${n1(Math.abs(v))} p.p.</span>` : `<span class="dl2 ${vv >= 0 ? 'up' : 'dn'}">${v >= 0 ? '▲' : '▼'} ${n1(Math.abs(v))}%</span>`}</td></tr>`; }).join('')}</tbody></table>`;
+  const tab = `<table class="t"><thead><tr><th></th><th class="n">${esc(P.ant)}</th><th class="n">${esc(P.atual || 'Atual')}</th><th class="n">Variação</th></tr></thead><tbody>${linhas.map(([n, b, a, f, pp, inv]) => { const v = pp ? (a != null && b != null ? a - b : null) : pct(a, b); const vv = inv && v != null ? -v : v; return `<tr><td>${n}</td><td class="n">${b == null ? '—' : f(b)}</td><td class="n">${a == null ? '—' : f(a)}</td><td class="n">${v == null ? '<span class="mut">—</span>' : pp ? `<span class="dl2 ${v >= 0 ? 'up' : 'dn'}">${v >= 0 ? '▲' : '▼'} ${n1(Math.abs(v))} p.p.</span>` : `<span class="dl2 ${vv >= 0 ? 'up' : 'dn'}">${v >= 0 ? '▲' : '▼'} ${n1(Math.abs(v))}%</span>`}</td></tr>`; }).join('')}</tbody></table>`;
 
   // esforço × resultado
   const refC = UI.tp === 'sem' ? Math.max(1, Math.ceil(metaInd / 4)) : metaInd;
@@ -127,7 +136,7 @@ export async function paginaRelatorios(ctx) {
   const detalhe = kind === 'ag' ? '' : `<div class="card mb"><h2>Agentes no período</h2><div class="scroll"><table class="t"><thead><tr><th>Agente</th><th class="n">Tempo médio/dia</th><th class="n">Contas</th><th class="n">Δ contas</th><th class="n">Cadência</th><th>Leitura</th></tr></thead><tbody>${pts.slice().sort((a, b) => (b.esf ?? -1) - (a.esf ?? -1)).map((p) => { const q = p.esf == null || med == null ? 'Sem registros' : p.esf >= med ? (p.contas >= refC ? 'Referência' : 'Produtividade sem conversão') : (p.contas >= refC ? 'Eficiente' : 'Atenção'); return `<tr><td>${esc(p.a.nome)}</td><td class="n">${hm(p.esf)}</td><td class="n">${p.contas}</td><td class="n">${dtag(pct(p.contas, p.prev))}</td><td class="n">${p.cad == null ? '—' : n1(p.cad)}${p.cad > alerta ? ' <span class="tag co">!</span>' : ''}</td><td><span class="tag ${q === 'Referência' ? 'dk' : q === 'Produtividade sem conversão' || q === 'Atenção' ? 'co' : ''}">${q}</span></td></tr>`; }).join('')}</tbody></table></div></div>`;
   return `<div class="top"><div><h1>Relatórios</h1><div class="sub">${esc(P.titulo)} · ${esc(alvo || '')}</div></div><div class="ctrls"><div class="seg" id="srel">${[['sem', 'Semanal'], ['mes', 'Mensal']].map(([k, n]) => `<button data-v="${k}" class="${UI.tp === k ? 'on' : ''}">${n}</button>`).join('')}</div><input type="date" id="relref" value="${UI.ref}" aria-label="Data de referência"><select id="relesc" aria-label="Escopo">${escOpts}</select><button class="btn s" id="relprint">Imprimir / PDF</button></div></div>
   <div class="card mb rel"><h2>O que os números respondem</h2><ul class="resp">${resp.map((r) => `<li>${r}</li>`).join('')}</ul></div>
-  <div class="grid g2 mb"><div class="card"><h2>Comparação com ${esc(P.ant)}</h2>${tab}</div><div class="card"><h2>Gaps de habilidade</h2>${gapT}${Object.keys(ocCat).length ? `<h3 style="margin-top:14px">Ocorrências no período</h3><dl class="lines">${Object.entries(ocCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}</div></div>
+  <div class="grid g2 mb"><div class="card"><h2>Comparação com ${esc(P.ant)}</h2>${P.parcial ? '<p class="sm mut" style="margin-top:0">O período atual ainda não fechou: a comparação usa o mesmo trecho do período anterior.</p>' : ''}${tab}</div><div class="card"><h2>Gaps de habilidade</h2>${gapT}${Object.keys(ocCat).length ? `<h3 style="margin-top:14px">Ocorrências no período</h3><dl class="lines">${Object.entries(ocCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}</div></div>
   ${quad ? `<div class="card mb"><h2>Eficiência</h2>${quad}</div>` : ''}
   ${detalhe}
   <div class="card"><h2>O que precisa ser feito</h2>${acoes.length ? `<table class="t"><thead><tr><th>Ação</th><th>Responsável</th><th>Prazo</th></tr></thead><tbody>${acoes.map(([a, r, p]) => `<tr><td>${a}</td><td>${esc(r)}</td><td class="sm">${esc(p)}</td></tr>`).join('')}</tbody></table>` : '<p class="sm mut">Nenhuma prioridade identificada com os dados do período.</p>'}<p class="sm mut" style="margin-top:10px">Head treina, aplica o feedback e acompanha. STO escuta, prepara o feedback e acompanha.</p></div>`;
