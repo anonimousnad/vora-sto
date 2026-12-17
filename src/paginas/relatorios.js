@@ -165,8 +165,7 @@ export async function paginaRelatorios(ctx) {
   porTime(Q.esf.filter((p) => !NOV.has(p.a.id))).forEach(([e, l]) => add(e.id, `<b>Feedback de fechamento</b>${com(l)} <span class="mut">(STO escuta 2 ligações de cada e prepara)</span>`, '48h'));
   porTime(Q.at).forEach(([e, l]) => add(e.id, `<b>Acompanhar a rotina diária</b>${com(l)}`, 'diário, 2 semanas'));
   porTime(cadAlta).forEach(([e, l]) => add(e.id, `<b>Revisar o follow-up</b>${com(l)} <span class="mut">(cadência acima de ${alerta} dias)</span>`, 'esta semana'));
-  if (ocTop) { const la = Object.keys(ocAg[ocTop[0]] || {}).map((aid) => ags.find((a) => a.id === aid)).filter(Boolean);
-    porTime(la).forEach(([e, l]) => add(e.id, `<b>Reforçar a regra de "${esc(ocTop[0].toLowerCase())}"</b>${com(l)}`, 'próxima reunião')); }
+  // ocorrências já são advertidas na hora: não entram nos próximos passos
   if (Q.ref.length && kind !== 'ag') add('sto', `<b>Selecionar ligações modelo</b> de ${ee(Q.ref)} para o treino dos heads`, 'próxima semana');
   alertaNov.forEach(([e, k, l]) => resp.push(`<b>Alerta novatos ${esc(e.nome)}</b>: ${ee(l)} com nota baixa em ${esc(k.nome.toLowerCase())}, prioridade a desenvolver.`));
   if (kind !== 'ag' && perfil !== 'closer') { try { (await lidStats()).filter((s) => (kind === 'geral' || s.l.equipe_id === id) && (s.venc || s.pend)).forEach((s) => add(s.l.equipe_id || 'sto', `<b>Aplicar ${s.venc + s.pend} feedback${s.venc + s.pend > 1 ? 's' : ''} já preparado${s.venc + s.pend > 1 ? 's' : ''}</b>${s.venc ? ` <span class="mut">(${s.venc} vencido${s.venc > 1 ? 's' : ''})</span>` : ''}`, '48h')); } catch { /* sem acesso */ } }
