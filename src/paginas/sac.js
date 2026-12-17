@@ -33,13 +33,24 @@ export async function paginaSac(ctx) {
   L.sort((a, b) => grupo(a) - grupo(b) || (grupo(a) === 0 ? a.criado_em.localeCompare(b.criado_em) : grupo(a) === 1 ? String(a.prazo || '9999').localeCompare(String(b.prazo || '9999')) || a.criado_em.localeCompare(b.criado_em) : b.criado_em.localeCompare(a.criado_em)));
   const cont = Object.fromEntries(Object.entries(ABAS).map(([k, f]) => [k, L.filter(f).length]));
   const lista = L.filter(ABAS[UI.aba] || ABAS.todos);
-  const card = (x) => `<button class="li sacl" data-sac="${x.id}" style="width:100%;text-align:left;background:none;border:0;cursor:pointer">
-    <div class="tx" style="min-width:0"><div class="row" style="gap:8px;flex-wrap:wrap"><b>${esc(x.cliente_email)}</b>${tag(x.status)}${x.reenvios ? `<span class="tag co">${x.reenvios}× reenviado</span>` : ''}</div>
-    <div class="sm mut c2" style="margin-top:3px">${esc(x.motivo)}</div>
-    <div class="sm mut" style="margin-top:3px">Aberto em ${dh(x.criado_em)}${AUTOR ? '' : ` · ${esc(NOMES[x.perfil_id] || '—')}`}${x.data_ativacao ? ` · ativação ${fdy(x.data_ativacao)}` : ''}${x.prazo && x.status !== 'resolvido' ? ` · <b>prazo ${fdy(x.prazo)}</b>` : ''}</div></div><span class="mut">›</span></button>`;
+  // feed: cada SAC é um post, com a conversa logo abaixo
+  const ini = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  const quando = (iso) => { const m = (Date.now() - new Date(iso)) / 6e4; return m < 60 ? `há ${Math.max(1, Math.round(m))} min` : m < 1440 ? `há ${Math.round(m / 60)} h` : dh(iso); };
+  const TIPO = { resposta: 'Suporte', atualizacao: 'Atualização', reenvio: 'Reenviado para revisão' };
+  const card = (x) => {
+    const ev = EV.filter((e) => e.sac_id === x.id), dono = x.perfil_id === ctx.perfil.id;
+    const bolha = (e) => `<div class="sacb ${e.tipo === 'resposta' ? 'sup' : ''}"><div class="sm"><b>${esc(TIPO[e.tipo])}${e.tipo === 'resposta' && NOMES[e.autor] ? ' · ' + esc(NOMES[e.autor]) : ''}</b> <span class="mut">· ${quando(e.em)}</span>${e.status ? ' ' + tag(e.status) : ''}${e.prazo ? ` <span class="sm">prazo <b>${fdy(e.prazo)}</b></span>` : ''}</div>${e.texto ? `<div class="sactx">${esc(e.texto)}</div>` : ''}</div>`;
+    const acoes = [GERE ? `<button class="btn s p" data-sac="${x.id}">Responder</button>` : '', dono && x.status !== 'resolvido' ? `<button class="btn s" data-sac="${x.id}">Atualizar</button>` : '', dono && !['enviado', 'revisao'].includes(x.status) ? `<button class="btn s" data-sac="${x.id}">Reenviar para revisão</button>` : ''].join('');
+    return `<article class="card mb sacp">
+      <header class="row" style="gap:10px;align-items:flex-start"><span class="av">${esc(ini(NOMES[x.perfil_id]))}</span><div style="flex:1;min-width:0"><div class="row" style="gap:8px;flex-wrap:wrap"><b>${esc(NOMES[x.perfil_id] || 'Agente')}</b><span class="sm mut">${quando(x.criado_em)}</span><span class="sp"></span>${tag(x.status)}${x.reenvios ? `<span class="tag co">${x.reenvios}× reenviado</span>` : ''}</div>
+        <div class="sm" style="margin-top:2px"><b>${esc(x.cliente_email)}</b>${x.data_ativacao ? ` <span class="mut">· ativação ${fdy(x.data_ativacao)}</span>` : ''}${x.prazo && x.status !== 'resolvido' ? ` · prazo <b>${fdy(x.prazo)}</b>` : ''}</div></div></header>
+      <div class="sactx" style="margin:10px 0 0">${esc(x.motivo)}</div>
+      ${ev.length ? `<div class="sacth">${ev.map(bolha).join('')}</div>` : ''}
+      ${acoes ? `<footer class="row" style="gap:8px;margin-top:12px;justify-content:flex-end">${acoes}</footer>` : ''}</article>`;
+  };
   const top = `<div class="top"><div><h1>SAC</h1><div class="sub">${AUTOR ? 'Reporte aqui o problema do cliente para o suporte e acompanhe a resposta.' : 'Problemas de clientes reportados pelos agentes.'}</div></div>${AUTOR ? '<div class="ctrls"><button class="btn p" id="sacnovo">Novo SAC</button></div>' : ''}</div>`;
   const abas = `<div class="tabs mb">${[['todos', 'Todos'], ['abertos', AUTOR ? 'Aguardando o suporte' : 'Para responder'], ['andamento', 'Em andamento'], ['resolvidos', 'Resolvidos']].map(([k, n]) => `<button class="tab ${UI.aba === k ? 'on' : ''}" data-sacaba="${k}">${n} ${cont[k]}</button>`).join('')}</div>`;
-  return `${top}${abas}<div class="card mb">${lista.length ? `<div class="list">${lista.map(card).join('')}</div>` : '<div class="empty">Nenhum SAC aqui.</div>'}</div>${AUTOR ? '' : painel()}`;
+  return `${top}${abas}<div class="sacfeed">${lista.length ? lista.map(card).join('') : '<div class="card mb"><div class="empty">Nenhum SAC aqui.</div></div>'}</div>${AUTOR ? '' : painel()}`;
 }
 
 /* tempo até a primeira resposta do suporte e efetividade (resolvidos sem precisar reenviar) */
