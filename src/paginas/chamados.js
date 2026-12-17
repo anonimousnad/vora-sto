@@ -16,10 +16,25 @@ const UI = lembrar('chamados', { filtro: 'abertos' }, ['filtro']);
 const dt = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
 let CH = [], ATENDE = false, TODOS = false;
 
+/* status do T.I.: o T.I. escolhe; quem abre chamado vê antes de abrir */
+export const TI_ST = { disponivel: ['Disponível', 'ok', 'Atendendo os chamados normalmente.'], externa: ['Em demanda externa', 'yl', 'Fora da sala: o atendimento pode demorar.'],
+  urgente: ['Atendendo uma urgência', 'co', 'Resolvendo um problema urgente: os outros chamados esperam um pouco.'], reuniao: ['Em reunião', 'yl', 'Volta em breve.'], ausente: ['Ausente', 'ln', 'Fora do expediente ou ausente: os chamados ficam na fila.'] };
+let TIS = null;
+const horaSP = (iso) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
+function cartaoStatus(ehTi) {
+  const v = TIS || { status: 'disponivel' }, [nome, cor, dica] = TI_ST[v.status] || TI_ST.disponivel;
+  const info = `<div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><span class="sm mut">Status do T.I.</span><span class="tag ${cor}" style="font-size:14px">${nome}</span>${v.volta ? `<span class="sm">volta às <b>${esc(v.volta)}</b></span>` : ''}${v.em ? `<span class="sm mut">desde ${horaSP(v.em)}</span>` : ''}</div>
+    <div class="sm" style="margin-top:4px">${esc(v.msg || dica)}</div>`;
+  if (!ehTi) return `<div class="card mb" style="border-left:4px solid var(--${cor === 'ok' ? 'ok,#2e9d6b' : cor === 'co' ? 'cot' : 'ln'})">${info}</div>`;
+  return `<div class="card mb">${info}<div class="seg" style="flex-wrap:wrap;margin-top:10px">${Object.entries(TI_ST).map(([k, [n]]) => `<button class="${v.status === k ? 'on' : ''}" data-tist="${k}">${n}</button>`).join('')}</div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><input id="timsg" placeholder="Recado para quem abre chamado (opcional)" value="${esc(v.msg || '')}" maxlength="160" style="flex:1;min-width:220px"><input id="tivolta" type="time" value="${esc(v.volta || '')}" title="Volta às (opcional)" style="width:auto"><button class="btn s" id="tisalva">Salvar recado</button></div></div>`;
+}
+
 export async function paginaChamados(ctx) {
   ATENDE = ['ti', 'admin', 'financeiro'].includes(ctx.perfil.perfil);
   TODOS = ATENDE;
-  const { data, error } = await sb.from('chamados').select('*').order('criado_em', { ascending: false }).limit(500);
+  const [{ data, error }, st] = await Promise.all([sb.from('chamados').select('*').order('criado_em', { ascending: false }).limit(500), sb.from('configuracoes').select('valor').eq('chave', 'ti_status').limit(1)]);
+  TIS = st.data?.[0]?.valor || null;
   if (error) return `<div class="card">Não foi possível carregar os chamados: ${esc(error.message)}</div>`;
   CH = data || [];
   const abertos = CH.filter((c) => ['aberto', 'andamento'].includes(c.status));
@@ -31,6 +46,7 @@ export async function paginaChamados(ctx) {
     <span class="tag ${ST[c.status][1]}">${ST[c.status][0]}</span></button>`;
   return `<div class="top"><div><h1>Chamados</h1><div class="sub">${TODOS ? `Suporte técnico: ${abertos.length} em aberto${urg ? ` · <b style="color:var(--cot)">${urg} parando a operação</b>` : ''}.` : 'Problema com computador, headset, internet, discador, sistema ou acesso? Abra um chamado para o T.I.'}</div></div>
     ${ctx.perfil.perfil === 'ti' ? '' : '<div class="ctrls"><button class="btn p" id="chnovo">Abrir chamado</button></div>'}</div>
+    ${cartaoStatus(ctx.perfil.perfil === 'ti')}
     ${TODOS ? `<div class="tabs mb">${[['abertos', `Em aberto (${abertos.length})`], ['fechados', 'Resolvidos e cancelados']].map(([k, n]) => `<button data-chf="${k}" class="${UI.filtro === k ? 'on' : ''}">${n}</button>`).join('')}</div>` : '<h2 class="vh">Meus chamados</h2>'}
     ${TODOS && UI.filtro === 'abertos'
       ? ['operacao', 'agente', 'normal'].map((k) => { const L = lista.filter((c) => nivelDe(c) === k).sort((a, b) => a.criado_em.localeCompare(b.criado_em));
@@ -40,7 +56,8 @@ export async function paginaChamados(ctx) {
 }
 
 function formNovo(render) {
-  modal(`<h2>Abrir chamado</h2><form class="form" id="fch">
+  const st = TIS && TIS.status !== 'disponivel' ? TI_ST[TIS.status] : null;
+  modal(`<h2>Abrir chamado</h2>${st ? `<div class="note" style="margin-bottom:10px"><b>T.I.: ${st[0]}.</b> ${esc(TIS.msg || st[2])}${TIS.volta ? ` Volta às ${esc(TIS.volta)}.` : ''}</div>` : ''}<form class="form" id="fch">
     <div class="fr"><label class="f">Assunto<select id="chc" required>${CATS.map((c) => `<option>${c}</option>`).join('')}</select></label>
     <label class="f">Quem está parado?<select id="chp">${ALC.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label></div>
     <p class="sm mut" style="margin:-4px 0 0">A urgência é definida sozinha: energia ou operação parada vem primeiro; fone, VM, internet, computador, carregador, discador e CRM de uma pessoa vêm em seguida.</p>
@@ -114,6 +131,13 @@ function formLink() {
 export async function acoesChamados(e, ctx, render) {
   if (!['chamados', 'tiacessos'].includes(ctx.rota) || e.type !== 'click') return;
   const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.tist || b.id === 'tisalva') {
+    const v = { status: b.dataset.tist || TIS?.status || 'disponivel', msg: $('#timsg')?.value.trim() || null, volta: $('#tivolta')?.value || null, em: b.dataset.tist ? new Date().toISOString() : (TIS?.em || new Date().toISOString()), por: ctx.perfil.id };
+    if (b.dataset.tist === 'disponivel') { v.msg = null; v.volta = null; }
+    const { error } = await sb.from('configuracoes').upsert({ chave: 'ti_status', valor: v });
+    if (error) return toast(error.message);
+    toast(`Status: ${TI_ST[v.status][0]}.`); return render();
+  }
   if (b.id === 'chnovo') return formNovo(render);
   if (b.dataset.chf) { UI.filtro = b.dataset.chf; return render(); }
   if (b.dataset.chver) { const c = CH.find((x) => String(x.id) === b.dataset.chver); if (c) verChamado(c, ctx, render); return; }
