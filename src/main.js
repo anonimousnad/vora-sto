@@ -329,7 +329,7 @@ export async function render() {
 }
 
 /* ---------------- eventos ---------------- */
-document.addEventListener('submit', (e) => { if (e.target.id === 'ftata') acoesTreinamento(e, ctx, render); if (e.target.id === 'vqform') acoesClass(e, ctx, render); });
+document.addEventListener('submit', (e) => { if (e.target.id === 'sgbusca') acoesSeguranca(e, ctx, render); if (e.target.id === 'ftata') acoesTreinamento(e, ctx, render); if (e.target.id === 'vqform') acoesClass(e, ctx, render); });
 document.addEventListener('submit', async (e) => {
   const f = e.target;
   if (f.id === 'flogin') {
@@ -429,7 +429,7 @@ document.addEventListener('click', async (e) => {
   acoesCaixa(e, ctx, render); acoesSeguranca(e, ctx, render); acoesOcorrenciasTi(e, ctx, render);
   acoesPagamento(e, ctx, render);
 });
-document.addEventListener('change', (e) => { acoesTreinamento(e, ctx, render); acoesClass(e, ctx, render); acoesDocumentos(e, ctx, render); acoesCaixa(e, ctx, render); acoesLigacoes(e, ctx, render); acoesHead(e, ctx, render); acoesEu(e, ctx, render); acoesTarefas(e, ctx, render); acoesFinanceiro(e, ctx, render); acoesPromocoes(e, ctx, render); acoesPote(e, ctx, render); acoesRecrutamento(e, ctx, render); acoesFuncionarios(e, ctx, render); acoesFolha(e, ctx, render); acoesProdutividade(e, ctx, render); acoesResultados(e, ctx, render); acoesResumo(e, ctx, render); acoesHabilidades(e, ctx, render); acoesAgente(e, ctx, render); acoesRelatorios(e, ctx, render); acoesInventario(e, ctx, render); acoesMeuPonto(e, ctx, render); acoesPonto(e, ctx, render); });
+document.addEventListener('change', (e) => { acoesSeguranca(e, ctx, render); acoesTreinamento(e, ctx, render); acoesClass(e, ctx, render); acoesDocumentos(e, ctx, render); acoesCaixa(e, ctx, render); acoesLigacoes(e, ctx, render); acoesHead(e, ctx, render); acoesEu(e, ctx, render); acoesTarefas(e, ctx, render); acoesFinanceiro(e, ctx, render); acoesPromocoes(e, ctx, render); acoesPote(e, ctx, render); acoesRecrutamento(e, ctx, render); acoesFuncionarios(e, ctx, render); acoesFolha(e, ctx, render); acoesProdutividade(e, ctx, render); acoesResultados(e, ctx, render); acoesResumo(e, ctx, render); acoesHabilidades(e, ctx, render); acoesAgente(e, ctx, render); acoesRelatorios(e, ctx, render); acoesInventario(e, ctx, render); acoesMeuPonto(e, ctx, render); acoesPonto(e, ctx, render); });
 // fecha a janela só com clique de verdade no fundo: arrastar para selecionar texto e soltar fora não fecha
 let ovDown = null;
 document.addEventListener('mousedown', (e) => { ovDown = e.target; }, true);

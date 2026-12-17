@@ -11,3 +11,7 @@ verify_jwt = true
 
 [functions.emergencia]
 verify_jwt = true
+
+[functions.chat-lixo]
+# chamada pelo agendador do banco; só apaga arquivos já vencidos da fila (não recebe dados)
+verify_jwt = false

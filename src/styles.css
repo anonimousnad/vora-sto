@@ -1407,3 +1407,15 @@ details.km .kmm .km-perigo{color:var(--co,#e5533c)}
 .mpipbola em{position:absolute;top:-4px;right:-4px;background:#E41E3F;color:#fff;font-style:normal;font-size:12px;font-weight:700;border-radius:10px;padding:0 6px;line-height:19px;border:2px solid #fff}
 .mpipbola.pulsa{animation:mpipp 1.6s infinite}@keyframes mpipp{0%,100%{box-shadow:0 0 0 0 rgba(255,90,60,.5)}50%{box-shadow:0 0 0 12px rgba(255,90,60,0)}}
 .mpipq{font-size:12px;color:#65676B;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Segurança · Conversas */
+.sggrade{display:grid;grid-template-columns:minmax(260px,340px) 1fr;gap:16px;align-items:start}
+.sglista{padding:8px;max-height:70vh;overflow:auto}
+.sgver{max-height:70vh;overflow:auto}
+.sgconv{display:flex;flex-direction:column;gap:3px;width:100%;text-align:left;background:none;border:0;border-radius:10px;padding:10px 12px;cursor:pointer;color:inherit;font:inherit}
+.sgconv:hover{background:var(--bg2,rgba(0,0,0,.04))}
+.sgconv.on{background:var(--bg2,rgba(0,0,0,.06));box-shadow:inset 3px 0 0 var(--co)}
+.sgmsg{display:block;width:100%;text-align:left;padding:10px 0;border-bottom:1px solid var(--ln);background:none;border-left:0;border-right:0;border-top:0;font:inherit;color:inherit}
+.sgmsg.sis{opacity:.75}
+.sgres{cursor:pointer}.sgres:hover{background:var(--bg2,rgba(0,0,0,.03))}
+@media (max-width:900px){.sggrade{grid-template-columns:1fr}}
+#sgbusca input,#sgbusca select{padding:9px 12px;border:1px solid var(--ln);border-radius:9px;font:inherit;font-size:13.5px;background:var(--bg)}

@@ -2,12 +2,15 @@
    Em caso de suspeita de vazamento: apaga as contas de todos (menos a de quem disparou), desliga a planilha,
    apaga todos os dados e arquivos. Pede a frase APAGAR TUDO, a chave de segurança e a senha da própria conta. */
 import { sb } from '../sb.js';
-import { $, esc, toast, modal, closeM } from '../ui.js';
+import { $, esc, toast, modal, closeM, fdt, lembrar } from '../ui.js';
 
 let TEM = false;
+const UI = lembrar('seguranca', { aba: 'emerg', conv: null, q: '', tipo: '', quem: '' }, ['aba', 'tipo', 'quem']);
+const abas = () => `<div class="itabs"><a href="#seguranca" data-sgaba="emerg" class="${UI.aba === 'emerg' ? 'on' : ''}">Emergência</a><a href="#seguranca" data-sgaba="conv" class="${UI.aba === 'conv' ? 'on' : ''}">Conversas</a></div>`;
 export async function paginaSeguranca(ctx) {
+  if (UI.aba === 'conv') return `<div class="top"><div><h1>Segurança</h1><div class="sub">Consulta de conversas do chat.</div></div></div>${abas()}${await paginaConversas()}`;
   const { data } = await sb.rpc('emergencia_tem_chave'); TEM = data === true;
-  return `<div class="top"><div><h1>Segurança</h1><div class="sub">Chave de segurança e botão de emergência da diretoria.</div></div></div>
+  return `<div class="top"><div><h1>Segurança</h1><div class="sub">Chave de segurança e botão de emergência da diretoria.</div></div></div>${abas()}
     <div class="card mb"><h2>Chave de segurança</h2>
       <p class="sm">${TEM ? '<span class="tag ok">definida</span> A chave já existe. Só quem sabe a chave atual consegue trocá-la.' : '<span class="tag co">não definida</span> Crie a chave antes de precisar do botão de emergência.'}</p>
       <p class="sm mut">A diretoria cria e guarda a chave. O sistema só guarda uma versão embaralhada: ninguém consegue ler a chave, nem o STO. Se ela for esquecida, não há como recuperar.</p>
@@ -57,8 +60,71 @@ function formEmergencia() {
   });
 }
 
+/* ---------- Conversas: grupos e o que ficou guardado das conversas privadas (até 3 meses) ---------- */
+let PES = new Map(), CONVS = [], BUSCA = null;
+const nomeP = (id) => PES.get(id)?.nome || 'Conta removida';
+const rotuloConv = (c) => c ? (c.tipo === 'g' ? c.nome || 'Grupo' : (c.pessoas || []).join(' e ') || 'Conversa privada') : 'Conversa';
+const MOTIVO = { apagada: 'apagada', 'conversa apagada': 'conversa apagada', 'temporária': 'temporária' };
+function conteudo(m) {
+  const d = m.dados || {};
+  const arq = (rot) => d.path ? `<button class="btn s" data-sgarq="${esc(d.path)}">${rot}</button>` : `<span class="mut">${rot} (arquivo indisponível)</span>`;
+  if (m.tipo === 'txt') return esc(m.texto || '').replace(/\n/g, '<br>');
+  if (m.tipo === 'like') return '<span class="mut">curtida</span>';
+  if (m.tipo === 'img') return arq('Ver imagem');
+  if (m.tipo === 'aud') return arq('Ouvir áudio');
+  if (m.tipo === 'arq') return arq(`Abrir ${esc(d.nome || 'arquivo')}`);
+  if (m.tipo === 'fig') return arq('Ver figurinha');
+  if (m.tipo === 'enq') return `<b>Enquete:</b> ${esc(d.pergunta || '')}<br><span class="mut sm">${(d.opcoes || []).map(esc).join(' · ')}</span>`;
+  if (m.tipo === 'sis') return `<span class="mut">${esc(m.texto || '')}</span>`;
+  return `<span class="mut">${esc(m.tipo)}</span>`;
+}
+async function paginaConversas() {
+  const [pe, cv] = await Promise.all([sb.rpc('chat_pessoas_todas'), sb.rpc('chat_aud_conversas')]);
+  if (cv.error) return `<div class="card"><p class="sm">Não foi possível carregar as conversas. ${esc(cv.error.message)}</p></div>`;
+  PES = new Map((pe.data || []).map((p) => [p.id, p])); CONVS = cv.data || [];
+  const nomes = [...new Set(CONVS.flatMap((c) => c.pessoas || []))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const lista = CONVS.filter((c) => (!UI.tipo || c.tipo === UI.tipo) && (!UI.quem || (c.pessoas || []).includes(UI.quem)));
+  if (UI.conv && !CONVS.some((c) => c.id === UI.conv)) UI.conv = null;
+  const linhas = lista.map((c) => `<button class="sgconv${UI.conv === c.id && !BUSCA ? ' on' : ''}" data-sgconv="${c.id}">
+      <span class="row" style="justify-content:space-between;gap:8px"><b>${esc(rotuloConv(c))}</b><span class="tag ${c.tipo === 'g' ? '' : 'co'}">${c.tipo === 'g' ? 'Grupo' : 'Privada'}</span></span>
+      ${c.tipo === 'g' ? `<small class="mut">${esc((c.pessoas || []).join(', '))}</small>` : ''}
+      <small class="mut">${c.msgs} ${c.msgs === 1 ? 'mensagem' : 'mensagens'}${c.guardadas ? ` · ${c.guardadas} apagada${c.guardadas === 1 ? '' : 's'}` : ''} · ${fdt(c.ultima)}</small></button>`).join('');
+  let direita = '<p class="sm mut">Escolha uma conversa ou busque um texto.</p>';
+  if (BUSCA) {
+    direita = `<div class="row" style="justify-content:space-between"><h2>Busca: "${esc(BUSCA.q)}"</h2><button class="btn s" id="sglimpar">Limpar busca</button></div>
+      ${BUSCA.r.length ? BUSCA.r.map((m) => `<button class="sgmsg sgres" data-sgconv="${m.conversa_id}"><span class="row" style="justify-content:space-between;gap:8px"><b>${esc(nomeP(m.de))}</b><small class="mut">${fdt(m.criada_em)}</small></span>
+        <small class="mut">${esc(rotuloConv(CONVS.find((c) => c.id === m.conversa_id)))}${m.motivo ? ` · ${esc(MOTIVO[m.motivo] || m.motivo)}` : ''}</small><div>${esc(m.texto)}</div></button>`).join('') : '<p class="sm mut">Nada encontrado.</p>'}`;
+  } else if (UI.conv) {
+    const c = CONVS.find((x) => x.id === UI.conv);
+    const { data: ms, error } = await sb.rpc('chat_aud_mensagens', { p_conv: UI.conv });
+    direita = `<h2>${esc(rotuloConv(c))}</h2><p class="sm mut">${esc((c.pessoas || []).join(', '))}</p>
+      ${error ? `<p class="sm">${esc(error.message)}</p>` : (ms || []).length ? (ms || []).map((m) => `<div class="sgmsg${m.tipo === 'sis' ? ' sis' : ''}">
+        <span class="row" style="justify-content:space-between;gap:8px"><b>${m.tipo === 'sis' ? '' : esc(nomeP(m.de))}</b><small class="mut">${fdt(m.criada_em)}${m.motivo ? ` · <span class="tag co">${esc(MOTIVO[m.motivo] || m.motivo)} em ${fdt(m.guardada_em)}</span>` : ''}</small></span>
+        <div>${conteudo(m)}</div></div>`).join('') : '<p class="sm mut">Sem mensagens.</p>'}`;
+  }
+  return `<div class="card mb"><form class="row" id="sgbusca" style="gap:8px;flex-wrap:wrap">
+      <input id="sgq" type="search" autocomplete="off" placeholder="Buscar um texto em todas as conversas" value="${esc(UI.q)}" style="flex:1;min-width:220px">
+      <button class="btn p">Buscar</button>
+      <select id="sgtipo" style="width:auto"><option value="">Todas</option><option value="g"${UI.tipo === 'g' ? ' selected' : ''}>Grupos</option><option value="p"${UI.tipo === 'p' ? ' selected' : ''}>Privadas</option></select>
+      <select id="sgquem" style="width:auto"><option value="">Todas as pessoas</option>${nomes.map((n) => `<option${UI.quem === n ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></form>
+      <p class="sm mut" style="margin:8px 0 0">O que foi apagado fica disponível por até 3 meses.</p></div>
+    <div class="sggrade"><div class="card sglista">${linhas || '<p class="sm mut">Nenhuma conversa para consultar.</p>'}</div><div class="card sgver">${direita}</div></div>`;
+}
+
 export function acoesSeguranca(e, ctx, render) {
-  if (ctx.rota !== 'seguranca' || e.type !== 'click') return;
+  if (ctx.rota !== 'seguranca') return;
+  if (e.type === 'submit' && e.target.id === 'sgbusca') {
+    e.preventDefault(); const q = $('#sgq').value.trim(); UI.q = q;
+    if (q.length < 2) { BUSCA = null; return toast('Digite pelo menos 2 letras.'); }
+    return sb.rpc('chat_aud_busca', { p_q: q }).then(({ data, error }) => { if (error) return toast(error.message); BUSCA = { q, r: data || [] }; render(); });
+  }
+  if (e.type === 'change' && (e.target.id === 'sgtipo' || e.target.id === 'sgquem')) { UI[e.target.id === 'sgtipo' ? 'tipo' : 'quem'] = e.target.value; return render(); }
+  if (e.type !== 'click') return;
+  const a = e.target.closest('[data-sgaba]'); if (a) { e.preventDefault(); UI.aba = a.dataset.sgaba; return render(); }
+  const cv = e.target.closest('[data-sgconv]'); if (cv) { UI.conv = cv.dataset.sgconv; BUSCA = null; return render(); }
+  const f = e.target.closest('[data-sgarq]');
+  if (f) return sb.storage.from('chat').createSignedUrl(f.dataset.sgarq, 300).then(({ data, error }) => error || !data?.signedUrl ? toast('Arquivo indisponível.') : window.open(data.signedUrl, '_blank', 'noopener'));
+  if (e.target.closest('#sglimpar')) { BUSCA = null; UI.q = ''; return render(); }
   const b = e.target.closest('button'); if (!b) return;
   if (b.id === 'sgchave') return formChave(render);
   if (b.id === 'sgemerg') return formEmergencia();

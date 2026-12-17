@@ -183,6 +183,19 @@ function rpc(nome, b) {
     case 'decidir_multa_atraso': { const x = tab('ponto_atrasos').find((y) => y.id === b.p_id); if (x) Object.assign(x, { status: b.p_aprovar ? 'aprovada' : 'justificada', valor: b.p_aprovar ? b.p_valor : x.valor, motivo: b.p_motivo }); return null; }
     case 'ti_pessoas': return tab('agentes').filter((a) => a.ativo && ['agente', 'closer'].includes(a.papel)).map((a) => ({ id: a.id, nome: a.nome, papel: a.papel, equipe: (tab('equipes').find((e) => e.id === (a.equipe_id || a.escopo_equipe_id)) || {}).nome || '' }));
     case 'emergencia_definir_chave': return null;
+    // consulta de conversas (Segurança · diretoria), exemplo fictício
+    case 'chat_pessoas_todas': return [{ id: 'd1', nome: 'Caio Mendes', papel: 'Agente' }, { id: 'd2', nome: 'Duda Alves', papel: 'Agente' }, { id: 'd3', nome: 'Head Alfa', papel: 'Head' }];
+    case 'chat_aud_conversas': { const h = Date.now(); return [
+      { id: 'dg1', tipo: 'g', nome: 'Time Alfa', pessoas: ['Caio Mendes', 'Duda Alves', 'Head Alfa'], msgs: 3, guardadas: 0, ultima: new Date(h - 36e5).toISOString() },
+      { id: 'dp1', tipo: 'p', nome: null, pessoas: ['Caio Mendes', 'Duda Alves'], msgs: 2, guardadas: 2, ultima: new Date(h - 72e5).toISOString() }]; }
+    case 'chat_aud_mensagens': { const h = Date.now(), t = (n) => new Date(h - n * 6e4).toISOString();
+      return b.p_conv === 'dg1' ? [
+        { id: '1', de: 'd3', criada_em: t(180), tipo: 'sis', texto: 'Head Alfa criou o grupo.', dados: {} },
+        { id: '2', de: 'd3', criada_em: t(120), tipo: 'txt', texto: 'Bom dia, time! Meta de hoje: 3 contas.', dados: {} },
+        { id: '3', de: 'd1', criada_em: t(60), tipo: 'txt', texto: 'Bora!', dados: {} }]
+        : [{ id: 'g1', de: 'd1', criada_em: t(200), tipo: 'txt', texto: 'Me passa aquela planilha?', dados: {}, motivo: 'apagada', guardada_em: t(190) },
+           { id: 'g2', de: 'd2', criada_em: t(130), tipo: 'arq', texto: null, dados: { nome: 'planilha.xlsx' }, motivo: 'conversa apagada', guardada_em: t(120) }]; }
+    case 'chat_aud_busca': { const q = String(b.p_q || '').toLowerCase(); return [{ conversa_id: 'dp1', id: 'g1', de: 'd1', criada_em: new Date(Date.now() - 12e6).toISOString(), texto: 'Me passa aquela planilha?', motivo: 'apagada' }, { conversa_id: 'dg1', id: '2', de: 'd3', criada_em: new Date(Date.now() - 72e5).toISOString(), texto: 'Bom dia, time! Meta de hoje: 3 contas.', motivo: null }].filter((m) => m.texto.toLowerCase().includes(q)); }
     case 'solicitar_caixa': tab('fin_solicitacoes').unshift({ id: crypto.randomUUID(), valor: b.p_valor, motivo: b.p_motivo, precisa_em: b.p_precisa, status: 'pendente', valor_aprovado: null, resposta: null, solicitado_em: new Date().toISOString(), decidido_em: null, recebido_em: null }); return null;
     case 'responder_solicitacao': { const x = tab('fin_solicitacoes').find((y) => y.id === b.p_id); if (x) Object.assign(x, { status: b.p_aprovar ? 'aprovada' : 'recusada', valor_aprovado: b.p_aprovar ? (b.p_valor || x.valor) : null, resposta: b.p_resposta, decidido_em: new Date().toISOString() }); return null; }
     case 'cancelar_solicitacao': { const x = tab('fin_solicitacoes').find((y) => y.id === b.p_id); if (x) x.status = 'cancelada'; return null; }

@@ -101,7 +101,15 @@ export async function enviarSrv(c, d, arquivo) {
     const path = `conv/${c.id}/${crypto.randomUUID()}-${nomeArq(d.nome || (d.tipo === 'aud' ? 'audio.webm' : 'arquivo'))}`;
     ok(await sb.storage.from('chat').upload(path, arquivo, { contentType: arquivo.type || undefined }));
     Object.assign(dados, { path, nome: d.nome || null, tam: arquivo.size });
-  } else if (d.path) Object.assign(dados, { path: d.path, nome: d.nome || null, tam: d.tam || null });
+  } else if (d.path) {
+    // encaminhar: o arquivo é copiado para a pasta da conversa de destino (cada conversa só lê a própria pasta)
+    let path = d.path;
+    if (d.tipo !== 'fig' && path.startsWith('conv/') && path.split('/')[1] !== String(c.id)) {
+      const novo = `conv/${c.id}/${crypto.randomUUID()}-${nomeArq(d.nome || path.split('/').pop())}`;
+      ok(await sb.storage.from('chat').copy(path, novo)); path = novo;
+    }
+    Object.assign(dados, { path, nome: d.nome || null, tam: d.tam || null });
+  }
   if (d.tipo === 'fig') { dados.fig = d.fig; if (d.figPath) dados.path = d.figPath; }
   if (d.tipo === 'enq') Object.assign(dados, { pergunta: d.pergunta, multi: !!d.multi, opcoes: d.opcoes.map((o) => o.t) });
   return ok(await sb.rpc('chat_enviar', { p_conv: c.id, p_tipo: d.tipo, p_texto: d.texto ?? null, p_dados: dados, p_resp: d.resp || null,
