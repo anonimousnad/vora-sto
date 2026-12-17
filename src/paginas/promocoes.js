@@ -4,7 +4,7 @@
 import { sb } from '../sb.js';
 import { $, esc, MES, today, toast, modal, closeM, fdy, lembrar } from '../ui.js';
 
-const UI = lembrar('promocoes', { mes: null, aba: 'validar' }, ['mes', 'aba']);
+const UI = lembrar('promocoes', { mes: null, aba: 'validar', quem: '' }, ['mes', 'aba', 'quem']);
 const brl0 = (v) => 'R$ ' + Math.round(+v || 0).toLocaleString('pt-BR');
 const nomeMes = (m) => `${MES[+m.slice(5) - 1]} de ${m.slice(0, 4)}`;
 const COMO = ['Confirmado na call', 'Confirmado por WhatsApp', 'Confirmado na ligação de desbloqueio', 'Retorno da corretora'];
@@ -38,6 +38,10 @@ export async function paginaPromocoes(ctx) {
   const ok = (j) => (j && j.semana ? j : null);
   const vePote = ['diretoria', 'suporte'].includes(pf);
   const poteCard = vePote ? poteResumo(ok(pa.data)) : '';
+  // filtro por agente (ou head)
+  const nomesR = [...new Set(R.map(quem).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  if (UI.quem && !nomesR.includes(UI.quem)) UI.quem = '';
+  if (UI.quem) R = R.filter((r) => quem(r) === UI.quem);
   const grupos = {
     validar: R.filter((r) => r.status === 'validacao'),
     revisao: R.filter((r) => r.status === 'revisao'),
@@ -80,7 +84,7 @@ export async function paginaPromocoes(ctx) {
   const tot = (f) => R.filter(f).reduce((s, r) => s + +r.valor, 0);
   const kpi = (l2, v, n, cls = '') => `<div class="kpi ${cls}"><div class="l">${l2}</div><div class="v">${v}</div>${n ? `<div class="n">${n}</div>` : ''}</div>`;
   return `<div class="top"><div><h1>Promoções</h1><div class="sub">Só o que está validado entra no salário. O resto aparece como parcial, em validação.</div></div>
-    <div class="ctrls"><select id="pmes" aria-label="Mês">${meses.map((m) => `<option value="${m}" ${m === UI.mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select></div></div>
+    <div class="ctrls">${nomesR.length ? `<select id="pquem" aria-label="Agente"><option value="">Todos os agentes</option>${nomesR.map((n) => `<option ${n === UI.quem ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}<select id="pmes" aria-label="Mês">${meses.map((m) => `<option value="${m}" ${m === UI.mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select></div></div>
     <div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">${kpi('Validadas', brl0(tot((r) => r.status === 'validada')), 'entram no salário', 'hl')}${kpi('Em validação', brl0(tot((r) => ['validacao', 'carencia', 'andamento', 'revisao'].includes(r.status))), 'parcial')}${kpi('A validar', grupos.validar.length)}${kpi('Contas que saíram', grupos.revisao.length)}</div>
     ${poteCard}<div class="tabs">${abas.map(([k, n]) => `<button data-paba="${k}" class="${UI.aba === k ? 'on' : ''}">${n}${k !== 'promos' && grupos[k].length ? ` · ${grupos[k].length}` : ''}</button>`).join('')}</div>${corpo}`;
 }
@@ -252,6 +256,7 @@ function formPromo(render, p) {
 export async function acoesPromocoes(e, ctx, render) {
   if (ctx.rota !== 'promocoes') return;
   if (e.type === 'change' && e.target.id === 'pmes') { UI.mes = e.target.value; return render(); }
+  if (e.type === 'change' && e.target.id === 'pquem') { UI.quem = e.target.value; return render(); }
   if (e.type !== 'click') return;
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.paba) { UI.aba = b.dataset.paba; return render(); }

@@ -86,7 +86,7 @@ async function ver(ctx, o) {
   let audio = '';
   if (o.audio_path) { const { data } = await sb.storage.from('audios').createSignedUrl(o.audio_path, 3600); if (data?.signedUrl) audio = /\.(wav|mp3|mp2|ogg|m4a)$/i.test(o.audio_path) ? `<audio controls src="${data.signedUrl}" style="width:100%;margin-top:10px"></audio>` : `<p><a href="${data.signedUrl}" target="_blank" rel="noopener">Abrir evidência</a></p>`; }
   modal(`<h2>${esc(AG(o.agente_id)?.nome || '')} · ${esc(titulo(o))}</h2><dl class="meta"><dt>Tipo</dt><dd>${adm(o) ? 'Administrativa' : 'Erro técnico na ligação'}</dd>${adm(o) ? `<dt>Data do ocorrido</dt><dd>${fdy(o.data_auditoria)}</dd>` : `<dt>Gravidade</dt><dd>${er ? gtag(er.gravidade) : '—'}</dd><dt>Ligação</dt><dd>${o.data_ligacao ? fdy(o.data_ligacao) : '—'}</dd><dt>Auditoria</dt><dd>${fdy(o.data_auditoria)}</dd>`}${o.cliente ? `<dt>Cliente</dt><dd>${esc(o.cliente)}</dd>` : ''}<dt>Providência</dt><dd>${esc(o.providencia || 'A decidir')}${+o.desconto ? ` · multa de ${brl0(o.desconto)} descontada no salário` : ''}</dd><dt>Aplicação</dt><dd>${esc(quem(o.aplicacao_responsavel))}${o.aplicada_em ? ' · confirmada em ' + fdt(o.aplicada_em) : ''}</dd></dl>${o.descricao ? `<div class="quote" style="white-space:pre-line;margin-top:14px">${esc(o.descricao)}</div>` : ''}${o.observacao ? `<p class="sm" style="margin-top:10px">${esc(o.observacao)}</p>` : ''}${audio}
-  <div class="foot">${podeEditar(ctx, o) ? `<button class="btn" data-ocedit="${o.id}">Editar</button>` : ''}<button class="btn" data-close>Fechar</button></div>`, true);
+  <div class="foot">${podeEditar(ctx, o) ? `<button class="btn" data-ocdel="${o.id}" style="margin-right:auto;color:#C8381C">Excluir</button><button class="btn" data-ocedit="${o.id}">Editar</button>` : ''}<button class="btn" data-close>Fechar</button></div>`, true);
 }
 
 function form(ctx, render, o, tipoIni) {
@@ -149,6 +149,17 @@ function form(ctx, render, o, tipoIni) {
   });
 }
 
+function excluirOc(ctx, render, o) {
+  if (!o) return;
+  modal(`<h2>Excluir ocorrência?</h2><p>A ocorrência de <b>${esc(AG(o.agente_id)?.nome || '')}</b> (${esc(titulo(o))}) será excluída. Se gerou multa, o desconto sai da folha. Não dá para desfazer.</p><div class="foot"><button class="btn" data-close>Cancelar</button><button class="btn d" id="okocdel">Excluir</button></div>`);
+  $('#okocdel').onclick = async () => {
+    const { error } = await sb.from('ocorrencias').delete().eq('id', o.id); closeM();
+    if (error) return toast(error.message);
+    if (o.audio_path) sb.storage.from('audios').remove([o.audio_path]);
+    toast('Ocorrência excluída.'); render();
+  };
+}
+
 export async function acoesQualidade(e, ctx, render) {
   if (ctx.rota !== 'qualidade' || !D) return;
   const t = e.target;
@@ -158,6 +169,7 @@ export async function acoesQualidade(e, ctx, render) {
   if (b.matches('[data-qteam]')) { UI.team = b.dataset.qteam || null; return render(); }
   if (b.id === 'novaoc') return form(ctx, render, null);
   if (b.dataset.oc) return ver(ctx, D.ocorr.find((x) => x.id === b.dataset.oc));
+  if (b.dataset.ocdel) return excluirOc(ctx, render, D.ocorr.find((x) => x.id === b.dataset.ocdel));
   if (b.dataset.ocedit) { closeM(); return form(ctx, render, D.ocorr.find((x) => x.id === b.dataset.ocedit)); }
   if (b.dataset.oca) {
     const o = D.ocorr.find((x) => x.id === b.dataset.oca);
@@ -177,4 +189,5 @@ export async function verOcorrencia(ctx, render, id) {
   const o = D.ocorr.find((x) => x.id === id); if (!o) return;
   await ver(ctx, o);
   document.querySelector('[data-ocedit]')?.addEventListener('click', (ev) => { ev.stopPropagation(); closeM(); form(ctx, render, o); });
+  document.querySelector('[data-ocdel]')?.addEventListener('click', (ev) => { ev.stopPropagation(); excluirOc(ctx, render, o); });
 }
