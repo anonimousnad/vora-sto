@@ -19,6 +19,7 @@ const FIG = [['meta', 'Bateu a meta!', '#FF5A3C', '🎯'], ['bora', 'Bora, time!
 const RESP = ['Combinado!', 'Perfeito, já vejo isso.', 'Boa! 👏', 'Pode deixar comigo.', 'Agora não consigo, te chamo em 10 min.', 'Hahaha 😂', 'Fechado ✅', 'Vou ver com o cliente e te falo.', 'Show, obrigado!', 'Te ligo já já 📞'];
 const CORES = ['#FF5A3C', '#2A2A35', '#0A7CFF', '#0FA968', '#7B2FF7', '#E0A100', '#8B5E3C', '#E41E3F'];
 
+let PIP = null, PIPC = null, pipPendente = false;
 let S = null, CTX = null, KEY = null, P = [], pronto = null, gravando = null, chamada = null;
 const TXT = new Map(), MEM = new Map();
 const UI = { cheio: false, conv: null, filtro: 'tudo', busca: '', painel: false, amigos: false, mini: [], minimiz: [], lanc: false, pick: null, resp: {}, rea: null, menu: null, rasc: {}, dig: null, cripto: false, achar: '', pesq: false, foco: null, mencao: null };
@@ -111,6 +112,7 @@ const PATHS = {
   mensagem: '<path d="M21 11.5a8.4 8.4 0 0 1-12.2 7.5L3 21l2-5.8A8.4 8.4 0 1 1 21 11.5z"/>',
   curtir: '<path d="M7 10v11"/><path d="M15 5.9 14 10h5.8a2 2 0 0 1 1.9 2.6l-2.3 7A2 2 0 0 1 17.5 21H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h2.8a2 2 0 0 0 1.8-1.1L12 2a3 3 0 0 1 3 3.9z"/>',
   mais2: '<path d="M12 5v14M5 12h14"/>',
+  pip: '<rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="12" width="7" height="5" rx="1" fill="currentColor"/>',
   tela: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/><path d="m9 10 3-3 3 3M12 7v6"/>',
   telaOff: '<path d="M13 3h7a2 2 0 0 1 2 2v10a2 2 0 0 1-1 1.7"/><path d="M17 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 1-1.7"/><path d="M8 21h8M12 17v4"/><path d="m2 2 20 20"/>',
 };
@@ -175,14 +177,14 @@ function simular(c, mm) {
 }
 
 /* ---------- notificações ---------- */
-const abertaNaTela = (cid) => !document.hidden && ((UI.cheio && UI.conv === cid) || (UI.mini.includes(cid) && !UI.minimiz.includes(cid)));
+const abertaNaTela = (cid) => (PIP && PIPC === cid) || (!document.hidden && ((UI.cheio && UI.conv === cid) || (UI.mini.includes(cid) && !UI.minimiz.includes(cid))));
 function avisar(c, m) {
   if (abertaNaTela(c.id)) { m.lida = true; salvar(); return; }
   S.nl[c.id] = (S.nl[c.id] || 0) + 1; salvar();
   const mencao = (m.mencoes || []).includes('eu');
   if (mudo(c) && !mencao) return selo();
   if (!UI.cheio && !UI.mini.includes(c.id)) { UI.mini = [c.id, ...UI.mini].slice(0, 3); UI.minimiz = [...new Set([c.id, ...UI.minimiz])]; }   // aparece como "bolinha" no canto
-  selo(); if (S.som) som();
+  selo(); if (S.som) som(); if (!PIP) { if (navigator.userActivation?.isActive) abrirPip(); else pipPendente = true; }
   const tit = mencao ? `${pes(m.de).nome} mencionou você${c.tipo === 'g' ? ' em ' + c.nome : ''}` : c.tipo === 'g' ? `${pes(m.de).nome} · ${c.nome}` : pes(m.de).nome, txt = resumoMsg(m);
   if ('Notification' in window && Notification.permission === 'granted' && (document.hidden || !UI.cheio)) { try { const n = new Notification(tit, { body: txt, tag: c.id }); n.onclick = () => { window.focus(); abrirMini(c.id); }; } catch { /* sem suporte */ } }
 }
@@ -210,7 +212,7 @@ export function iniciarChat(ctx) {
 export async function abrirChat(ctx) { await iniciarChat(ctx); UI.cheio = true; desenharTudo(); }
 
 /* ---------- desenho ---------- */
-function desenharTudo() { desenharDock(); }
+function desenharTudo() { desenharDock(); desenharPip(); }
 function guardarRolagem() { const o = {}; document.querySelectorAll('.mmsgs[data-cv]').forEach((e) => { o[e.dataset.cv + (e.closest('#chatapp') ? 'p' : 'm')] = { fim: e.scrollHeight - e.scrollTop - e.clientHeight < 90, top: e.scrollTop }; }); return o; }
 function restaurarRolagem(o) { document.querySelectorAll('.mmsgs[data-cv]').forEach((e) => { const k = o[e.dataset.cv + (e.closest('#chatapp') ? 'p' : 'm')]; e.scrollTop = !k || k.fim ? e.scrollHeight : k.top; }); }
 function desenharPagina(ro0, foco0) {
@@ -228,7 +230,7 @@ const vazio = () => `<div class="mvazio"><button class="mcirc mfechacheio" data-
 
 function lista() {
   const eu = pes('eu'), bq = UI.busca.toLowerCase();
-  const topo = `<div class="mltop"><button class="mme" data-a="perfil" title="Meu perfil">${av(eu, 36)}</button><h2>Chats</h2><span class="sp"></span>
+  const topo = `<div class="mltop"><button class="mme" data-a="perfil" title="Meu perfil">${av(eu, 36)}</button><h2>Chats</h2><span class="sp"></span>${'documentPictureInPicture' in window ? `<button class="mcirc" data-a="destacar" title="Destacar: janela que fica por cima de tudo">${ico('pip', 18)}</button>` : ''}
     <button class="mcirc" data-a="recolher" title="Recolher (Esc)">${ico('recolher', 18)}</button><button class="mcirc" data-a="amigos" title="Amigos">${ico('amigos', 18)}${S.recebidos.length ? `<em>${S.recebidos.length}</em>` : ''}</button>${ehGestao() ? `<button class="mcirc" data-a="novogrupo" title="Novo grupo">${I.editar}</button>` : ''}</div>
     <div class="mbusca"><input placeholder="Pesquisar no Chat" data-in="busca" value="${esc(UI.busca)}"></div>
     <div class="mfil">${[['tudo', 'Tudo'], ['naolidas', 'Não lidas'], ['grupos', 'Grupos'], ['arq', 'Arquivadas']].map(([k, n]) => `<button class="${UI.filtro === k && !UI.amigos ? 'on' : ''}" data-filtro="${k}">${n}</button>`).join('')}</div>`;
@@ -242,7 +244,7 @@ function linhaConv(c, u) {
   const nl = S.nl[c.id], de = !u ? '' : u.tipo === 'sis' ? '' : u.de === 'eu' ? 'Você: ' : c.tipo === 'g' ? prim(pes(u.de).nome) + ': ' : '';
   return `<div class="mrow ${UI.conv === c.id ? 'on' : ''} ${nl ? 'nl' : ''}" data-conv="${c.id}">${avConv(c, 52)}<span class="mrt"><b>${esc(nomeConv(c))}</b><small><span>${esc(de + resumoMsg(u))}</span>${u ? ` · ${quando(u.t)}` : ''}</small></span>
     <span class="mrr">${c.fix ? `<i title="Fixada">${ico('pin', 15)}</i>` : ''}${mudo(c) ? `<i title="Silenciada">${ico('sinoOff', 15)}</i>` : ''}${c.exp ? `<i title="Mensagens temporárias">${ico('tempo', 15)}</i>` : ''}${nl ? '<em></em>' : ''}</span>
-    <button class="mrmenu" data-menuconv="${c.id}" title="Opções">${I.dots}</button>${UI.menu === 'c' + c.id ? menuConv(c) : ''}</div>`;
+    ${UI.emPip ? '' : `<button class="mrmenu" data-menuconv="${c.id}" title="Opções">${I.dots}</button>`}${UI.menu === 'c' + c.id ? menuConv(c) : ''}</div>`;
 }
 function menuConv(c) {
   const it = [['fixar', 'pin', c.fix ? 'Desafixar' : 'Fixar conversa'], ['naolida', S.nl[c.id] ? 'lida' : 'naoLida', S.nl[c.id] ? 'Marcar como lida' : 'Marcar como não lida'], ...(mudo(c) ? [['reativar', 'sino', 'Reativar notificações']] : [['mudo1', 'sinoOff', 'Silenciar por 1 hora'], ['mudo8', 'sinoOff', 'Silenciar por 8 horas'], ['mudosempre', 'sinoOff', 'Silenciar até eu reativar']]), ['arquivar', 'arquivar', c.arq ? 'Desarquivar' : 'Arquivar conversa'], ['apagarconv', 'lixo', 'Apagar conversa']];
@@ -306,7 +308,7 @@ function bolhas(c, mini) {
         ${q ? `<button class="mq" data-irpara="${q.id}" data-cv="${c.id}"><small>${eu ? 'Você respondeu' : prim(pes(m.de).nome) + ' respondeu'} a ${q.de === 'eu' ? 'você' : prim(pes(q.de).nome)}</small><span>${esc(resumoMsg(q)).slice(0, 70)}</span></button>` : ''}
         <div class="mmb" title="${quando(m.t)} ${hora(m.t)}">${cont}${rea.length ? `<button class="mrea" data-reapop="${m.id}">${rea.map(([e]) => e).join('')}${nr > 1 ? ' ' + nr : ''}</button>` : ''}</div>
         ${m.exp ? `<small class="mexp">${ico('tempo', 12)} temporária</small>` : ''}</div>
-      ${m.apagada ? '' : `<div class="mact"><button data-reagirm="${m.id}" title="Reagir">${ico('emo', 17)}</button><button data-responder="${m.id}" data-cv="${c.id}" title="Responder">${ico('responder', 17)}</button><button data-menumsg="${m.id}" title="Mais">${I.dots}</button>
+      ${m.apagada ? '' : `<div class="mact"><button data-reagirm="${m.id}" title="Reagir">${ico('emo', 17)}</button><button data-responder="${m.id}" data-cv="${c.id}" title="Responder">${ico('responder', 17)}</button>${UI.emPip ? '' : `<button data-menumsg="${m.id}" title="Mais">${I.dots}</button>`}
         ${UI.rea === m.id ? `<div class="mreap">${REA.map((e) => `<button data-reagir="${m.id}|${e}">${e}</button>`).join('')}</div>` : ''}
         ${UI.menu === 'm' + m.id ? `<div class="mmenu">${[['encaminhar', 'encaminhar', 'Encaminhar'], ['fixarmsg', 'pin', (c.fixadas || []).includes(m.id) ? 'Desafixar' : 'Fixar'], ...(m.tipo === 'txt' ? [['copiar', 'copiar', 'Copiar']] : []), ...(m.tipo === 'fig' && String(m.fig).startsWith('u:') && m.de !== 'eu' ? [['salvarfig', 'figurinha', 'Salvar figurinha']] : []), ['apagar', 'lixo', 'Remover']].map(([k, i, n]) => `<button data-acmsg="${m.id}|${k}" ${k === 'apagar' ? 'class="perigo"' : ''}>${ico(i, 17)}${n}</button>`).join('')}</div>` : ''}</div>`}
     </div>`;
@@ -382,7 +384,7 @@ function desenharDock() {
   d.innerHTML = `${cheio ? '<div class="mfundo" data-a="recolher"></div><div class="mfull"><div id="chatapp" class="ms"></div></div>' : ''}${abertas.map((id) => { const c = conv(id); return `<div class="mwin" data-win="${id}">${cabecalho(c, true)}${fixadas(c)}<div class="mmsgs" data-cv="${id}">${bolhas(c, true)}</div>${compositor(c, true)}</div>`; }).join('')}
     <div class="mpilha">${bolas.map((id) => { const c = conv(id); return `<button class="mbola" data-abrirmini="${id}" title="${esc(nomeConv(c))}">${avConv(c, 48)}${S.nl[id] ? `<em>${S.nl[id]}</em>` : ''}<span data-fecharbola="${id}">${ico('x', 12)}</span></button>`; }).join('')}
     ${cheio ? '' : `<button class="mlanc" data-a="lancador" title="Chat">${ico('mensagem', 26, 'cheio')}${n ? `<em>${n}</em>` : ''}</button>`}</div>
-    ${UI.lanc && !cheio ? `<div class="mpop"><div class="mpoph"><b>Chats</b><button class="mlink" data-a="expandirtudo">${ico('expandir', 15)} Tela cheia</button></div>${S.convs.filter((c) => !c.arq && !c.oculta).map((c) => ({ c, u: ultima(c.id) })).sort((a, b) => (b.c.fix - a.c.fix) || ((b.u?.t || 0) - (a.u?.t || 0))).slice(0, 8).map(({ c, u }) => `<button class="mrow ${S.nl[c.id] ? 'nl' : ''}" data-abrirmini="${c.id}">${avConv(c, 44)}<span class="mrt"><b>${esc(nomeConv(c))}</b><small><span>${esc(resumoMsg(u))}</span>${u ? ' · ' + quando(u.t) : ''}</small></span>${S.nl[c.id] ? '<span class="mrr"><em></em></span>' : ''}</button>`).join('')}${S.recebidos.length ? `<button class="mrow" data-a="expandiramigos"><span class="mcirc">${ico('amigos', 18)}</span><span class="mrt"><b>${S.recebidos.length} pedido${S.recebidos.length > 1 ? 's' : ''} de amizade</b><small>Ver amigos</small></span></button>` : ''}</div>` : ''}`;
+    ${UI.lanc && !cheio ? `<div class="mpop"><div class="mpoph"><b>Chats</b>${'documentPictureInPicture' in window ? `<button class="mlink" data-a="destacar">${ico('pip', 15)} Destacar</button>` : ''}<button class="mlink" data-a="expandirtudo">${ico('expandir', 15)} Tela cheia</button></div>${S.convs.filter((c) => !c.arq && !c.oculta).map((c) => ({ c, u: ultima(c.id) })).sort((a, b) => (b.c.fix - a.c.fix) || ((b.u?.t || 0) - (a.u?.t || 0))).slice(0, 8).map(({ c, u }) => `<button class="mrow ${S.nl[c.id] ? 'nl' : ''}" data-abrirmini="${c.id}">${avConv(c, 44)}<span class="mrt"><b>${esc(nomeConv(c))}</b><small><span>${esc(resumoMsg(u))}</span>${u ? ' · ' + quando(u.t) : ''}</small></span>${S.nl[c.id] ? '<span class="mrr"><em></em></span>' : ''}</button>`).join('')}${S.recebidos.length ? `<button class="mrow" data-a="expandiramigos"><span class="mcirc">${ico('amigos', 18)}</span><span class="mrt"><b>${S.recebidos.length} pedido${S.recebidos.length > 1 ? 's' : ''} de amizade</b><small>Ver amigos</small></span></button>` : ''}</div>` : ''}`;
   if (cheio) desenharPagina(ro, focoCheio);
   restaurarRolagem(ro); if (foco) d.querySelector(`[data-txt="${foco}"]`)?.focus();
 }
@@ -393,8 +395,39 @@ function abrirMini(cid) {
   UI.lanc = false; desenharDock(); setTimeout(() => document.querySelector(`#mdock [data-txt="${cid}"]`)?.focus(), 30);
 }
 
+/* ---------- janela flutuante sempre visível (Chrome/Edge: Document Picture-in-Picture) ---------- */
+async function abrirPip() {
+  if (PIP) { PIP.focus?.(); return; }
+  if (!('documentPictureInPicture' in window)) return toast('A janela flutuante funciona no Chrome e no Edge do computador.');
+  try { PIP = await window.documentPictureInPicture.requestWindow({ width: 380, height: 600 }); } catch { return toast('Clique em "Destacar" para abrir a janela flutuante.'); }
+  pipPendente = false;
+  const d = PIP.document;
+  [...document.styleSheets].forEach((sh) => { try { const st = d.createElement('style'); st.textContent = [...sh.cssRules].map((r) => r.cssText).join('\n'); d.head.appendChild(st); } catch { if (sh.href) { const l = d.createElement('link'); l.rel = 'stylesheet'; l.href = sh.href; d.head.appendChild(l); } } });
+  d.title = 'VORA · Chat'; d.body.className = 'mpipbody'; d.body.innerHTML = '<div id="mpip"></div><div id="toast"></div>';
+  d.addEventListener('click', clique); d.addEventListener('keydown', tecla); d.addEventListener('input', digitou); d.addEventListener('change', mudou);
+  PIP.addEventListener('pagehide', () => { PIP = null; PIPC = null; UI.emPip = false; desenharTudo(); });
+  desenharPip();
+}
+function desenharPip() {
+  if (!PIP || !S) return;
+  const r = PIP.document.getElementById('mpip'); if (!r) return;
+  const box = r.querySelector('.mmsgs'), fim = !box || box.scrollHeight - box.scrollTop - box.clientHeight < 90, top = box?.scrollTop;
+  const ae = PIP.document.activeElement, foco = ae?.dataset?.txt, pos = ae?.selectionStart;
+  if (PIPC && !conv(PIPC)) PIPC = null;
+  UI.emPip = true;
+  const c = conv(PIPC);
+  if (c) lerConv(c.id);
+  r.innerHTML = c ? `<div class="mpipc"><div class="mpiph"><button class="mcirc" data-a="pipvoltar" title="Voltar">${ico('voltar', 18)}</button>${cabecalho(c, true).replace(/<button class="mic" data-a="minimizar"[\s\S]*?<\/button><button class="mic" data-a="fecharmini"[\s\S]*?<\/button>/, '').replace(/<button class="mic" data-ligar[\s\S]*?<\/button><button class="mic" data-ligar[\s\S]*?<\/button>/, '').replace('data-a="expandir"', 'data-a="pipabrirvora"')}</div>${fixadas(c)}<div class="mmsgs" data-cv="${c.id}">${bolhas(c, true)}</div>${compositor(c, true)}</div>`
+    : `<div class="mpipl"><div class="mltop"><h2>Chats</h2></div><div class="mlist">${S.convs.filter((x) => !x.arq && !x.oculta).map((x) => ({ c: x, u: ultima(x.id) })).sort((a, b) => (b.c.fix - a.c.fix) || ((b.u?.t || 0) - (a.u?.t || 0))).map(({ c: x, u }) => linhaConv(x, u)).join('')}</div></div>`;
+  UI.emPip = false;
+  const b2 = r.querySelector('.mmsgs'); if (b2) b2.scrollTop = fim ? b2.scrollHeight : top;
+  if (foco) { const t = r.querySelector(`[data-txt="${foco}"]`); if (t) { t.focus(); if (pos != null) t.setSelectionRange(pos, pos); } }
+}
+// com mensagem nova e a janela fechada, abre no próximo clique dentro do VORA (o navegador exige um clique)
+document.addEventListener('pointerdown', () => { if (pipPendente && !PIP && S) setTimeout(abrirPip, 0); }, true);
+
 /* ---------- eventos ---------- */
-const dentro = (e) => e.target.closest?.('#mdock');
+const dentro = (e) => e.target.closest?.('#mdock, #mpip');
 function cvDe(el) { return el.dataset.cv || el.closest('[data-cv]')?.dataset.cv || el.closest('[data-win]')?.dataset.win || UI.conv; }
 async function clique(e) {
   if (!dentro(e)) { if (UI.lanc || UI.menu || UI.pick || UI.rea) { UI.lanc = false; UI.menu = null; UI.pick = null; UI.rea = null; desenharTudo(); } return; }
@@ -404,7 +437,9 @@ async function clique(e) {
   const d = b.dataset, cid = cvDe(b), c = conv(cid);
   if (d.menuconv) { e.stopPropagation(); UI.menu = UI.menu === 'c' + d.menuconv ? null : 'c' + d.menuconv; return desenharPagina(); }
   if (d.acconv) { const [id, k] = d.acconv.split('|'), x = conv(id); UI.menu = null; if (k === 'apagarconv') return apagarConversa(x); acaoConv(x, k); return desenharTudo(); }
+  if (d.conv && e.target.closest('#mpip')) { PIPC = d.conv; lerConv(d.conv); return desenharPip(); }
   if (d.conv) { UI.conv = d.conv; UI.amigos = false; UI.pesq = false; UI.achar = ''; UI.menu = null; return desenharTudo(); }
+  if (d.abrirmini && e.target.closest('#mpip')) { PIPC = d.abrirmini; return desenharPip(); }
   if (d.abrirmini) return abrirMini(d.abrirmini);
   if (d.filtro) { UI.filtro = d.filtro; UI.amigos = false; return desenharPagina(); }
   if (d.aceitar) { S.recebidos = S.recebidos.filter((x) => x !== d.aceitar); S.amigos.push(d.aceitar); salvar(); toast(`Agora vocês são amigos: ${pes(d.aceitar).nome}`); return desenharTudo(); }
@@ -447,6 +482,9 @@ async function clique(e) {
     case 'audio': UI.pick = null; return gravar(cid);
     case 'audparar': return pararGravacao(true);
     case 'audcancelar': return pararGravacao(false);
+    case 'destacar': UI.lanc = false; return abrirPip();
+    case 'pipvoltar': PIPC = null; return desenharPip();
+    case 'pipabrirvora': window.focus(); UI.cheio = true; UI.conv = PIPC; return desenharTudo();
     case 'lancador': e.stopPropagation(); UI.lanc = !UI.lanc; return desenharDock();
     case 'expandir': UI.mini = UI.mini.filter((x) => x !== cid); UI.conv = cid; UI.cheio = true; return desenharTudo();
     case 'expandirtudo': UI.lanc = false; UI.cheio = true; return desenharTudo();
