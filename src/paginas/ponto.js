@@ -15,9 +15,12 @@ const CURTO = { entrada: 'Entrada', almoco_saida: 'Almoço', almoco_volta: 'Volt
 const PADRAO = { entrada: '10:00', almoco_saida: '13:00', almoco_volta: '14:00', pausa_saida: '17:00', pausa_volta: '17:10', saida: '19:00', almoco_min: 60, pausa_min: 10, jornada_min: 480, jornada_sabado_min: 270, tolerancia_atrasos: 2, tolerancia_pausas: 2 };
 const JUST = ['Atestado', 'Férias', 'Folga', 'Feriado', 'Afastamento', 'Falta justificada', 'Falta'];
 // sábado tem horário reduzido: sem pausa (4 batidas) e jornada própria (padrão 9h às 14h com 30 min de almoço = 4h30)
-// heads e STO não têm a pausa de 10 min obrigatória: só entrada, almoço, volta e saída
-const SEM_PAUSA = new Set(['lider', 'admin']);
-export const tiposDoDia = (dia, perfil) => (dow(dia) === 6 || SEM_PAUSA.has(perfil) ? TIPOS.filter(([k]) => !k.startsWith('pausa')) : TIPOS);
+export const tiposDoDia = (dia) => (dow(dia) === 6 ? TIPOS.filter(([k]) => !k.startsWith('pausa')) : TIPOS);
+// heads e STO: a pausa de 10 min é opcional (obrigatórias são 4 batidas); podem bater ou pular a pausa
+export const SEM_PAUSA = new Set(['lider', 'admin']);
+const obrigatorias = (dia, perfil) => tiposDoDia(dia).filter(([k]) => !(SEM_PAUSA.has(perfil) && k.startsWith('pausa')));
+const chavePulo = (pid, dia) => `sto.pulapausa.${pid}.${dia}`;
+const pulouPausa = (pid, dia) => { try { return localStorage.getItem(chavePulo(pid, dia)) === '1'; } catch { return false; } };
 const jornadaDo = (dia, cfg) => (dow(dia) === 6 ? cfg.jornada_sabado_min ?? 270 : cfg.jornada_min);
 const nomeTipo = (t) => TIPOS.find(([k]) => k === t)?.[1] || t;
 const UI = lembrar('ponto', { mes: null, aba: 'hoje', pessoa: '' }, ['mes', 'aba', 'pessoa']);
@@ -99,7 +102,7 @@ export function analisarDia(dia, B, just, expediente, cfg, hoje = today(), perfi
   const atraso = ent != null ? Math.max(0, ent - minStr(cfg.entrada)) : 0;
   const alm = as != null && av != null ? av - as : null, pau = ps != null && pv != null ? pv - ps : null;
   const estAlm = alm != null ? Math.max(0, alm - cfg.almoco_min) : 0, estPau = pau != null ? Math.max(0, pau - cfg.pausa_min) : 0;
-  const req = tiposDoDia(dia, perfil).length, incompleto = nb < req && dia < hoje;
+  const req = obrigatorias(dia, perfil).length, incompleto = nb < req && dia < hoje;
   let trab = null, saldo = null;
   if (ent != null && sa != null) { trab = sa - ent - (alm ?? cfg.almoco_min) - Math.max(0, (pau ?? cfg.pausa_min) - cfg.pausa_min); saldo = trab - jornadaDo(dia, cfg); }
   const st = incompleto ? 'Incompleto' : atraso ? 'Atraso' : estAlm || estPau ? 'Estourou' : nb < req ? 'Em andamento' : 'Completo';
@@ -221,7 +224,8 @@ export async function paginaMeuPonto(ctx) {
   const hojeB = {}; let bh = D.BAT.filter((b) => b.dia === hoje);
   if (!bh.length && (hoje < ini || hoje > fim)) { const { data } = await sb.from('ponto_batidas').select('perfil_id, dia, tipo, hora, origem').eq('perfil_id', pid).eq('dia', hoje); bh = data || []; }
   for (const b of bh) hojeB[b.tipo] = b;
-  const ordem = tiposDoDia(hoje, ctx.perfil.perfil).map(([k]) => k), ult = Math.max(-1, ...Object.keys(hojeB).map((k) => ordem.indexOf(k)));
+  const opc = SEM_PAUSA.has(ctx.perfil.perfil), pulou = opc && pulouPausa(pid, hoje);
+  const ordem = tiposDoDia(hoje).map(([k]) => k).filter((k) => !(pulou && k.startsWith('pausa') && !hojeB[k])), ult = Math.max(-1, ...Object.keys(hojeB).map((k) => ordem.indexOf(k)));
   const restantes = ordem.slice(ult + 1), prox = restantes[0];
   MEU = { pid, cfg, mes, hojeB, restantes };
   const P = analisarPeriodo(pid, ini, fim, D.BAT, D.J, D.EXP, cfg, { agenteId: ctx.perfil.agente_id, perfil: ctx.perfil.perfil });
@@ -232,9 +236,11 @@ export async function paginaMeuPonto(ctx) {
     if (pri?.[0]) { const A = await carregar(pri[0].dia, hoje, pid); acum = analisarPeriodo(pid, pri[0].dia, hoje, A.BAT, A.J, A.EXP, cfg, { agenteId: ctx.perfil.agente_id, perfil: ctx.perfil.perfil }).tot.saldo; }
   } catch { /* sem acumulado */ }
   const domingo = dow(hoje) === 0;
-  const slots = tiposDoDia(hoje, ctx.perfil.perfil).map(([k, n]) => { const b = hojeB[k]; return `<div class="pps ${b ? 'ok' : k === prox ? 'nx' : ''}"><span class="sm mut">${n}</span><b>${b ? hSP(b.hora) : cfg[k]}</b><small>${b ? (b.origem !== 'batida' ? 'corrigida' : 'registrada') : k === prox ? 'próxima' : 'prevista'}</small></div>`; }).join('');
+  const naoTirou = (k) => opc && k.startsWith('pausa') && !hojeB[k] && (pulou || !!hojeB.saida);
+  const slots = tiposDoDia(hoje).map(([k, n]) => { const b = hojeB[k]; return `<div class="pps ${b ? 'ok' : k === prox ? 'nx' : ''}"${naoTirou(k) ? ' style="opacity:.55"' : ''}><span class="sm mut">${n}</span><b>${b ? hSP(b.hora) : cfg[k]}</b><small>${b ? (b.origem !== 'batida' ? 'corrigida' : 'registrada') : naoTirou(k) ? 'não tirou' : k === prox ? (opc && k.startsWith('pausa') ? 'próxima · opcional' : 'próxima') : opc && k.startsWith('pausa') ? 'opcional' : 'prevista'}</small></div>`; }).join('');
   const botao = domingo ? '<p class="mut">Domingo não tem expediente.</p>' : !prox ? '<p><span class="tag ok">Todas as batidas de hoje registradas</span></p>'
     : `<button class="btn p" id="ppbater" style="font-size:20px;padding:16px 28px;min-width:16em">Bater ponto · ${esc(nomeTipo(prox))}</button>
+       ${opc && prox === 'pausa_saida' ? '<div style="margin-top:10px"><button class="btn" id="pppausa">Pular pausa de 10 min</button></div>' : ''}
        ${restantes.length > 1 ? '<div style="margin-top:10px"><button class="lnk sm" id="pppulei">Pulei uma batida</button></div>' : ''}`;
   const top = `<div class="top"><div><h1>Meu ponto</h1><div class="sub">Expediente ${cfg.entrada}–${cfg.saida} · almoço ${cfg.almoco_saida}–${cfg.almoco_volta} · pausa ${cfg.pausa_saida}–${cfg.pausa_volta} · segunda a sábado</div></div></div>`;
   const hojeCard = `<div class="card mb" style="text-align:center"><div class="sm mut">${new Date(hoje + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', year: '2-digit' })}</div>
@@ -288,6 +294,7 @@ export function acoesMeuPonto(e, ctx, render) {
   if (e.type === 'change' && e.target.id === 'ppmes') { UIm.mes = e.target.value; return render(); }
   if (e.type !== 'click') return;
   if (e.target.closest('#ppbater')) return confirmarBatida(MEU.restantes[0], render);
+  if (e.target.closest('#pppausa')) { try { localStorage.setItem(chavePulo(MEU.pid, today()), '1'); } catch { /* sem armazenamento */ } toast('Pausa pulada: a próxima batida é a saída.'); return render(); }
   if (e.target.closest('#pppulei')) {
     modal(`<h2>Qual batida você vai registrar?</h2><p class="sm mut">As batidas puladas ficam sem registro. Peça a correção delas depois.</p>
       <div class="list">${MEU.restantes.map((k) => `<button class="btn" style="width:100%;margin:4px 0" data-pptipo="${k}">${esc(nomeTipo(k))}</button>`).join('')}</div>`);
@@ -722,7 +729,7 @@ export async function proximaBatida(ctx) {
   if (!ctx.pontoAtivo || !BATEM.includes(ctx.perfil?.perfil) || dow(today()) === 0) return null;
   const { data, error } = await sb.from('ponto_batidas').select('tipo, hora').eq('perfil_id', ctx.perfil.id).eq('dia', today());
   if (error) return null;
-  const B = Object.fromEntries((data || []).map((b) => [b.tipo, b])), ordem = tiposDoDia(today(), ctx.perfil.perfil).map(([k]) => k);
+  const B = Object.fromEntries((data || []).map((b) => [b.tipo, b])), ordem = tiposDoDia(today()).map(([k]) => k).filter((k) => !(SEM_PAUSA.has(ctx.perfil.perfil) && k.startsWith('pausa') && !B[k] && (pulouPausa(ctx.perfil.id, today()) || B.saida)));
   const ult = Math.max(-1, ...Object.keys(B).map((k) => ordem.indexOf(k)));
   return { prox: ordem[ult + 1] || null, feitas: Object.keys(B).length, total: ordem.length, B };
 }
