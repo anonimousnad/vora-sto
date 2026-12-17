@@ -10,7 +10,7 @@ const ST = {
   andamento: ['Em andamento', 'yl'], nao_resolvido: ['Não resolvido', 'co'], resolvido: ['Resolvido', 'ok'],
 };
 const RESP = [['recebido', 'Recebido'], ['andamento', 'Em andamento'], ['resolvido', 'Resolvido'], ['nao_resolvido', 'Não resolvido']];
-const UI = lembrar('sac', { aba: 'todos' }, ['aba']);
+const UI = lembrar('sac', { aba: 'todos', vista: 'feed' }, ['aba', 'vista']);
 let L = [], EV = [], NOMES = {};
 const tag = (s) => `<span class="tag ${ST[s]?.[1] || ''}">${ST[s]?.[0] || s}</span>`;
 const dh = (iso) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -49,8 +49,11 @@ export async function paginaSac(ctx) {
       ${acoes ? `<footer class="row" style="gap:8px;margin-top:12px;justify-content:flex-end">${acoes}</footer>` : ''}</article>`;
   };
   const top = `<div class="top"><div><h1>SAC</h1><div class="sub">${AUTOR ? 'Reporte aqui o problema do cliente para o suporte e acompanhe a resposta.' : 'Problemas de clientes reportados pelos agentes.'}</div></div>${AUTOR ? '<div class="ctrls"><button class="btn p" id="sacnovo">Novo SAC</button></div>' : ''}</div>`;
-  const abas = `<div class="tabs mb">${[['todos', 'Todos'], ['abertos', AUTOR ? 'Aguardando o suporte' : 'Para responder'], ['andamento', 'Em andamento'], ['resolvidos', 'Resolvidos']].map(([k, n]) => `<button class="tab ${UI.aba === k ? 'on' : ''}" data-sacaba="${k}">${n} ${cont[k]}</button>`).join('')}</div>`;
-  return `${top}${abas}<div class="sacfeed">${lista.length ? lista.map(card).join('') : '<div class="card mb"><div class="empty">Nenhum SAC aqui.</div></div>'}</div>${AUTOR ? '' : painel()}`;
+  const vista = AUTOR ? 'feed' : UI.vista;
+  const topo = AUTOR ? '' : `<div class="tabs mb">${[['feed', 'Solicitações'], ['dados', 'Indicadores']].map(([k, n]) => `<button class="tab ${vista === k ? 'on' : ''}" data-sacvista="${k}">${n}</button>`).join('')}</div>`;
+  if (vista === 'dados') return `${top}${topo}${painel() || '<div class="card"><div class="empty">Ainda não há SAC para medir.</div></div>'}`;
+  const filtros = `<div class="seg" style="flex-wrap:wrap;margin-bottom:12px">${[['todos', 'Todos'], ['abertos', 'Aguardando resposta'], ['andamento', 'Respondidos'], ['resolvidos', 'Resolvidos']].map(([k, n]) => `<button class="${UI.aba === k ? 'on' : ''}" data-sacaba="${k}">${n} · ${cont[k]}</button>`).join('')}</div>`;
+  return `${top}${topo}<div class="sacfeed">${filtros}${lista.length ? lista.map(card).join('') : '<div class="card mb"><div class="empty">Nenhum SAC aqui.</div></div>'}</div>`;
 }
 
 /* tempo até a primeira resposta do suporte e efetividade (resolvidos sem precisar reenviar) */
@@ -138,5 +141,6 @@ export function acoesSac(e, ctx, render) {
   if (ctx.rota !== 'sac' || e.type !== 'click') return;
   if (e.target.closest('#sacnovo')) return formNovo(render);
   const a = e.target.closest('[data-sacaba]'); if (a) { UI.aba = a.dataset.sacaba; return render(); }
+  const v = e.target.closest('[data-sacvista]'); if (v) { UI.vista = v.dataset.sacvista; return render(); }
   const c = e.target.closest('[data-sac]'); if (c) return detalhe(ctx, render, c.dataset.sac);
 }
