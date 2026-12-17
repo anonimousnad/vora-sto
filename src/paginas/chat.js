@@ -1,10 +1,12 @@
-/* Chat estilo Messenger (só na demonstração).
+/* Chat estilo Messenger. Fora da demonstração usa o servidor (chatsrv.js); na demonstração, tudo local e simulado.
    Tela própria + janelinhas flutuantes em qualquer tela; amigos; conversas privadas cifradas (AES-256-GCM);
    grupos criados pela gestão; fixar/arquivar/silenciar/apagar conversas; responder, reagir, encaminhar, fixar,
    buscar e apagar mensagens; emojis, figurinhas, fotos, arquivos, áudio, enquetes e menções (@); mensagens temporárias;
    tema por conversa; chamadas de voz e vídeo; notificações (número, som, aviso e navegador).
-   As outras pessoas são simuladas e tudo fica nesta aba. */
+   Na demonstração as outras pessoas são simuladas e tudo fica nesta aba. */
 import { sb } from '../sb.js';
+import { demoAtivo } from '../demo.js';
+import * as SV from './chatsrv.js';
 import { esc, toast, modal, closeM } from '../ui.js';
 
 const K = 'sto.demo.chat2';
@@ -26,7 +28,8 @@ const TXT = new Map(), MEM = new Map();
 const UI = { cheio: false, conv: null, filtro: 'tudo', busca: '', painel: false, amigos: false, mini: [], minimiz: [], lanc: false, pick: null, resp: {}, rea: null, menu: null, rasc: {}, dig: null, cripto: false, achar: '', pesq: false, foco: null, mencao: null };
 const agora = () => Date.now();
 const nid = () => Math.random().toString(36).slice(2, 10);
-const salvar = () => { try { sessionStorage.setItem(K, JSON.stringify(S)); } catch { /* cheio: segue em memória */ } };
+const REAL = !demoAtivo();
+const salvar = () => { if (REAL) return; try { sessionStorage.setItem(K, JSON.stringify(S)); } catch { /* cheio: segue em memória */ } };
 const pes = (id) => (id === 'eu' ? { id: 'eu', nome: 'Você', status: S.eu.status, msg: S.eu.msg, foto: S.eu.foto } : P.find((x) => x.id === id) || { id, nome: 'Alguém', status: 'ausente' });
 const conv = (id) => S.convs.find((c) => c.id === id);
 const outro = (c) => pes(c.membros.find((m) => m !== 'eu'));
@@ -122,6 +125,7 @@ const I = new Proxy({}, { get: (_, k) => ico(k === 'msg' ? 'mensagem' : k === 'm
 
 /* ---------- dados iniciais ---------- */
 async function carregar() {
+  if (REAL) { const somAnt = S ? S.som : localStorage.getItem('sto.chat.som') !== '0'; const r = await SV.carregarServidor(CTX.perfil.id, somAnt); P = r.P; S = r.S; TXT.clear(); r.TXT.forEach((v, k) => TXT.set(k, v)); MEM.clear(); r.MEM.forEach((v, k) => MEM.set(k, v)); return; }
   const [ag, ld] = await Promise.all([sb.from('agentes').select('id, nome, papel, ativo'), sb.from('liderancas').select('id, nome')]);
   const sts = ['disponivel', 'disponivel', 'ocupado', 'ausente'];
   P = [...(ag.data || []).filter((a) => a.ativo !== false).map((a) => ({ id: 'a' + a.id, nome: a.nome, papel: a.papel === 'closer' ? 'Closer' : 'Agente' })), ...(ld.data || []).map((l) => ({ id: 'l' + l.id, nome: l.nome, papel: 'Head' })), { id: 'sup', nome: 'Suporte VORA', papel: 'Suporte' }, { id: 'ti', nome: 'T.I. VORA', papel: 'T.I.' }]
@@ -153,8 +157,9 @@ const visiveis = (cid) => S.msgs.filter((m) => m.c === cid && !(m.ocultos || [])
 const ultima = (cid) => visiveis(cid).filter((m) => m.tipo !== 'sis').slice(-1)[0] || visiveis(cid).slice(-1)[0];
 const resumoMsg = (m) => !m ? '' : m.apagada ? 'Mensagem apagada' : m.tipo === 'txt' ? TXT.get(m.id) || '' : m.tipo === 'fig' ? 'enviou uma figurinha' : m.tipo === 'img' ? 'enviou uma foto' : m.tipo === 'arq' ? 'enviou um arquivo' : m.tipo === 'aud' ? 'enviou um áudio' : m.tipo === 'enq' ? 'Enquete: ' + m.pergunta : m.tipo === 'like' ? 'curtiu' : m.tipo === 'fig' && String(m.fig).startsWith('u:') ? 'enviou uma figurinha' : m._s || '';
 const reter = (c, ms) => { if (!hc(c)) return; ms.forEach((m) => S.h.push({ ...m, ae: agora() })); };
-async function enviar(cid, de, dados) {
+async function enviar(cid, de, dados, arquivo) {
   const c = conv(cid); if (!c) return;
+  if (REAL) { if (de !== 'eu') return; try { const idm = await SV.enviarSrv(c, dados, arquivo); recarregar(); return { id: idm }; } catch (e) { falhou(e); return { id: null }; } }
   const m = { id: nid(), c: cid, de, t: agora(), lida: false, rea: {}, ...dados };
   if (c.exp && m.tipo !== 'sis') m.exp = m.t + c.exp;
   if (dados.texto != null) { m.enc = await cifra(dados.texto); TXT.set(m.id, dados.texto); delete m.texto; }
@@ -162,7 +167,7 @@ async function enviar(cid, de, dados) {
   if (de !== 'eu') avisar(c, m); else simular(c, m);
   desenharTudo(); return m;
 }
-const sis = (cid, txt) => { S.msgs.push({ id: nid(), c: cid, de: 'eu', t: agora(), tipo: 'sis', _s: txt }); salvar(); };
+const sis = (cid, txt) => { if (REAL) return; S.msgs.push({ id: nid(), c: cid, de: 'eu', t: agora(), tipo: 'sis', _s: txt }); salvar(); };
 function simular(c, mm) {
   const quem = c.membros.filter((x) => x !== 'eu'); if (!quem.length || mm.tipo === 'sis') return;
   const r = quem[Math.floor(Math.random() * quem.length)];
@@ -182,6 +187,9 @@ const abertaNaTela = (cid) => (PIP && PIPC === cid) || (!document.hidden && ((UI
 function avisar(c, m) {
   if (abertaNaTela(c.id)) { m.lida = true; salvar(); return; }
   S.nl[c.id] = (S.nl[c.id] || 0) + 1; salvar();
+  avisarSrv(c, m);
+}
+function avisarSrv(c, m) {
   const mencao = (m.mencoes || []).includes('eu');
   if (mudo(c) && !mencao) return selo();
   if (!UI.cheio && !UI.mini.includes(c.id)) { UI.mini = [c.id, ...UI.mini].slice(0, 3); UI.minimiz = [...new Set([c.id, ...UI.minimiz])]; }   // aparece como "bolinha" no canto
@@ -195,17 +203,34 @@ function selo() {
   const n = chatNaoLidas(); if (CTX) CTX.chatNL = n;
   desenharDock();
 }
-function lerConv(cid) { let mud = false; S.msgs.forEach((m) => { if (m.c === cid && m.de !== 'eu' && !m.lida) { m.lida = true; mud = true; } }); if (S.nl[cid]) { delete S.nl[cid]; mud = true; } if (mud) { salvar(); selo(); } }
+let tLer = {};
+function lerConv(cid) { if (REAL && (S.nl[cid] || S.msgs.some((m) => m.c === cid && m.de !== 'eu' && !m.lida)) && !tLer[cid]) { tLer[cid] = setTimeout(() => { delete tLer[cid]; SV.lerSrv(cid).catch(() => {}); }, 400); } let mud = false; S.msgs.forEach((m) => { if (m.c === cid && m.de !== 'eu' && !m.lida) { m.lida = true; mud = true; } }); if (S.nl[cid]) { delete S.nl[cid]; mud = true; } if (mud) { salvar(); selo(); } }
+
+/* ---------- servidor: recarregar e avisar o que chegou ---------- */
+let tRec = null, vistos = null;
+function recarregar() {
+  clearTimeout(tRec);
+  tRec = setTimeout(async () => {
+    try { await carregar(); } catch (e) { return console.warn('chat', e); }
+    const novos = S.msgs.filter((m) => m.de !== 'eu' && m.tipo !== 'sis' && vistos && !vistos.has(m.id));
+    vistos = new Set(S.msgs.map((m) => m.id));
+    novos.forEach((m) => { const c = conv(m.c); if (!c) return; if (abertaNaTela(c.id)) { SV.lerSrv(c.id).catch(() => {}); return; } avisarSrv(c, m); });
+    selo(); desenharTudo();
+  }, 250);
+}
+const falhou = (e) => { toast(e?.message || 'Não foi possível concluir. Tente de novo.'); recarregar(); };
+const srv = (p) => Promise.resolve(p).then(recarregar, falhou);
 
 /* ---------- início ---------- */
 export function iniciarChat(ctx) {
   CTX = ctx; if (pronto) return pronto.then(() => { selo(); });
   pronto = (async () => {
     await carregar();
+    if (REAL) { vistos = new Set(S.msgs.map((m) => m.id)); SV.ouvir(() => recarregar(), (p) => { const c = conv(p.conv); if (!c || p.de === CTX.perfil.id) return; UI.dig = { c: c.id, id: SV.idLocal(p.de) }; desenharTudo(); clearTimeout(UI.tDig); UI.tDig = setTimeout(() => { UI.dig = null; desenharTudo(); }, 3500); }); setInterval(recarregar, 60000); }
     document.addEventListener('click', clique); document.addEventListener('keydown', tecla); document.addEventListener('keydown', escFecha); document.addEventListener('input', digitou); document.addEventListener('change', mudou);
     document.addEventListener('toggle', (e) => { if (e.target.dataset?.sec) UI['ab' + e.target.dataset.sec] = e.target.open; }, true);
     setInterval(() => { const n = S.msgs.length; S.msgs = S.msgs.filter((m) => !m.exp || m.exp > agora()); if (S.msgs.length !== n) { salvar(); desenharTudo(); } }, 1000);
-    setTimeout(() => { const c = S.convs.find((x) => x.tipo === 'p' && !x.arq && !x.oculta); if (c) enviar(c.id, outro(c).id, { tipo: 'txt', texto: 'Ei, tem um minuto? Queria tirar uma dúvida 🙂' }); }, 20000);
+    if (!REAL) setTimeout(() => { const c = S.convs.find((x) => x.tipo === 'p' && !x.arq && !x.oculta); if (c) enviar(c.id, outro(c).id, { tipo: 'txt', texto: 'Ei, tem um minuto? Queria tirar uma dúvida 🙂' }); }, 20000);
     selo();
   })();
   return pronto;
@@ -264,7 +289,7 @@ function cabecalho(c, mini) {
   const o = c.tipo === 'p' ? outro(c) : null, cor = tema(c)[2];
   const sub = c.tipo === 'g' ? `${c.membros.length} participantes` : ST[o.status]?.[0] || '';
   return `<header class="mhead" style="--tc:${cor}">${!mini ? `<button class="mcirc mback" data-a="voltar" title="Voltar">${ico('voltar', 18)}</button>` : ''}<button class="mhn" data-a="${mini ? 'expandir' : 'info'}" data-cv="${c.id}">${avConv(c, mini ? 32 : 40)}<span><b>${esc(nomeConv(c))}${mudo(c) ? ' ' + ico('sinoOff', 14) : ''}</b><small>${sub}${c.exp ? ` · ${ico('tempo', 13)} ${expNome(c.exp)}` : ''}</small></span></button>
-    <button class="mic" data-ligar="voz" data-cv="${c.id}" title="Ligação de voz">${I.fone}</button><button class="mic" data-ligar="video" data-cv="${c.id}" title="Chamada de vídeo">${I.video}</button>
+    ${REAL ? '' : `<button class="mic" data-ligar="voz" data-cv="${c.id}" title="Ligação de voz">${I.fone}</button><button class="mic" data-ligar="video" data-cv="${c.id}" title="Chamada de vídeo">${I.video}</button>`}
     ${mini ? `<button class="mic" data-a="minimizar" data-cv="${c.id}" title="Minimizar">${I.min}</button><button class="mic" data-a="fecharmini" data-cv="${c.id}" title="Fechar">${I.x}</button>` : `<button class="mic" data-a="info" title="Informações">${I.info}</button>`}</header>`;
 }
 function fixadas(c) {
@@ -364,11 +389,11 @@ function perfilModal() {
   <p class="sm">${'Notification' in window ? (Notification.permission === 'granted' ? 'Notificações do navegador ativas.' : Notification.permission === 'denied' ? 'As notificações estão bloqueadas no navegador: libere nas configurações do site.' : '<button class="btn s" id="mpperm">Permitir notificações do navegador</button>') : 'Este navegador não tem notificações.'}</p>
   <div class="foot"><button class="btn p" data-close>Pronto</button></div>`);
   const g = (id) => document.getElementById(id);
-  g('mpfoto').onchange = async (e) => { if (e.target.files[0]) { S.eu.foto = await reduzir(e.target.files[0]); salvar(); closeM(); perfilModal(); desenharTudo(); } };
-  if (g('mpsemfoto')) g('mpsemfoto').onclick = () => { S.eu.foto = null; salvar(); closeM(); perfilModal(); desenharTudo(); };
-  g('mpst').onchange = (e) => { S.eu.status = e.target.value; salvar(); desenharTudo(); };
-  g('mprec').onchange = (e) => { S.eu.msg = e.target.value.trim(); salvar(); desenharTudo(); };
-  g('mpsom').onchange = (e) => { S.som = e.target.checked; salvar(); };
+  g('mpfoto').onchange = async (e) => { if (REAL && e.target.files[0]) { try { const blob = await (await fetch(await reduzir(e.target.files[0]))).blob(); await SV.fotoSrv(blob); await carregar(); } catch (er) { return falhou(er); } closeM(); perfilModal(); return desenharTudo(); } if (e.target.files[0]) { S.eu.foto = await reduzir(e.target.files[0]); salvar(); closeM(); perfilModal(); desenharTudo(); } };
+  if (g('mpsemfoto')) g('mpsemfoto').onclick = () => { if (REAL) { closeM(); return SV.perfilSrv({ foto_path: null }).then(() => carregar()).then(() => { perfilModal(); desenharTudo(); }, falhou); } S.eu.foto = null; salvar(); closeM(); perfilModal(); desenharTudo(); };
+  g('mpst').onchange = (e) => { if (REAL) srv(SV.perfilSrv({ status: e.target.value })); S.eu.status = e.target.value; salvar(); desenharTudo(); };
+  g('mprec').onchange = (e) => { if (REAL) srv(SV.perfilSrv({ recado: e.target.value.trim() || null })); S.eu.msg = e.target.value.trim(); salvar(); desenharTudo(); };
+  g('mpsom').onchange = (e) => { S.som = e.target.checked; try { localStorage.setItem('sto.chat.som', S.som ? '1' : '0'); } catch { /* ok */ } salvar(); };
   if (g('mpperm')) g('mpperm').onclick = () => Notification.requestPermission().then(() => { closeM(); perfilModal(); });
 }
 
@@ -448,24 +473,35 @@ async function clique(e) {
   if (d.abrirmini && e.target.closest('#mpip')) { PIPC = d.abrirmini; return desenharPip(); }
   if (d.abrirmini) return abrirMini(d.abrirmini);
   if (d.filtro) { UI.filtro = d.filtro; UI.amigos = false; return desenharPagina(); }
+  if (REAL && d.aceitar) { toast(`Agora vocês são amigos: ${pes(d.aceitar).nome}`); return srv(SV.aceitarSrv(d.aceitar)); }
+  if (REAL && d.recusar) return srv(SV.desfazerAmizadeSrv(d.recusar));
+  if (REAL && d.adicionar) { toast('Pedido de amizade enviado.'); return srv(SV.pedirSrv(d.adicionar)); }
+  if (REAL && d.conversar) { try { const cid = await SV.privadaSrv(d.conversar); await carregar(); UI.amigos = false; UI.busca = ''; return abrirMini(cid); } catch (er) { return falhou(er); } }
   if (d.aceitar) { S.recebidos = S.recebidos.filter((x) => x !== d.aceitar); S.amigos.push(d.aceitar); salvar(); toast(`Agora vocês são amigos: ${pes(d.aceitar).nome}`); return desenharTudo(); }
   if (d.recusar) { S.recebidos = S.recebidos.filter((x) => x !== d.recusar); salvar(); return desenharTudo(); }
   if (d.adicionar) { const id = d.adicionar; S.enviados.push(id); salvar(); toast('Pedido de amizade enviado.'); desenharTudo();
     return setTimeout(() => { if (!S.enviados.includes(id)) return; S.enviados = S.enviados.filter((x) => x !== id); S.amigos.push(id); salvar(); toast(`${pes(id).nome} confirmou seu pedido de amizade.`); if (S.som) som(); desenharTudo(); }, 6000); }
   if (d.conversar) { let x = S.convs.find((k) => k.tipo === 'p' && k.membros.includes(d.conversar)); if (!x) { x = { id: nid(), tipo: 'p', membros: ['eu', d.conversar], exp: 0, criada: agora(), fix: false, arq: false, mudo: 0, tema: 'coral', emoji: '👍', fixadas: [] }; S.convs.push(x); } x.oculta = false; salvar(); UI.amigos = false; UI.busca = ''; return abrirMini(x.id); }
   if (d.emo) { const [id, em] = d.emo.split('|'); UI.rasc[id] = (UI.rasc[id] || '') + em; return desenharTudo(); }
+  if (REAL && d.apagafig) { e.stopPropagation(); const f = S.figs.find((x) => x.id === d.apagafig); return f && srv(SV.apagarFigSrv(f)); }
   if (d.apagafig) { e.stopPropagation(); S.figs = S.figs.filter((f) => f.id !== d.apagafig); salvar(); return desenharTudo(); }
-  if (d.fig) { const [id, f] = d.fig.split('|'); UI.pick = null; const r = UI.resp[id]; delete UI.resp[id]; return enviar(id, 'eu', { tipo: 'fig', fig: f, resp: r }); }
+  if (d.fig) { const [id, f] = d.fig.split('|'); UI.pick = null; const r = UI.resp[id]; delete UI.resp[id]; return enviar(id, 'eu', { tipo: 'fig', fig: f, figPath: S.figs.find((x) => x.id === f)?.path, resp: r }); }
   if (d.responder) { UI.resp[cid] = d.responder; desenharTudo(); return document.querySelector(`[data-txt="${cid}"]`)?.focus(); }
   if (d.semresp) { delete UI.resp[d.semresp]; return desenharTudo(); }
   if (d.reagirm) { e.stopPropagation(); UI.rea = UI.rea === d.reagirm ? null : d.reagirm; UI.menu = null; return desenharTudo(); }
   if (d.menumsg) { e.stopPropagation(); UI.menu = UI.menu === 'm' + d.menumsg ? null : 'm' + d.menumsg; UI.rea = null; return desenharTudo(); }
+  if (REAL && d.reagir) { const [id, em] = d.reagir.split('|'), m = S.msgs.find((x) => x.id === id); UI.rea = null; return srv(SV.reagirSrv(id, em, (m?.rea[em] || []).includes('eu'))); }
   if (d.reagir) { const [id, em] = d.reagir.split('|'), m = S.msgs.find((x) => x.id === id); if (m) { Object.keys(m.rea).forEach((k) => { if (k !== em) m.rea[k] = m.rea[k].filter((x) => x !== 'eu'); }); const l = (m.rea[em] ||= []); m.rea[em] = l.includes('eu') ? l.filter((x) => x !== 'eu') : [...l, 'eu']; salvar(); } UI.rea = null; return desenharTudo(); }
   if (d.reapop) { const m = S.msgs.find((x) => x.id === d.reapop); return modal(`<h2>Reações</h2>${Object.entries(m.rea).filter(([, l]) => l.length).map(([em, l]) => l.map((id) => `<div class="mrow">${av(pes(id), 36, false)}<span class="mrt"><b>${esc(pes(id).nome)}</b></span><span style="font-size:22px">${em}</span></div>`).join('')).join('')}<div class="foot"><button class="btn" data-close>Fechar</button></div>`); }
   if (d.acmsg) { const [id, k] = d.acmsg.split('|'); UI.menu = null; return acaoMsg(c, S.msgs.find((x) => x.id === id), k); }
   if (d.irpara) { if (!UI.cheio) { UI.cheio = true; UI.conv = cid; UI.mini = UI.mini.filter((x) => x !== cid); } UI.foco = d.irpara; return desenharTudo(); }
+  if (REAL && d.votar) { const [id, i] = d.votar.split('|'), m = S.msgs.find((x) => x.id === id); if (!m) return; const meus = m.opcoes.map((o, j) => (o.v.includes('eu') ? j : -1)).filter((j) => j >= 0); const k = +i; const nov = meus.includes(k) ? meus.filter((j) => j !== k) : m.multi ? [...meus, k] : [k]; return srv(SV.votarSrv(id, nov)); }
   if (d.votar) { const [id, i] = d.votar.split('|'), m = S.msgs.find((x) => x.id === id); if (m) { if (!m.multi) m.opcoes.forEach((o, j) => { if (j !== +i) o.v = o.v.filter((x) => x !== 'eu'); }); const o = m.opcoes[+i]; o.v = o.v.includes('eu') ? o.v.filter((x) => x !== 'eu') : [...o.v, 'eu']; salvar(); } return desenharTudo(); }
   if (d.mencionar) { const [id, nome] = d.mencionar.split('|'); UI.rasc[id] = (UI.rasc[id] || '').replace(/@[^@\s]*$/, '@' + nome + ' '); UI.mencao = null; desenharTudo(); return document.querySelector(`[data-txt="${id}"]`)?.focus(); }
+  if (REAL && d.tema) { const [id, t] = d.tema.split('|'); return srv(SV.configSrv(id, { tema: t })); }
+  if (REAL && d.emorap) { const [id, em] = d.emorap.split('|'); return srv(SV.configSrv(id, { emoji: em === '👍' ? 'like' : em })); }
+  if (REAL && d.admin) { const [id, p2] = d.admin.split('|'); return srv(SV.membroSrv(id, p2, conv(id).admins.includes(p2) ? 'tiraradmin' : 'admin')); }
+  if (REAL && d.remover) { const [id, p2] = d.remover.split('|'); return srv(SV.membroSrv(id, p2, 'remover')); }
   if (d.tema) { const [id, t] = d.tema.split('|'), x = conv(id); x.tema = t; sis(id, `Você mudou o tema para ${TEMAS.find((k) => k[0] === t)[1]}`); return desenharTudo(); }
   if (d.emorap) { const [id, em] = d.emorap.split('|'), x = conv(id); x.emoji = em; sis(id, `Você definiu o emoji rápido${em === 'like' ? ' como curtida' : ' como ' + em}`); return desenharTudo(); }
   if (d.admin) { const [id, p] = d.admin.split('|'), x = conv(id); x.admins = x.admins.includes(p) ? x.admins.filter((k) => k !== p) : [...x.admins, p]; sis(id, x.admins.includes(p) ? `Você tornou ${pes(p).nome} admin do grupo` : `${pes(p).nome} não é mais admin`); return desenharTudo(); }
@@ -483,7 +519,7 @@ async function clique(e) {
     case 'cripto': UI.cripto = !UI.cripto; return desenharTudo();
     case 'pesquisar': UI.pesq = !UI.pesq; UI.achar = ''; desenharPagina(); return document.querySelector('[data-in="achar"]')?.focus();
     case 'silenciar': return silenciar(c);
-    case 'reativar': c.mudo = 0; salvar(); selo(); return desenharTudo();
+    case 'reativar': if (REAL) return srv(SV.partSrv(c.id, { mudo_ate: null })); c.mudo = 0; salvar(); selo(); return desenharTudo();
     case 'enquete': UI.pick = null; return novaEnquete(c);
     case 'audio': UI.pick = null; return gravar(cid);
     case 'audparar': return pararGravacao(true);
@@ -505,6 +541,13 @@ async function clique(e) {
   }
 }
 function acaoConv(c, k) {
+  if (REAL) {
+    const o = k === 'fixar' ? { fix: !c.fix } : k === 'arquivar' ? { arq: !c.arq } : k === 'naolida' ? (S.nl[c.id] ? { nao_lida: false, lido_ate: new Date().toISOString() } : { nao_lida: true }) : k === 'reativar' ? { mudo_ate: null }
+      : k.startsWith('mudo') ? { mudo_ate: k === 'mudosempre' ? 'infinity' : new Date(agora() + (k === 'mudo1' ? 36e5 : 288e5)).toISOString() } : null;
+    if (k === 'arquivar') { toast(!c.arq ? 'Conversa arquivada. Volta sozinha quando chegar mensagem nova.' : 'Conversa desarquivada.'); if (!c.arq && UI.conv === c.id) UI.conv = null; }
+    if (k === 'naolida' && !S.nl[c.id] && UI.conv === c.id) UI.conv = null;
+    if (o) srv(SV.partSrv(c.id, o)); return;
+  }
   if (k === 'fixar') c.fix = !c.fix;
   if (k === 'arquivar') { c.arq = !c.arq; toast(c.arq ? 'Conversa arquivada. Volta sozinha quando chegar mensagem nova.' : 'Conversa desarquivada.'); if (c.arq && UI.conv === c.id) UI.conv = null; }
   if (k === 'naolida') { if (S.nl[c.id]) lerConv(c.id); else { S.nl[c.id] = 1; if (UI.conv === c.id) UI.conv = null; } }
@@ -519,6 +562,7 @@ function confirmar(titulo, texto, botao, ok) {
 const textoApagar = (c, oQue) => c.tipo === 'g' ? `${oQue} só para você. O grupo continua para os outros participantes.` : `<b>Isso não pode ser desfeito.</b> ${oQue} para você.`;
 function apagarConversa(c) {
   confirmar('Apagar a conversa?', `Tem certeza que quer apagar a conversa com <b>${esc(nomeConv(c))}</b>? ${textoApagar(c, 'A conversa será apagada')}`, 'Apagar conversa', () => {
+    if (REAL) { if (UI.conv === c.id) { UI.conv = null; UI.painel = false; } toast('Conversa apagada.'); return srv(SV.limparSrv(c.id)); }
     const ms = S.msgs.filter((m) => m.c === c.id);
     if (c.tipo === 'g') ms.forEach((m) => { (m.ocultos ||= []).push('eu'); });
     else { reter(c, ms); S.msgs = S.msgs.filter((m) => m.c !== c.id); ms.forEach((m) => { TXT.delete(m.id); MEM.delete(m.id); }); }
@@ -528,32 +572,35 @@ function apagarConversa(c) {
 function desfazerAmizade(c) {
   const o = outro(c);
   confirmar('Desfazer amizade?', `Você e <b>${esc(o.nome)}</b> deixam de ser amigos e a conversa é apagada. ${textoApagar(c, 'A conversa será apagada')}`, 'Desfazer amizade', () => {
+    if (REAL) { UI.conv = null; UI.painel = false; return srv(Promise.all([SV.desfazerAmizadeSrv(o.id), SV.limparSrv(c.id)])); }
     const ms = S.msgs.filter((m) => m.c === c.id); reter(c, ms);
     S.amigos = S.amigos.filter((x) => x !== o.id); S.convs = S.convs.filter((x) => x.id !== c.id); S.msgs = S.msgs.filter((m) => m.c !== c.id); UI.conv = null; UI.painel = false; salvar(); selo();
   });
 }
-function sairGrupo(c) { confirmar('Sair do grupo?', `Você sai de <b>${esc(c.nome)}</b> e deixa de receber as mensagens.`, 'Sair do grupo', () => { S.convs = S.convs.filter((x) => x.id !== c.id); UI.conv = null; UI.painel = false; salvar(); selo(); toast('Você saiu do grupo.'); }); }
+function sairGrupo(c) { confirmar('Sair do grupo?', `Você sai de <b>${esc(c.nome)}</b> e deixa de receber as mensagens.`, 'Sair do grupo', () => { if (REAL) { UI.conv = null; UI.painel = false; toast('Você saiu do grupo.'); return srv(SV.sairSrv(c.id)); } S.convs = S.convs.filter((x) => x.id !== c.id); UI.conv = null; UI.painel = false; salvar(); selo(); toast('Você saiu do grupo.'); }); }
 function silenciar(c) {
   modal(`<h2>Silenciar "${esc(nomeConv(c))}"</h2><p class="sm mut">Você não recebe som nem notificação. Menções a você (@) ainda avisam.</p><div class="mlistaop">${[['mudo1', 'Por 1 hora'], ['mudo8', 'Por 8 horas'], ['mudosempre', 'Até eu reativar']].map(([k, n]) => `<button class="btn" data-k="${k}">${n}</button>`).join('')}</div><div class="foot"><button class="btn" data-close>Cancelar</button></div>`);
   document.querySelectorAll('.mlistaop [data-k]').forEach((b) => { b.onclick = () => { acaoConv(c, b.dataset.k); closeM(); desenharTudo(); }; });
 }
 function acaoMsg(c, m, k) {
   if (!m) return;
+  if (REAL && k === 'salvarfig') { toast('Figurinha salva nas suas figurinhas.'); return m.path && srv(SV.salvarFigSrv(m.path)); }
+  if (REAL && k === 'fixarmsg') return srv(SV.fixarMsgSrv(c.id, m.id, (c.fixadas || []).includes(m.id)));
   if (k === 'salvarfig') { const u = fig(m.fig).match(/src="([^"]+)"/); if (u && !S.figs.some((f) => f.id === m.fig)) { S.figs.unshift({ id: m.fig, url: u[1] }); salvar(); } return toast('Figurinha salva nas suas figurinhas.'); }
   if (k === 'copiar') { navigator.clipboard?.writeText(TXT.get(m.id) || ''); return toast('Copiado.'); }
   if (k === 'fixarmsg') { c.fixadas ||= []; const ja = c.fixadas.includes(m.id); c.fixadas = ja ? c.fixadas.filter((x) => x !== m.id) : [...c.fixadas, m.id]; sis(c.id, ja ? 'Você desafixou uma mensagem' : 'Você fixou uma mensagem'); return desenharTudo(); }
   if (k === 'apagar') {
     const aviso = '<b>Não pode ser desfeito.</b>';
     modal(`<h2>Remover mensagem?</h2><p class="sm">${m.de === 'eu' ? '"Para todos" apaga para todo mundo da conversa. "Para você" some só da sua tela.' : 'Some só da sua tela.'}</p><p class="sm mut">${aviso}</p><div class="mlistaop">${m.de === 'eu' ? '<button class="btn d" id="aptodos">Remover para todos</button>' : ''}<button class="btn" id="apmim">Remover para você</button></div><div class="foot"><button class="btn" data-close>Cancelar</button></div>`);
-    document.getElementById('apmim').onclick = () => { reter(c, [m]); (m.ocultos ||= []).push('eu'); salvar(); closeM(); desenharTudo(); };
-    const at = document.getElementById('aptodos'); if (at) at.onclick = () => { reter(c, [m]); m.apagada = true; delete m.enc; TXT.delete(m.id); MEM.delete(m.id); m.tipo = 'txt'; salvar(); closeM(); desenharTudo(); };
+    document.getElementById('apmim').onclick = () => { if (REAL) { closeM(); return srv(SV.ocultarSrv(m.id)); } reter(c, [m]); (m.ocultos ||= []).push('eu'); salvar(); closeM(); desenharTudo(); };
+    const at = document.getElementById('aptodos'); if (at) at.onclick = () => { if (REAL) { closeM(); return srv(SV.apagarSrv(m.id)); } reter(c, [m]); m.apagada = true; delete m.enc; TXT.delete(m.id); MEM.delete(m.id); m.tipo = 'txt'; salvar(); closeM(); desenharTudo(); };
     return;
   }
   if (k === 'encaminhar') {
     modal(`<h2>Encaminhar</h2><div class="mfw">${S.convs.filter((x) => !x.arq && !x.oculta).map((x) => `<label class="mrow">${avConv(x, 40)}<span class="mrt"><b>${esc(nomeConv(x))}</b></span><input type="checkbox" value="${x.id}" style="width:auto"></label>`).join('')}</div><div class="foot"><button class="btn" data-close>Cancelar</button><button class="btn p" id="mfwok">Enviar</button></div>`, true);
     document.getElementById('mfwok').onclick = async () => {
       const ids = [...document.querySelectorAll('.mfw input:checked')].map((x) => x.value); if (!ids.length) return toast('Escolha pelo menos uma conversa.');
-      closeM(); for (const id of ids) { const novo = await enviar(id, 'eu', { tipo: m.tipo, texto: m.tipo === 'txt' ? TXT.get(m.id) : undefined, fig: m.fig, nome: m.nome, tam: m.tam, pergunta: m.pergunta, multi: m.multi, opcoes: m.opcoes ? m.opcoes.map((o) => ({ t: o.t, v: [] })) : undefined, enc2: true }); if (MEM.get(m.id)) MEM.set(novo.id, MEM.get(m.id)); }
+      closeM(); for (const id of ids) { const novo = await enviar(id, 'eu', { path: m.path, figPath: m.tipo === 'fig' ? m.path : undefined, tipo: m.tipo, texto: m.tipo === 'txt' ? TXT.get(m.id) : undefined, fig: m.fig, nome: m.nome, tam: m.tam, pergunta: m.pergunta, multi: m.multi, opcoes: m.opcoes ? m.opcoes.map((o) => ({ t: o.t, v: [] })) : undefined, enc2: true }); if (MEM.get(m.id)) MEM.set(novo.id, MEM.get(m.id)); }
       toast(`Encaminhada para ${ids.length} conversa${ids.length > 1 ? 's' : ''}.`); desenharTudo();
     };
   }
@@ -570,6 +617,7 @@ function digitou(e) {
   if (t.dataset?.in === 'busca' || t.dataset?.in === 'achar') { const k = t.dataset.in; UI[k] = t.value; desenharPagina(); const i = document.querySelector(`[data-in="${k}"]`); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }
   if (!t.dataset?.txt) return;
   const id = t.dataset.txt, antes = !!(UI.rasc[id] || '').trim(); UI.rasc[id] = t.value;
+  if (REAL && t.value && (!UI.tDigEnv || agora() - UI.tDigEnv > 2500)) { UI.tDigEnv = agora(); SV.avisarDigitando(id); }
   t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 120) + 'px';
   const c = conv(id), mm = c?.tipo === 'g' ? t.value.slice(0, t.selectionStart).match(/@([^@\s]*)$/) : null;
   const antMen = JSON.stringify(UI.mencao); UI.mencao = mm ? { c: id, q: mm[1] } : null;
@@ -580,9 +628,13 @@ async function mudou(e) {
   if (t.dataset.arq && t.files[0]) {
     const f = t.files[0], cid = t.dataset.arq; if (f.size > 25 * 1048576) return toast('Arquivo acima de 25 MB.');
     UI.pick = null; const r = UI.resp[cid]; delete UI.resp[cid];
+    t.value = '';
+    if (REAL) { toast('Enviando…'); return enviar(cid, 'eu', { tipo: f.type.startsWith('image/') ? 'img' : 'arq', nome: f.name, tam: f.size, resp: r }, f); }
     const url = URL.createObjectURL(f), m = await enviar(cid, 'eu', { tipo: f.type.startsWith('image/') ? 'img' : 'arq', nome: f.name, tam: f.size, resp: r }); MEM.set(m.id, url); desenharTudo();
   }
   if (t.dataset.novafig && t.files[0]) { const cid = t.dataset.novafig, f = t.files[0]; t.value = ''; return criarFigurinha(f, cid); }
+  if (REAL && t.dataset.exp) return srv(SV.configSrv(t.dataset.exp, { exp: +t.value }));
+  if (REAL && t.dataset.add && t.value) return srv(SV.membroSrv(t.dataset.add, t.value, 'adicionar'));
   if (t.dataset.exp) { const c = conv(t.dataset.exp); c.exp = +t.value; sis(c.id, c.exp ? `Você ativou as mensagens temporárias: ${expNome(c.exp)}` : 'Você desativou as mensagens temporárias'); desenharTudo(); }
   if (t.dataset.add && t.value) { const c = conv(t.dataset.add); c.membros.push(t.value); sis(c.id, `Você adicionou ${pes(t.value).nome} ao grupo`); desenharTudo(); }
 }
@@ -602,6 +654,7 @@ function novoGrupo() {
   document.getElementById('ngb').oninput = (e) => document.querySelectorAll('#ngl [data-n]').forEach((l) => { l.style.display = l.dataset.n.includes(e.target.value.toLowerCase()) ? '' : 'none'; });
   document.getElementById('fng').onsubmit = (ev) => {
     ev.preventDefault(); const ms = [...document.querySelectorAll('#ngl input:checked')].map((x) => x.value); if (!ms.length) return toast('Escolha pelo menos uma pessoa.');
+    if (REAL) { (async () => { try { const cid = await SV.grupoSrv(document.getElementById('ngn').value.trim(), ms, +document.getElementById('nge').value); closeM(); await carregar(); abrirMini(cid); } catch (er) { falhou(er); } })(); return; }
     const c = { id: nid(), tipo: 'g', nome: document.getElementById('ngn').value.trim(), membros: ['eu', ...ms], admins: ['eu'], criador: 'eu', exp: +document.getElementById('nge').value, criada: agora(), fix: false, arq: false, mudo: 0, tema: 'coral', emoji: '👍', fixadas: [] };
     S.convs.push(c); sis(c.id, 'Você criou o grupo.'); if (c.exp) sis(c.id, `Mensagens temporárias: ${expNome(c.exp)}`);
     closeM(); abrirMini(c.id);
@@ -645,9 +698,12 @@ function criarFigurinha(arq, cid) {
     document.getElementById('mfx').oninput = (e) => { st.x = +e.target.value; desenhar(); };
     document.getElementById('mfy').oninput = (e) => { st.y = +e.target.value; desenhar(); };
     document.getElementById('mfforma').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; st.forma = b.dataset.v; document.querySelectorAll('#mfforma button').forEach((x) => x.classList.toggle('on', x === b)); desenhar(); };
-    const guardar = () => { const id = 'u:' + nid(), dado = cv.toDataURL('image/webp', 0.85); S.figs.unshift({ id, url: dado }); salvar(); return id; };
-    document.getElementById('mfsalvar').onclick = () => { guardar(); closeM(); toast('Figurinha criada.'); UI.pick = { c: cid, t: 'fig' }; desenharTudo(); };
-    document.getElementById('mfenviar').onclick = () => { const id = guardar(); closeM(); UI.pick = null; const r = UI.resp[cid]; delete UI.resp[cid]; enviar(cid, 'eu', { tipo: 'fig', fig: id, resp: r }); };
+    const guardar = async () => {
+      if (REAL) { const blob = await new Promise((ok) => cv.toBlob(ok, 'image/webp', 0.85)); const f = await SV.figuraSrv(blob); S.figs.unshift({ ...f, rid: f.id.slice(2) }); S.figsVistas[f.id] = f.url; recarregar(); return f; }
+      const id = 'u:' + nid(), dado = cv.toDataURL('image/webp', 0.85); S.figs.unshift({ id, url: dado }); salvar(); return { id };
+    };
+    document.getElementById('mfsalvar').onclick = async () => { try { await guardar(); } catch (er) { return falhou(er); } closeM(); toast('Figurinha criada.'); UI.pick = { c: cid, t: 'fig' }; desenharTudo(); };
+    document.getElementById('mfenviar').onclick = async () => { let f; try { f = await guardar(); } catch (er) { return falhou(er); } closeM(); UI.pick = null; const r = UI.resp[cid]; delete UI.resp[cid]; enviar(cid, 'eu', { tipo: 'fig', fig: f.id, figPath: f.path, resp: r }); };
     URL.revokeObjectURL(url);
   };
   img.src = url;
@@ -666,7 +722,7 @@ async function gravar(cid) {
 }
 function pararGravacao(env) {
   const g = gravando; if (!g) return; gravando = null; clearInterval(g.tm);
-  g.rec.onstop = async () => { g.st.getTracks().forEach((t) => t.stop()); if (env && g.partes.length) { const url = URL.createObjectURL(new Blob(g.partes, { type: g.rec.mimeType })), r = UI.resp[g.c]; delete UI.resp[g.c]; const m = await enviar(g.c, 'eu', { tipo: 'aud', resp: r }); MEM.set(m.id, url); } desenharTudo(); };
+  g.rec.onstop = async () => { g.st.getTracks().forEach((t) => t.stop()); if (env && g.partes.length && REAL) { const r = UI.resp[g.c]; delete UI.resp[g.c]; return enviar(g.c, 'eu', { tipo: 'aud', nome: 'audio.webm', resp: r }, new Blob(g.partes, { type: g.rec.mimeType })); } if (env && g.partes.length) { const url = URL.createObjectURL(new Blob(g.partes, { type: g.rec.mimeType })), r = UI.resp[g.c]; delete UI.resp[g.c]; const m = await enviar(g.c, 'eu', { tipo: 'aud', resp: r }); MEM.set(m.id, url); } desenharTudo(); };
   g.rec.stop();
 }
 

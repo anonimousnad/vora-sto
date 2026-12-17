@@ -190,7 +190,10 @@ const emConstrucao = (nome) => `<div class="top"><div><h1>${esc(nome)}</h1></div
 <div class="card"><p>Este módulo está sendo migrado da prévia para o sistema com dados reais e entra nas próximas etapas.</p></div>`;
 
 async function pagina(r) {
-  if (demoAtivo() && ctx.perfil) iniciarChat(ctx);   // chat (demonstração): janela flutuante, fora do menu
+  // chat: janela flutuante, fora do menu (na demonstração sempre; no sistema, para quem está liberado)
+  if (ctx.perfil && demoAtivo()) iniciarChat(ctx);
+  else if (ctx.perfil && ctx.chatOk === undefined) { ctx.chatOk = false; sb.rpc('chat_pode').then(({ data }) => { ctx.chatOk = !!data; if (ctx.chatOk) iniciarChat(ctx); }); }
+  else if (ctx.chatOk) iniciarChat(ctx);
   if (r === 'configuracoes') {
     const tab = ctx.tabCfg || 'cad';
     const tabs = `<div class="tabs" id="tcfg">${[['cad', 'Agentes, ramais e nomes'], ['ac', 'Acessos e planilha']].map(([k, n]) => `<button data-v="${k}" class="${tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;

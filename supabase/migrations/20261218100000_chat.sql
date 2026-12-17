@@ -335,3 +335,6 @@ grant execute on function public.chat_pode(), public.chat_participa(uuid), publi
 revoke execute on function public.chat_pessoas(), public.chat_mensagens(uuid, int), public.chat_msg(uuid), public.chat_enviar(uuid, text, text, jsonb, uuid, uuid[], boolean),
   public.chat_privada(uuid), public.chat_grupo(text, uuid[], bigint), public.chat_membro(uuid, uuid, text), public.chat_sair(uuid),
   public.chat_config(uuid, bigint, text, text), public.chat_apagar(uuid), public.chat_limpar(uuid) from anon;
+
+-- upsert do próprio perfil de chat envia perfil_id (a política mantém na própria linha)
+grant update (perfil_id) on public.chat_perfis to authenticated;
