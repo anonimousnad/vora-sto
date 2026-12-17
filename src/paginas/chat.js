@@ -19,7 +19,8 @@ const FIG = [['meta', 'Bateu a meta!', '#FF5A3C', '🎯'], ['bora', 'Bora, time!
 const RESP = ['Combinado!', 'Perfeito, já vejo isso.', 'Boa! 👏', 'Pode deixar comigo.', 'Agora não consigo, te chamo em 10 min.', 'Hahaha 😂', 'Fechado ✅', 'Vou ver com o cliente e te falo.', 'Show, obrigado!', 'Te ligo já já 📞'];
 const CORES = ['#FF5A3C', '#2A2A35', '#0A7CFF', '#0FA968', '#7B2FF7', '#E0A100', '#8B5E3C', '#E41E3F'];
 
-let PIP = null, PIPC = null, pipPendente = false;
+let PIP = null, PIPC = null, pipPendente = false, pipAberta = false;
+const PIP_BOLA = [132, 148], PIP_JANELA = [380, 600];
 let S = null, CTX = null, KEY = null, P = [], pronto = null, gravando = null, chamada = null;
 const TXT = new Map(), MEM = new Map();
 const UI = { cheio: false, conv: null, filtro: 'tudo', busca: '', painel: false, amigos: false, mini: [], minimiz: [], lanc: false, pick: null, resp: {}, rea: null, menu: null, rasc: {}, dig: null, cripto: false, achar: '', pesq: false, foco: null, mencao: null };
@@ -230,7 +231,7 @@ const vazio = () => `<div class="mvazio"><button class="mcirc mfechacheio" data-
 
 function lista() {
   const eu = pes('eu'), bq = UI.busca.toLowerCase();
-  const topo = `<div class="mltop"><button class="mme" data-a="perfil" title="Meu perfil">${av(eu, 36)}</button><h2>Chats</h2><span class="sp"></span>${'documentPictureInPicture' in window ? `<button class="mcirc" data-a="destacar" title="Destacar: janela que fica por cima de tudo">${ico('pip', 18)}</button>` : ''}
+  const topo = `<div class="mltop"><button class="mme" data-a="perfil" title="Meu perfil">${av(eu, 36)}</button><h2>Chats</h2><span class="sp"></span>${'documentPictureInPicture' in window ? `<button class="mcirc" data-a="destacar" title="Bolinha flutuante: fica por cima de tudo, até fora do VORA">${ico('pip', 18)}</button>` : ''}
     <button class="mcirc" data-a="recolher" title="Recolher (Esc)">${ico('recolher', 18)}</button><button class="mcirc" data-a="amigos" title="Amigos">${ico('amigos', 18)}${S.recebidos.length ? `<em>${S.recebidos.length}</em>` : ''}</button>${ehGestao() ? `<button class="mcirc" data-a="novogrupo" title="Novo grupo">${I.editar}</button>` : ''}</div>
     <div class="mbusca"><input placeholder="Pesquisar no Chat" data-in="busca" value="${esc(UI.busca)}"></div>
     <div class="mfil">${[['tudo', 'Tudo'], ['naolidas', 'Não lidas'], ['grupos', 'Grupos'], ['arq', 'Arquivadas']].map(([k, n]) => `<button class="${UI.filtro === k && !UI.amigos ? 'on' : ''}" data-filtro="${k}">${n}</button>`).join('')}</div>`;
@@ -384,7 +385,7 @@ function desenharDock() {
   d.innerHTML = `${cheio ? '<div class="mfundo" data-a="recolher"></div><div class="mfull"><div id="chatapp" class="ms"></div></div>' : ''}${abertas.map((id) => { const c = conv(id); return `<div class="mwin" data-win="${id}">${cabecalho(c, true)}${fixadas(c)}<div class="mmsgs" data-cv="${id}">${bolhas(c, true)}</div>${compositor(c, true)}</div>`; }).join('')}
     <div class="mpilha">${bolas.map((id) => { const c = conv(id); return `<button class="mbola" data-abrirmini="${id}" title="${esc(nomeConv(c))}">${avConv(c, 48)}${S.nl[id] ? `<em>${S.nl[id]}</em>` : ''}<span data-fecharbola="${id}">${ico('x', 12)}</span></button>`; }).join('')}
     ${cheio ? '' : `<button class="mlanc" data-a="lancador" title="Chat">${ico('mensagem', 26, 'cheio')}${n ? `<em>${n}</em>` : ''}</button>`}</div>
-    ${UI.lanc && !cheio ? `<div class="mpop"><div class="mpoph"><b>Chats</b>${'documentPictureInPicture' in window ? `<button class="mlink" data-a="destacar">${ico('pip', 15)} Destacar</button>` : ''}<button class="mlink" data-a="expandirtudo">${ico('expandir', 15)} Tela cheia</button></div>${S.convs.filter((c) => !c.arq && !c.oculta).map((c) => ({ c, u: ultima(c.id) })).sort((a, b) => (b.c.fix - a.c.fix) || ((b.u?.t || 0) - (a.u?.t || 0))).slice(0, 8).map(({ c, u }) => `<button class="mrow ${S.nl[c.id] ? 'nl' : ''}" data-abrirmini="${c.id}">${avConv(c, 44)}<span class="mrt"><b>${esc(nomeConv(c))}</b><small><span>${esc(resumoMsg(u))}</span>${u ? ' · ' + quando(u.t) : ''}</small></span>${S.nl[c.id] ? '<span class="mrr"><em></em></span>' : ''}</button>`).join('')}${S.recebidos.length ? `<button class="mrow" data-a="expandiramigos"><span class="mcirc">${ico('amigos', 18)}</span><span class="mrt"><b>${S.recebidos.length} pedido${S.recebidos.length > 1 ? 's' : ''} de amizade</b><small>Ver amigos</small></span></button>` : ''}</div>` : ''}`;
+    ${UI.lanc && !cheio ? `<div class="mpop"><div class="mpoph"><b>Chats</b>${'documentPictureInPicture' in window ? `<button class="mlink" data-a="destacar">${ico('pip', 15)} Bolinha flutuante</button>` : ''}<button class="mlink" data-a="expandirtudo">${ico('expandir', 15)} Tela cheia</button></div>${S.convs.filter((c) => !c.arq && !c.oculta).map((c) => ({ c, u: ultima(c.id) })).sort((a, b) => (b.c.fix - a.c.fix) || ((b.u?.t || 0) - (a.u?.t || 0))).slice(0, 8).map(({ c, u }) => `<button class="mrow ${S.nl[c.id] ? 'nl' : ''}" data-abrirmini="${c.id}">${avConv(c, 44)}<span class="mrt"><b>${esc(nomeConv(c))}</b><small><span>${esc(resumoMsg(u))}</span>${u ? ' · ' + quando(u.t) : ''}</small></span>${S.nl[c.id] ? '<span class="mrr"><em></em></span>' : ''}</button>`).join('')}${S.recebidos.length ? `<button class="mrow" data-a="expandiramigos"><span class="mcirc">${ico('amigos', 18)}</span><span class="mrt"><b>${S.recebidos.length} pedido${S.recebidos.length > 1 ? 's' : ''} de amizade</b><small>Ver amigos</small></span></button>` : ''}</div>` : ''}`;
   if (cheio) desenharPagina(ro, focoCheio);
   restaurarRolagem(ro); if (foco) d.querySelector(`[data-txt="${foco}"]`)?.focus();
 }
@@ -399,13 +400,13 @@ function abrirMini(cid) {
 async function abrirPip() {
   if (PIP) { PIP.focus?.(); return; }
   if (!('documentPictureInPicture' in window)) return toast('A janela flutuante funciona no Chrome e no Edge do computador.');
-  try { PIP = await window.documentPictureInPicture.requestWindow({ width: 380, height: 600 }); } catch { return toast('Clique em "Destacar" para abrir a janela flutuante.'); }
+  pipAberta = false; try { PIP = await window.documentPictureInPicture.requestWindow({ width: PIP_BOLA[0], height: PIP_BOLA[1] }); } catch { return toast('Clique em "Destacar" para abrir a janela flutuante.'); }
   pipPendente = false;
   const d = PIP.document;
   [...document.styleSheets].forEach((sh) => { try { const st = d.createElement('style'); st.textContent = [...sh.cssRules].map((r) => r.cssText).join('\n'); d.head.appendChild(st); } catch { if (sh.href) { const l = d.createElement('link'); l.rel = 'stylesheet'; l.href = sh.href; d.head.appendChild(l); } } });
   d.title = 'VORA · Chat'; d.body.className = 'mpipbody'; d.body.innerHTML = '<div id="mpip"></div><div id="toast"></div>';
   d.addEventListener('click', clique); d.addEventListener('keydown', tecla); d.addEventListener('input', digitou); d.addEventListener('change', mudou);
-  PIP.addEventListener('pagehide', () => { PIP = null; PIPC = null; UI.emPip = false; desenharTudo(); });
+  PIP.addEventListener('pagehide', () => { PIP = null; PIPC = null; pipAberta = false; UI.emPip = false; desenharTudo(); });
   desenharPip();
 }
 function desenharPip() {
@@ -415,10 +416,15 @@ function desenharPip() {
   const ae = PIP.document.activeElement, foco = ae?.dataset?.txt, pos = ae?.selectionStart;
   if (PIPC && !conv(PIPC)) PIPC = null;
   UI.emPip = true;
+  if (!pipAberta) {   // só a bolinha, igual à do chat; abre quando a pessoa clicar
+    const n = chatNaoLidas(), u = S.convs.map((x) => ultima(x.id)).filter((m) => m && m.de !== 'eu').sort((a, b) => b.t - a.t)[0];
+    r.innerHTML = `<button class="mpipbola ${n ? 'pulsa' : ''}" data-a="pipexpandir" title="Abrir o chat">${ico('mensagem', 30, 'cheio')}${n ? `<em>${n}</em>` : ''}</button>${n && u ? `<small class="mpipq">${esc(prim(pes(u.de).nome))}</small>` : ''}`;
+    UI.emPip = false; return;
+  }
   const c = conv(PIPC);
   if (c) lerConv(c.id);
-  r.innerHTML = c ? `<div class="mpipc"><div class="mpiph"><button class="mcirc" data-a="pipvoltar" title="Voltar">${ico('voltar', 18)}</button>${cabecalho(c, true).replace(/<button class="mic" data-a="minimizar"[\s\S]*?<\/button><button class="mic" data-a="fecharmini"[\s\S]*?<\/button>/, '').replace(/<button class="mic" data-ligar[\s\S]*?<\/button><button class="mic" data-ligar[\s\S]*?<\/button>/, '').replace('data-a="expandir"', 'data-a="pipabrirvora"')}</div>${fixadas(c)}<div class="mmsgs" data-cv="${c.id}">${bolhas(c, true)}</div>${compositor(c, true)}</div>`
-    : `<div class="mpipl"><div class="mltop"><h2>Chats</h2></div><div class="mlist">${S.convs.filter((x) => !x.arq && !x.oculta).map((x) => ({ c: x, u: ultima(x.id) })).sort((a, b) => (b.c.fix - a.c.fix) || ((b.u?.t || 0) - (a.u?.t || 0))).map(({ c: x, u }) => linhaConv(x, u)).join('')}</div></div>`;
+  r.innerHTML = c ? `<div class="mpipc"><div class="mpiph"><button class="mcirc" data-a="pipvoltar" title="Voltar">${ico('voltar', 18)}</button>${cabecalho(c, true).replace(/<button class="mic" data-a="minimizar"[\s\S]*?<\/button><button class="mic" data-a="fecharmini"[\s\S]*?<\/button>/, '').replace(/<button class="mic" data-ligar[\s\S]*?<\/button><button class="mic" data-ligar[\s\S]*?<\/button>/, '').replace('data-a="expandir"', 'data-a="pipabrirvora"')}<button class="mcirc" data-a="pipbola" title="Voltar para a bolinha">${ico('min', 18)}</button></div>${fixadas(c)}<div class="mmsgs" data-cv="${c.id}">${bolhas(c, true)}</div>${compositor(c, true)}</div>`
+    : `<div class="mpipl"><div class="mltop"><h2>Chats</h2><span class="sp"></span><button class="mcirc" data-a="pipbola" title="Voltar para a bolinha">${ico('min', 18)}</button></div><div class="mlist">${S.convs.filter((x) => !x.arq && !x.oculta).map((x) => ({ c: x, u: ultima(x.id) })).sort((a, b) => (b.c.fix - a.c.fix) || ((b.u?.t || 0) - (a.u?.t || 0))).map(({ c: x, u }) => linhaConv(x, u)).join('')}</div></div>`;
   UI.emPip = false;
   const b2 = r.querySelector('.mmsgs'); if (b2) b2.scrollTop = fim ? b2.scrollHeight : top;
   if (foco) { const t = r.querySelector(`[data-txt="${foco}"]`); if (t) { t.focus(); if (pos != null) t.setSelectionRange(pos, pos); } }
@@ -484,6 +490,8 @@ async function clique(e) {
     case 'audcancelar': return pararGravacao(false);
     case 'destacar': UI.lanc = false; return abrirPip();
     case 'pipvoltar': PIPC = null; return desenharPip();
+    case 'pipexpandir': pipAberta = true; try { PIP.resizeTo(PIP_JANELA[0], PIP_JANELA[1]); } catch { /* o navegador recusou */ } return desenharPip();
+    case 'pipbola': pipAberta = false; PIPC = null; try { PIP.resizeTo(PIP_BOLA[0], PIP_BOLA[1]); } catch { /* o navegador recusou */ } return desenharPip();
     case 'pipabrirvora': window.focus(); UI.cheio = true; UI.conv = PIPC; return desenharTudo();
     case 'lancador': e.stopPropagation(); UI.lanc = !UI.lanc; return desenharDock();
     case 'expandir': UI.mini = UI.mini.filter((x) => x !== cid); UI.conv = cid; UI.cheio = true; return desenharTudo();
