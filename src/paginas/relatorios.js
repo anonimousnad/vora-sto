@@ -143,7 +143,7 @@ export async function paginaRelatorios(ctx) {
   const ee = (l) => { const n = l.map((p) => esc((p.a || p).nome)); return n.length > 1 ? n.slice(0, -1).join(', ') + ' e ' + n[n.length - 1] : n[0] || ''; };
   const com = (l) => kind === 'ag' ? '' : ` com ${ee(l)}`;
   const media0 = (v) => v.length ? v.reduce((p, q) => p + q, 0) / v.length : null;
-  const G = new Map(); const add = (gid, t, p) => { if (!G.has(gid)) G.set(gid, []); G.get(gid).push([t, p]); };
+  const G = new Map(), alertaNov = []; const add = (gid, t, p, topo) => { if (!G.has(gid)) G.set(gid, []); G.get(gid)[topo ? 'unshift' : 'push']([t, p]); };
   // novatos (admissão há menos de 90 dias): prioridade em produto em benefício → negociação → fechamento, uma por vez;
   // crenças (PNL) e as demais avançadas ficam só para os antigos
   let NOV = new Set(); try { const { data } = await sb.rpc('agentes_novatos'); NOV = new Set((data || []).map((x) => (typeof x === 'string' ? x : Object.values(x)[0]))); } catch { /* sem acesso */ }
@@ -152,8 +152,11 @@ export async function paginaRelatorios(ctx) {
   eqsAlvo.forEach((e) => {
     const ae = ags.filter((a) => a.equipe_id === e.id);
     const nov = ae.filter((a) => NOV.has(a.id)), prox = new Map();
-    nov.forEach((a) => { const k = PRI.find((k) => { const v = NT.get(a.id).get(k.id); return v == null || v < REGRA.dev; }); if (k) { if (!prox.has(k)) prox.set(k, []); prox.get(k).push(a); } });
-    PRI.filter((k) => prox.has(k)).forEach((k) => add(e.id, `<b>Trabalhar ${esc(k.nome.toLowerCase())}</b>${com(prox.get(k))} <span class="mut">(novato${prox.get(k).length > 1 ? 's' : ''})</span>`, '2 semanas'));
+    // segue a ordem da lista de habilidades: a primeira com nota baixa vem antes; sem nota, só as prioritárias (benefício, negociação, fechamento)
+    const ordem = hab.filter((k) => !N(k.nome).includes('CRENC'));
+    nov.forEach((a) => { const k = ordem.find((k) => { const v = NT.get(a.id).get(k.id); return v != null ? v < REGRA.dev : PRI.includes(k); }); if (k) { if (!prox.has(k)) prox.set(k, []); prox.get(k).push(a); } });
+    ordem.filter((k) => prox.has(k)).forEach((k) => { const l = prox.get(k), baixa = l.some((a) => NT.get(a.id).get(k.id) != null); if (baixa) alertaNov.push([e, k, l.filter((a) => NT.get(a.id).get(k.id) != null)]);
+      add(e.id, `${baixa ? '<span class="tag co">prioridade</span> ' : ''}<b>Trabalhar ${esc(k.nome.toLowerCase())}</b>${com(l)} <span class="mut">(novato${l.length > 1 ? 's' : ''}${baixa ? ', nota baixa' : ''})</span>`, '2 semanas', baixa); });
     const ks = hab.map((k) => { const va = ae.filter((a) => !(NOV.has(a.id) && soAntigos(k))).map((a) => [a, NT.get(a.id).get(k.id)]).filter((x) => x[1] != null); return { k, m: media0(va.map((x) => x[1])), quem: va.filter((x) => x[1] < REGRA.dev).sort((a, b) => a[1] - b[1]).map((x) => x[0]) }; }).filter((x) => x.m != null && (x.quem.length || x.m < REGRA.cons)).sort((a, b) => b.quem.length - a.quem.length || a.m - b.m).slice(0, 2);
     ks.forEach((x) => { const f = indPior(x.k, ae); add(e.id, `<b>Trabalhar ${esc(x.k.nome.toLowerCase())}</b>${x.quem.length ? com(x.quem) : kind === 'ag' ? '' : ' com o time todo'}${f ? ` <span class="mut">(foco: ${esc(f.toLowerCase())})</span>` : ''}`, '2 semanas'); });
   });
@@ -163,6 +166,7 @@ export async function paginaRelatorios(ctx) {
   if (ocTop) { const la = Object.keys(ocAg[ocTop[0]] || {}).map((aid) => ags.find((a) => a.id === aid)).filter(Boolean);
     porTime(la).forEach(([e, l]) => add(e.id, `<b>Reforçar a regra de "${esc(ocTop[0].toLowerCase())}"</b>${com(l)}`, 'próxima reunião')); }
   if (Q.ref.length && kind !== 'ag') add('sto', `<b>Selecionar ligações modelo</b> de ${ee(Q.ref)} para o treino dos heads`, 'próxima semana');
+  alertaNov.forEach(([e, k, l]) => resp.push(`<b>Alerta novatos ${esc(e.nome)}</b>: ${ee(l)} com nota baixa em ${esc(k.nome.toLowerCase())}, prioridade a desenvolver.`));
   if (kind !== 'ag' && perfil !== 'closer') { try { (await lidStats()).filter((s) => (kind === 'geral' || s.l.equipe_id === id) && (s.venc || s.pend)).forEach((s) => add(s.l.equipe_id || 'sto', `<b>Aplicar ${s.venc + s.pend} feedback${s.venc + s.pend > 1 ? 's' : ''} já preparado${s.venc + s.pend > 1 ? 's' : ''}</b>${s.venc ? ` <span class="mut">(${s.venc} vencido${s.venc > 1 ? 's' : ''})</span>` : ''}`, '48h')); } catch { /* sem acesso */ } }
 
   const escOpts = `<option value="geral" ${UI.esc === 'geral' ? 'selected' : ''}>Geral</option><optgroup label="Equipes">${eq.data.filter((e) => !meuEq || e.id === meuEq).map((e) => `<option value="eq:${e.id}" ${UI.esc === 'eq:' + e.id ? 'selected' : ''}>${esc(e.nome)}</option>`).join('')}</optgroup>${perfil === 'lider' ? '' : `<optgroup label="Agentes">${todosAg.filter((a) => !meuEq || a.equipe_id === meuEq).map((a) => `<option value="ag:${a.id}" ${UI.esc === 'ag:' + a.id ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</optgroup>`}`;
