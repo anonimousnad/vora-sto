@@ -106,6 +106,14 @@ function gerarPonto() {
   DB.ponto_justificativas = [];
   DB.ponto_medidas = [];
   DB.notificacoes = [];
+  { const ag = P.find((x) => x.perfil === 'agente')?.id || 'u4', h = Date.now(), iso = (dh) => new Date(h - dh * 36e5).toISOString();
+    DB.sac = [
+      { id: 'sac1', perfil_id: ag, cliente_email: 'cliente.um@exemplo.com', data_ativacao: new Date(h - 5 * 864e5).toLocaleDateString('sv'), motivo: 'Cliente não recebeu o acesso à área de membros.', status: 'enviado', prazo: null, reenvios: 0, criado_em: iso(3), recebido_em: null, respondido_em: null, resolvido_em: null },
+      { id: 'sac2', perfil_id: ag, cliente_email: 'cliente.dois@exemplo.com', data_ativacao: null, motivo: 'Boleto pago e a conta continua bloqueada.', status: 'resolvido', prazo: null, reenvios: 0, criado_em: iso(60), recebido_em: iso(58), respondido_em: iso(58), resolvido_em: iso(30) },
+      { id: 'sac3', perfil_id: ag, cliente_email: 'cliente.tres@exemplo.com', data_ativacao: null, motivo: 'Cobrança em duplicidade no cartão.', status: 'andamento', prazo: new Date(h + 2 * 864e5).toLocaleDateString('sv'), reenvios: 1, criado_em: iso(200), recebido_em: iso(190), respondido_em: iso(190), resolvido_em: null }];
+    DB.sac_eventos = [{ id: 1, sac_id: 'sac2', autor: 'u2', tipo: 'resposta', texto: 'Liberado o acesso no sistema da corretora.', status: 'resolvido', prazo: null, em: iso(30) },
+      { id: 2, sac_id: 'sac3', autor: 'u2', tipo: 'resposta', texto: 'Pedimos o estorno.', status: 'andamento', prazo: null, em: iso(190) },
+      { id: 3, sac_id: 'sac3', autor: ag, tipo: 'reenvio', texto: 'O cliente disse que o estorno não caiu.', status: null, prazo: null, em: iso(100) }]; }
   { const ps = P.filter((x) => x.perfil === 'agente' || x.perfil === undefined); const d = new Date().toLocaleDateString('sv').slice(0, 8);
     DB.ponto_atrasos = ps.slice(0, 2).map((x, i) => ({ id: i + 1, perfil_id: x.id, dia: d + '02', minutos: 7 + i * 5, ordem: 3, tipo: 'multa', status: 'pendente', valor: 30, motivo: null })); }
   DB.ponto_solicitacoes = P[0] ? [{ id: 1, perfil_id: P[0].id, dia: B[0]?.dia, tipo: 'almoco_volta', hora: '14:00:00', motivo: 'Bati a volta atrasada, voltei no horário', status: 'pendente', criado_em: new Date().toISOString() }] : [];
@@ -245,6 +253,12 @@ function rpc(nome, b) {
       if (minhas.some((x) => x.tipo === b.p_tipo)) return { __erro: 'Essa batida já foi registrada hoje. Se estiver errada, peça a correção.' };
       if (minhas.some((x) => ordem.indexOf(x.tipo) > ordem.indexOf(b.p_tipo))) return { __erro: 'Essa batida vem antes de uma que você já registrou hoje. Peça a correção.' };
       const h = new Date().toISOString(); tab('ponto_batidas').push({ id: Date.now(), perfil_id: UID, dia: hoje, tipo: b.p_tipo, hora: h, origem: 'batida' }); return h;
+    }
+    case 'sac_nomes': return pessoasPonto().map((x) => ({ id: x.id, nome: x.avatar || x.nome }));
+    case 'corrigir_minha_pausa': {
+      DB.ponto_batidas = tab('ponto_batidas').filter((x) => !(x.perfil_id === UID && x.dia === b.p_dia && x.tipo.startsWith('pausa')));
+      if (b.p_saida) for (const [t, h] of [['pausa_saida', b.p_saida], ['pausa_volta', b.p_volta]]) tab('ponto_batidas').push({ id: Date.now() + t.length, perfil_id: UID, dia: b.p_dia, tipo: t, hora: new Date(`${b.p_dia}T${h}:00-03:00`).toISOString(), origem: 'correcao' });
+      return null;
     }
     case 'decidir_correcao': {
       const s0 = tab('ponto_solicitacoes').find((x) => String(x.id) === String(b.p_id)); if (!s0) return null;

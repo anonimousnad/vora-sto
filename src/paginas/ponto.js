@@ -242,10 +242,11 @@ export async function paginaMeuPonto(ctx) {
     : `<button class="btn p" id="ppbater" style="font-size:20px;padding:16px 28px;min-width:16em">Bater ponto · ${esc(nomeTipo(prox))}</button>
        ${opc && prox === 'pausa_saida' ? '<div style="margin-top:10px"><button class="btn" id="pppausa">Pular pausa de 10 min</button></div>' : ''}
        ${restantes.length > 1 ? '<div style="margin-top:10px"><button class="lnk sm" id="pppulei">Pulei uma batida</button></div>' : ''}`;
+  const corrPausa = ['lider', 'admin', 'suporte'].includes(ctx.perfil.perfil) ? '<div style="margin-top:8px"><button class="lnk sm" id="ppcpausa">Corrigir minha pausa</button></div>' : '';
   const top = `<div class="top"><div><h1>Meu ponto</h1><div class="sub">Expediente ${cfg.entrada}–${cfg.saida} · almoço ${cfg.almoco_saida}–${cfg.almoco_volta} · pausa ${cfg.pausa_saida}–${cfg.pausa_volta} · segunda a sábado</div></div></div>`;
   const hojeCard = `<div class="card mb" style="text-align:center"><div class="sm mut">${new Date(hoje + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', year: '2-digit' })}</div>
     <div id="prel" style="font-size:44px;font-weight:700;letter-spacing:1px;margin:4px 0 14px;font-variant-numeric:tabular-nums">${agoraSrv().toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo' })}</div>
-    <div class="ppslots">${slots}</div><div style="margin-top:18px">${botao}</div>
+    <div class="ppslots">${slots}</div><div style="margin-top:18px">${botao}${corrPausa}</div>
     <p class="sm mut" style="margin-top:12px">Cada batida só pode ser registrada uma vez, com a hora do sistema. Se registrar errado, peça a correção no espelho abaixo.</p></div>`;
   const pend = (sol.data || []).filter((s) => s.status === 'pendente');
   const solCard = (sol.data || []).length ? `<div class="card mb"><h2>Minhas correções</h2><div class="list">${(sol.data || []).map((s) => `<div class="li"><div class="tx"><b class="sm">${curta(s.dia)} · ${esc(nomeTipo(s.tipo))} para ${String(s.hora).slice(0, 5)}</b> <span class="tag ${s.status === 'aprovada' ? 'ok' : s.status === 'recusada' ? 'co' : 'yl'}">${s.status}</span><div class="sm mut">${esc(s.motivo)}${s.resposta ? ` · resposta: ${esc(s.resposta)}` : ''}</div></div></div>`).join('')}</div></div>` : '';
@@ -294,6 +295,22 @@ export function acoesMeuPonto(e, ctx, render) {
   if (e.type === 'change' && e.target.id === 'ppmes') { UIm.mes = e.target.value; return render(); }
   if (e.type !== 'click') return;
   if (e.target.closest('#ppbater')) return confirmarBatida(MEU.restantes[0], render);
+  if (e.target.closest('#ppcpausa')) {
+    const hj = today(), B = MEU.hojeB || {}, hm2 = (b) => (b ? hSP(b.hora) : '');
+    modal(`<h2>Corrigir minha pausa</h2><p class="sm mut" style="margin-top:0">A pausa de 10 min é corrigida direto, sem pedir aprovação. As outras batidas continuam pela correção no espelho.</p><form class="form" id="fcpau">
+      <label class="f">Dia<input type="date" id="cpd" value="${hj}" max="${hj}" required></label>
+      <div class="fr"><label class="f">Saída para pausa<input type="time" id="cps" value="${hm2(B.pausa_saida)}"></label><label class="f">Volta da pausa<input type="time" id="cpv" value="${hm2(B.pausa_volta)}"></label></div>
+      <label class="row" style="gap:8px"><input type="checkbox" id="cpn" style="width:auto"> Não tirei a pausa nesse dia</label>
+      <div class="err" id="cperr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
+    $('#cpn').addEventListener('change', (x) => { $('#cps').disabled = $('#cpv').disabled = x.target.checked; });
+    $('#fcpau').addEventListener('submit', async (x) => {
+      x.preventDefault(); const nao = $('#cpn').checked;
+      const { error } = await sb.rpc('corrigir_minha_pausa', { p_dia: $('#cpd').value, p_saida: nao ? null : $('#cps').value || null, p_volta: nao ? null : $('#cpv').value || null });
+      if (error) return ($('#cperr').textContent = error.message);
+      closeM(); toast('Pausa corrigida.'); render();
+    });
+    return;
+  }
   if (e.target.closest('#pppausa')) return sb.from('ponto_pausa_pulada').insert({ perfil_id: MEU.pid, dia: today() }).then(({ error }) => { if (error && error.code !== '23505') return toast(error.message); toast('Pausa pulada: a próxima batida é a saída.'); render(); });
   if (e.target.closest('#pppulei')) {
     modal(`<h2>Qual batida você vai registrar?</h2><p class="sm mut">As batidas puladas ficam sem registro. Peça a correção delas depois.</p>

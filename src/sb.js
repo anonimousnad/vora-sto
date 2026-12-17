@@ -27,15 +27,15 @@ export const REGRAS = [
 ];
 
 export const PERFIS = {
-  admin: { nome: 'Administradora', rotas: ['resultados', 'head', 'painel', 'produtividade', 'boletos', 'importacoes', 'feedbacks', 'habilidades', 'qualidade', 'alertas', 'relatorios', 'configuracoes', 'agente', 'equipes', 'ligacoes', 'tarefas', 'promocoes', 'recrutamento', 'ponto', 'class', 'documentos'] },
-  lider: { nome: 'Head', rotas: ['resultados', 'pote', 'head', 'painel', 'produtividade', 'boletos', 'feedbacks', 'habilidades', 'qualidade', 'relatorios', 'agente', 'equipes', 'ligacoes', 'tarefas', 'recrutamento', 'funcionarios', 'ponto', 'pontogestao', 'class', 'documentos', 'chamados'] },
-  diretoria: { nome: 'Diretoria', rotas: ['resultados', 'financeiro', 'caixa', 'folha', 'confirmacao', 'promocoes', 'painel', 'produtividade', 'boletos', 'feedbacks', 'habilidades', 'qualidade', 'relatorios', 'agente', 'equipes', 'tarefas', 'recrutamento', 'funcionarios', 'inventario', 'pontogestao', 'class', 'documentos', 'chamados', 'ligacoes', 'seguranca'] },
-  agente: { nome: 'Agente', rotas: ['eu', 'ponto', 'minhaequipe', 'minhaprod', 'boletos', 'tarefas', 'meusfeedbacks', 'minhasocorrencias', 'ligacoes', 'class', 'chamados'] },
+  admin: { nome: 'Administradora', rotas: ['resultados', 'head', 'painel', 'produtividade', 'boletos', 'sac', 'importacoes', 'feedbacks', 'habilidades', 'qualidade', 'alertas', 'relatorios', 'configuracoes', 'agente', 'equipes', 'ligacoes', 'tarefas', 'promocoes', 'recrutamento', 'ponto', 'class', 'documentos'] },
+  lider: { nome: 'Head', rotas: ['resultados', 'pote', 'head', 'painel', 'produtividade', 'boletos', 'sac', 'feedbacks', 'habilidades', 'qualidade', 'relatorios', 'agente', 'equipes', 'ligacoes', 'tarefas', 'recrutamento', 'funcionarios', 'ponto', 'pontogestao', 'class', 'documentos', 'chamados'] },
+  diretoria: { nome: 'Diretoria', rotas: ['resultados', 'financeiro', 'caixa', 'folha', 'confirmacao', 'promocoes', 'painel', 'produtividade', 'boletos', 'sac', 'feedbacks', 'habilidades', 'qualidade', 'relatorios', 'agente', 'equipes', 'tarefas', 'recrutamento', 'funcionarios', 'inventario', 'pontogestao', 'class', 'documentos', 'chamados', 'ligacoes', 'seguranca'] },
+  agente: { nome: 'Agente', rotas: ['eu', 'ponto', 'minhaequipe', 'minhaprod', 'boletos', 'sac', 'tarefas', 'meusfeedbacks', 'minhasocorrencias', 'ligacoes', 'class', 'chamados'] },
   financeiro: { nome: 'Financeiro', rotas: ['financeiro', 'caixa', 'folha', 'confirmacao', 'promocoes', 'funcionarios', 'resultados', 'inventario', 'tiacessos', 'tarefas', 'recrutamento', 'documentos', 'chamados'] },
-  suporte: { nome: 'Suporte', rotas: ['painel', 'ponto', 'pontogestao', 'resultados', 'boletos', 'promocoes', 'qualidade', 'tarefas', 'recrutamento', 'funcionarios', 'inventario', 'documentos', 'chamados'] },
+  suporte: { nome: 'Suporte', rotas: ['painel', 'ponto', 'pontogestao', 'resultados', 'boletos', 'sac', 'promocoes', 'qualidade', 'tarefas', 'recrutamento', 'funcionarios', 'inventario', 'documentos', 'chamados'] },
   candidato: { nome: 'Candidato em treinamento', rotas: ['treinamento'] },
   ti: { nome: 'T.I.', rotas: ['chamados', 'tiacessos', 'inventario', 'ocorti', 'tarefas', 'documentos'] },
-  closer: { nome: 'Closer', rotas: ['resultados', 'head', 'painel', 'produtividade', 'boletos', 'feedbacks', 'habilidades', 'agente', 'equipes', 'tarefas', 'recrutamento', 'minhasocorrencias', 'ponto', 'documentos', 'class', 'chamados'] },
+  closer: { nome: 'Closer', rotas: ['resultados', 'head', 'painel', 'produtividade', 'boletos', 'sac', 'feedbacks', 'habilidades', 'agente', 'equipes', 'tarefas', 'recrutamento', 'minhasocorrencias', 'ponto', 'documentos', 'class', 'chamados'] },
 };
 
 /* O Supabase devolve no máximo 1000 linhas por consulta: tudo() busca em páginas e junta.
