@@ -18,18 +18,20 @@ export async function paginaBoletos(ctx) {
   const { data, error } = await sb.rpc('boletos_lista', { p_busca: UI.busca || null });
   if (error) return `<div class="card">Não foi possível carregar: ${esc(error.message)}</div>`;
   L = data || [];
-  const cont = { carencia: L.filter((x) => x.em_carencia).length, meus: L.filter((x) => x.meu).length, ativados: L.filter((x) => x.situacao === 'ativado').length, vencidos: L.filter((x) => x.situacao === 'aberto' && !x.em_carencia).length };
-  const lista = L.filter((x) => UI.filtro === 'todos' || (UI.filtro === 'carencia' && x.em_carencia) || (UI.filtro === 'meus' && x.meu)
-    || (UI.filtro === 'ativados' && x.situacao === 'ativado') || (UI.filtro === 'vencidos' && x.situacao === 'aberto' && !x.em_carencia));
+  // cliente ativo sai da lista: só aparece na aba Ativados (histórico da gestão)
+  const ab = (x) => x.situacao === 'aberto';
+  const cont = { carencia: L.filter((x) => ab(x) && x.em_carencia).length, meus: L.filter((x) => ab(x) && x.meu).length, ativados: L.filter((x) => x.situacao === 'ativado').length, vencidos: L.filter((x) => ab(x) && !x.em_carencia).length, todos: L.filter(ab).length };
+  const lista = L.filter((x) => (ab(x) && (UI.filtro === 'todos' || (UI.filtro === 'carencia' && x.em_carencia) || (UI.filtro === 'meus' && x.meu)))
+    || (UI.filtro === 'ativados' && x.situacao === 'ativado') || (UI.filtro === 'vencidos' && ab(x) && !x.em_carencia));
   const st = (x) => (x.situacao === 'ativado' ? `<span class="tag ok">ativo${x.conta_codigo ? ` · Cód ${esc(x.conta_codigo)}` : ' · marcado pelo agente'}</span>`
     : x.em_carencia ? `<span class="tag co">em carência · ${dias(x.ate) === 0 ? 'último dia' : `faltam ${dias(x.ate)} dia${dias(x.ate) > 1 ? 's' : ''}`}</span>` : '<span class="tag ln">livre (carência vencida)</span>');
   const linha = (x) => `<div class="li bnl"><div style="flex:1;min-width:0">
       <div class="row" style="gap:8px;flex-wrap:wrap"><span class="tag ${x.tipo === 'boleto' ? 'yl' : 'ln'}">${x.tipo === 'boleto' ? 'Boleto' : 'Negado'}</span><b>${esc(x.cliente_nome)}</b><span class="sm mut">${esc(x.cliente_email)}</span>
-        ${x.situacao === 'aberto' && (x.meu || GER) ? `<select class="bnand" data-bnand="${x.id}" aria-label="Status" style="width:auto;padding:2px 8px;font-size:12px">${[...new Set([...ANDAMENTOS, x.andamento || 'Pendente'])].map((a) => `<option ${a === (x.andamento || 'Pendente') ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>` : `<span class="tag">${esc(x.andamento || 'Pendente')}</span>`}</div>
+        ${x.situacao === 'aberto' && (x.meu || GER) ? `<select class="bnand" data-bnand="${x.id}" aria-label="Status" style="width:auto;padding:2px 8px;font-size:12px">${[...new Set([...ANDAMENTOS, x.andamento || 'Pendente'])].map((a) => `<option ${a === (x.andamento || 'Pendente') ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>` : ab(x) ? `<span class="tag">${esc(x.andamento || 'Pendente')}</span>` : ''}</div>
       <div class="sm mut" style="margin-top:3px">Gerado em ${fd(x.gerado_em)} · carência até ${fd(x.ate)} às 23:59 · <b style="color:var(--ink)">${esc(x.responsavel)}</b>${x.equipe ? ' · ' + esc(x.equipe) : ''}${x.situacao === 'ativado' && x.conta_agente ? ` · conta de ${esc(x.conta_agente)} em ${fd(x.conta_data)}` : ''}${x.obs ? ` · ${esc(x.obs)}` : ''}</div></div>
     <div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">${st(x)}
       ${(GER || x.meu) && x.situacao === 'aberto' ? `<button class="btn s p" data-bnat="${x.id}">Marcar ativo</button>` : ''}
-      ${(x.meu && x.situacao === 'aberto') || GER ? `<button class="btn s" data-bned="${x.id}">Editar</button><button class="lgh" data-bncan="${x.id}" title="Excluir registro">Excluir</button>` : ''}</div></div>`;
+      ${ab(x) && (x.meu || GER) ? `<button class="btn s" data-bned="${x.id}">Editar</button><button class="lgh" data-bncan="${x.id}" title="Excluir registro">Excluir</button>` : ''}</div></div>`;
   return `<div class="top"><div><h1>Boletos e negados</h1><div class="sub">Carência de 7 dias para quem gerou o boleto ou passou o negado. Antes de ativar um cliente, consulte aqui.</div></div>
     ${REG ? '<div class="ctrls"><button class="btn p" id="bnnovo">Registrar boleto ou negado</button></div>' : ''}</div>
     <div class="card mb"><div class="row" style="gap:8px;flex-wrap:wrap"><input id="bnbusca" placeholder="Buscar por nome ou e-mail do cliente" value="${esc(UI.busca)}" style="flex:1;min-width:220px"><button class="btn" id="bnbuscar">Buscar</button>${UI.busca ? '<button class="lgh" id="bnlimpa">Limpar</button>' : ''}</div>
