@@ -117,11 +117,12 @@ function linhas() {
     + (X.P.faixas ? l(`Comissão (${pct(X.P.pct)} · ${+UI.calcN || 0} contas)`, brl(X.P.comissao)) + (X.P.goalTot ? l(`GOALs (${X.P.goals.map((g) => g.contas).join(', ')} contas)`, brl(X.P.goalTot)) : '') : l(`Comissão${regra.comissao_pct != null ? ` (${pct(regra.comissao_pct)})` : ''}`, brl(X.com))) + l('Salário fixo', regra.salario != null ? brl(regra.salario) : '—') + (C.promo ? l('Promoções validadas', brl(C.promo)) : '') + l('Total', brl(X.total + (C.promo || 0)), true);
 }
 
+import { limpar } from './documentos.js';
 function verFeedback(id) { const f = FBS.find((x) => x.id === id); if (f) mostrarFeedback(f); }
 export function mostrarFeedback(f) {
   const c = f.conteudo || {};
   modal(`<h2>${esc(c.tipo || f.titulo)}</h2><p class="sm mut" style="margin-top:0">${f.aplicado_em ? 'Aplicado em ' + fdy(f.aplicado_em) : 'Ainda não aplicado'}</p>
-    ${c.ideia ? `<div class="sec"><div class="lbl">Ideia central</div><p>${esc(c.ideia)}</p></div>` : ''}
+    ${c.modelo === 'registro' ? `<div class="sec">${c.texto ? `<div class="fbtx">${limpar(c.texto)}</div>` : (c.topicos || []).length ? `<ul>${c.topicos.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}</div>` : c.ideia ? `<div class="sec"><div class="lbl">Ideia central</div><p>${esc(c.ideia)}</p></div>` : ''}
     ${c.pos ? `<div class="sec"><div class="lbl">Pontos positivos</div><p>${esc(c.pos)}</p></div>` : ''}
     ${(c.mel || []).length ? `<div class="sec"><div class="lbl">Pontos de melhoria</div>${c.mel.map((m) => `<p><b>${esc(m.t)}:</b> ${esc(m.x)}</p>${m.q ? `<div class="quote">“${esc(m.q)}”</div>` : ''}`).join('')}</div>` : ''}
     ${(c.rec || []).length ? `<div class="sec"><div class="lbl">Recomendações</div><ul style="margin:0;padding-left:20px">${c.rec.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>` : ''}

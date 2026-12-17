@@ -2,6 +2,7 @@
 import { sb } from '../sb.js';
 import { $, esc, fdy, ini, today, addD, ic, toast, modal, closeM, lembrar } from '../ui.js';
 import { dadosEquipes } from './equipes.js';
+import { limpar } from './documentos.js';
 
 const UI = lembrar('feedbacks', { team: null, open: {}, solOpen: false }, ['team']);
 let D = null;
@@ -36,10 +37,40 @@ const meuTime = (ctx) => ctx.perfil.perfil === 'lider' ? D.liderancas.find((l) =
 const diaSP = (iso) => fdy(new Date(iso).toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' }));
 const ehReg = (f) => f.conteudo?.modelo === 'registro';
 const topicosHtml = (c, cls = '') => (c.topicos || []).length ? `<ul${cls ? ` class="${cls}"` : ''}>${c.topicos.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '';
+/* registro de head/closer: texto livre formatado (novo) ou tópicos (registros antigos) */
+const corpoReg = (c, cheio) => c.texto ? `<div class="fbtx${cheio ? '' : ' clamp'}">${limpar(c.texto)}</div>` : topicosHtml(c);
+const BARRA = [['bold', '<b>N</b>', 'Negrito'], ['italic', '<i>I</i>', 'Itálico'], ['underline', '<u>S</u>', 'Sublinhado'], ['formatBlock:P', '¶', 'Parágrafo'], ['insertUnorderedList', '• Tópicos', 'Tópicos'], ['insertOrderedList', '1. Lista', 'Lista numerada']];
+const editorHtml = (html) => `<div class="dbar fbbar" role="toolbar" aria-label="Formatação">${BARRA.map(([c, t, n]) => `<button type="button" data-fbcmd="${c}" title="${n}">${t}</button>`).join('')}</div><div class="ded fbed" id="fbed" contenteditable="true">${html || '<p><br></p>'}</div>`;
+function ligarEditor() {
+  document.querySelectorAll('[data-fbcmd]').forEach((b) => b.addEventListener('mousedown', (ev) => {
+    ev.preventDefault(); const [c, v] = b.dataset.fbcmd.split(':'); $('#fbed').focus(); document.execCommand(c, false, v ? `<${v}>` : null);
+  }));
+}
+const textoDoEditor = () => { const ed = $('#fbed'); return { html: limpar(ed.innerHTML), plano: ed.innerText.replace(/\s+/g, ' ').trim() }; };
+const htmlInicial = (c) => c.texto || ((c.topicos || []).length ? `<ul>${c.topicos.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '');
+const podeEditar = (ctx, f) => ctx.perfil.perfil === 'admin' || f.criado_por === ctx.perfil.id;
+
+function formEditar(ctx, render, rows) {
+  const f = rows[0], c = f.conteudo || {};
+  modal(`<h2>Editar feedback</h2><form class="form" id="ffe">${rows.length > 1 ? `<div class="note">Muda para os ${rows.length} agentes deste ${c.grupo?.tipo === 'time' ? 'alinhamento' : 'grupo'}.</div>` : ''}
+  <label class="f">Título<input type="text" id="fetit" required maxlength="120" value="${esc(f.titulo)}"></label>
+  <div class="f"><span style="display:block;margin-bottom:6px">Texto</span>${editorHtml(htmlInicial(c))}</div>
+  <div class="err" id="feerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`, true);
+  ligarEditor();
+  $('#ffe').addEventListener('submit', async (ev) => {
+    ev.preventDefault(); const t = textoDoEditor(), titulo = $('#fetit').value.trim();
+    if (!t.plano) return ($('#feerr').textContent = 'Escreva o texto do feedback.');
+    const conteudo = { ...c, tipo: titulo, texto: t.html, topicos: [], ideia: t.plano.slice(0, 400) };
+    const { error } = await sb.from('feedbacks').update({ titulo, conteudo }).in('id', rows.map((x) => x.id));
+    if (error) return ($('#feerr').textContent = error.message);
+    closeM(); await render(); toast('Feedback atualizado.');
+  });
+}
+
 function cardResumo(f) {
   const s = status(f), c = f.conteudo || {}, a = AG(f.agente_id);
   if (ehReg(f)) return `<button class="fbc mdl reg ${s === 'Vencido' ? 'venc' : s === 'Pendente' ? 'pend' : ''}" data-fbopen="${f.id}"><div class="fbh"><span class="av">${esc(ini(a?.nome || '?'))}</span><div><b>${esc(a?.nome || '')}</b><small>Registro · ${fdy(f.criado_em.slice(0, 10))} · por ${esc(c.reg || '')}</small></div>${stag(s)}</div>
-  <div class="fs"><div class="lbl">${esc(f.titulo)}</div>${topicosHtml(c)}</div>
+  <div class="fs"><div class="lbl">${esc(f.titulo)}</div>${corpoReg(c)}</div>
   <div class="fbf"><span>${f.status === 'aplicado' ? 'Aplicado por ' + esc(quem(f.atribuido_a)) : 'Aplicar: ' + esc(quem(f.atribuido_a))}</span><span>${f.aplicado_em ? fdt(f.aplicado_em) : f.prazo ? 'aplicar até ' + diaSP(f.prazo) : ''}</span></div></button>`;
   return `<button class="fbc mdl ${s === 'Vencido' ? 'venc' : s === 'Pendente' ? 'pend' : ''}" data-fbopen="${f.id}"><div class="fbh"><span class="av">${esc(ini(a?.nome || '?'))}</span><div><b>${esc(a?.nome || '')}</b><small>${esc(c.tipo || f.titulo)} · ${fdy(f.criado_em.slice(0, 10))} · por ${esc(c.reg || 'STO')}</small></div>${stag(s)}</div>
   <div class="fs"><div class="lbl">Ideia central</div><p class="c4">${esc(c.ideia || '')}</p></div>
@@ -56,7 +87,7 @@ function cardGrupo(l) {
   const s = ab.length ? (venc ? 'Vencido' : 'Pendente') : 'Aplicado';
   const nomes = l.map((x) => AG(x.agente_id)?.nome).filter(Boolean);
   return `<button class="fbc mdl reg ${s === 'Vencido' ? 'venc' : s === 'Pendente' ? 'pend' : ''}" data-fbgrupo="${c.grupo.id}"><div class="fbh"><span class="av">${l.length}</span><div><b>${esc(rotGrupo(c.grupo))}</b><small>${fdy(f.criado_em.slice(0, 10))} · por ${esc(c.reg || '')}</small></div>${stag(s)}</div>
-  <div class="fs"><div class="lbl">${esc(f.titulo)}</div>${topicosHtml(c)}</div>
+  <div class="fs"><div class="lbl">${esc(f.titulo)}</div>${corpoReg(c)}</div>
   <div class="fs"><p class="c2 sm mut">${esc(nomes.join(', '))}</p></div>
   <div class="fbf"><span>${ab.length ? 'Aplicar: ' + esc(quem(f.atribuido_a)) : 'Aplicado por ' + esc(quem(f.atribuido_a))}</span><span>${ab.length ? (l.length - ab.length ? `${l.length - ab.length} de ${l.length} aplicados · ` : '') + (f.prazo ? 'aplicar até ' + diaSP(f.prazo) : '') : f.aplicado_em ? fdt(f.aplicado_em) : ''}</span></div></button>`;
 }
@@ -66,9 +97,9 @@ function detalheGrupo(ctx, gid) {
   const pode = ab.length && podeConfirmar(ctx, f), admin = ctx.perfil.perfil === 'admin';
   modal(`<div class="card fb"><div class="row" style="margin-bottom:12px"><span class="av" style="width:44px;height:44px">${l.length}</span><div><h2 style="margin:0">${esc(rotGrupo(c.grupo))}</h2><div class="sm mut">${esc(EQ(eqDe(AG(f.agente_id)))?.nome || '')}</div></div></div>
   <dl class="meta"><dt>Registrado por</dt><dd>${esc(c.reg || '')} em ${fdt(f.criado_em)}</dd><dt>${ab.length ? 'Atribuído a' : 'Aplicado por'}</dt><dd>${esc(quem(f.atribuido_a))}</dd>${ab.length && f.prazo ? `<dt>Aplicar até</dt><dd>${diaSP(f.prazo)}</dd>` : ''}</dl>
-  <div style="margin-top:16px"><div class="sec"><div class="lbl">${esc(f.titulo)}</div>${topicosHtml(c) || '<p class="sm mut">Sem tópicos.</p>'}</div>
+  <div style="margin-top:16px"><div class="sec"><div class="lbl">${esc(f.titulo)}</div>${corpoReg(c, true) || '<p class="sm mut">Sem texto.</p>'}</div>
   <div class="sec"><div class="lbl">Agentes</div><div class="list">${l.map((x) => `<div class="li"><span class="av">${esc(ini(AG(x.agente_id)?.nome || '?'))}</span><div class="tx"><b class="sm">${esc(AG(x.agente_id)?.nome || '')}</b>${x.observacao_aplicacao ? `<div class="sm mut">${esc(x.observacao_aplicacao)}</div>` : ''}</div>${stag(status(x))}${x.status === 'pendente' && podeConfirmar(ctx, x) ? `<button class="btn s" data-fba="${x.id}">Confirmar só este</button>` : ''}</div>`).join('')}</div></div></div>
-  ${pode || (admin && ab.length) ? `<div class="foot">${admin ? `<button class="btn" data-fbgc="${gid}">Cancelar</button>` : ''}${pode ? `<button class="btn p" data-fbga="${gid}">Confirmar aplicação para todos (${ab.length})</button>` : ''}</div>` : ''}</div>`, true);
+  ${pode || (admin && ab.length) || podeEditar(ctx, f) ? `<div class="foot">${podeEditar(ctx, f) ? `<button class="btn" data-fbedg="${gid}">Editar</button>` : ''}${admin && ab.length ? `<button class="btn" data-fbgc="${gid}">Cancelar</button>` : ''}${pode ? `<button class="btn p" data-fbga="${gid}">Confirmar aplicação para todos (${ab.length})</button>` : ''}</div>` : ''}</div>`, true);
 }
 
 export async function paginaFeedbacks(ctx) {
@@ -125,9 +156,9 @@ async function cardCompleto(ctx, f) {
   const s = status(f), c = f.conteudo || {}, a = AG(f.agente_id);
   if (ehReg(f)) return `<div class="card fb"><div class="row" style="margin-bottom:12px"><span class="av" style="width:44px;height:44px">${esc(ini(a?.nome || '?'))}</span><div><h2 style="margin:0">${esc(a?.nome || '')}</h2><div class="sm mut">${esc(EQ(eqDe(a))?.nome || '')}</div></div><span class="sp"></span>${stag(s)}</div>
   <dl class="meta"><dt>Formato</dt><dd>Registro de feedback</dd><dt>Registrado por</dt><dd>${esc(c.reg || '')} em ${fdt(f.criado_em)}</dd><dt>${f.status === 'aplicado' ? 'Aplicado por' : 'Atribuído a'}</dt><dd>${esc(quem(f.atribuido_a))}${f.aplicado_em ? ` em ${fdt(f.aplicado_em)}` : ''}</dd>${f.prazo && f.status !== 'aplicado' ? `<dt>Aplicar até</dt><dd>${diaSP(f.prazo)}</dd>` : ''}</dl>
-  <div style="margin-top:16px"><div class="sec"><div class="lbl">${esc(f.titulo)}</div>${topicosHtml(c) || '<p class="sm mut">Sem tópicos.</p>'}</div>
+  <div style="margin-top:16px"><div class="sec"><div class="lbl">${esc(f.titulo)}</div>${corpoReg(c, true) || '<p class="sm mut">Sem texto.</p>'}</div>
   ${f.observacao_aplicacao ? `<div class="sec"><div class="lbl">Observação da aplicação</div><p>${esc(f.observacao_aplicacao)}</p></div>` : ''}</div>
-  ${f.status === 'pendente' && podeConfirmar(ctx, f) ? `<div class="foot">${ctx.perfil.perfil === 'admin' ? `<button class="btn" data-fbc="${f.id}">Cancelar</button>` : ''}<button class="btn p" data-fba="${f.id}">Confirmar aplicação</button></div>` : ''}</div>`;
+  ${(f.status === 'pendente' && podeConfirmar(ctx, f)) || podeEditar(ctx, f) ? `<div class="foot">${podeEditar(ctx, f) ? `<button class="btn" data-fbed="${f.id}">Editar</button>` : ''}${f.status === 'pendente' && ctx.perfil.perfil === 'admin' ? `<button class="btn" data-fbc="${f.id}">Cancelar</button>` : ''}${f.status === 'pendente' && podeConfirmar(ctx, f) ? `<button class="btn p" data-fba="${f.id}">Confirmar aplicação</button>` : ''}</div>` : ''}</div>`;
   let audio = '<p class="sm mut">Nenhum áudio anexado.</p>';
   if (f.audio_path && ctx.perfil.perfil !== 'closer') {
     const { data } = await sb.storage.from('audios').createSignedUrl(f.audio_path, 3600);
@@ -220,12 +251,13 @@ function formRegistro(ctx, render) {
   <div class="f" id="frgw" hidden><span style="display:block;margin-bottom:6px">Agentes do grupo</span><div class="chips">${ags.map((a) => `<label class="chip nb"><input type="checkbox" class="frg" value="${a.id}"> ${esc(a.nome)}${a.papel === 'closer' ? ' (closer)' : ''}</label>`).join('')}</div></div>
   <div class="note" id="frtw" hidden>Vai para os ${ags.length} agentes da equipe. Cada um vê o alinhamento nos próprios feedbacks.</div>
   <label class="f">Título<input type="text" id="frtit" required maxlength="120" placeholder="Ex.: Contorno da objeção de preço"></label>
-  <label class="f">Tópicos (um por linha)<textarea id="frtop" rows="5" required placeholder="Ouvir a objeção até o fim&#10;Confirmar com o cliente o que entendeu&#10;Comparar valor, não preço"></textarea></label>
+  <div class="f"><span style="display:block;margin-bottom:6px">Texto</span>${editorHtml('')}</div>
   <div class="f"><span>Situação</span><div class="row" style="gap:16px;flex-wrap:wrap">
     <label class="row sm" style="gap:6px"><input type="radio" name="frst" value="aplicado" checked> Já foi aplicado</label>
     <label class="row sm" style="gap:6px"><input type="radio" name="frst" value="pendente"> Será aplicado</label></div></div>
   <label class="f" id="frdw" hidden>Data a aplicar<input type="date" id="frdt" value="${today()}"></label>
   <div class="err" id="frerr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
+  ligarEditor();
   document.querySelectorAll('input[name="frst"]').forEach((r) => r.addEventListener('change', () => { $('#frdw').hidden = document.querySelector('input[name="frst"]:checked').value !== 'pendente'; }));
   let para = 'um';
   $('#frpara').addEventListener('click', (ev) => {
@@ -237,8 +269,8 @@ function formRegistro(ctx, render) {
   $('#ffr').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const btn = ev.target.querySelector('button.p'), err = $('#frerr');
-    const topicos = $('#frtop').value.split('\n').map((x) => x.replace(/^[-•*\s]+/, '').trim()).filter(Boolean);
-    if (!topicos.length) return (err.textContent = 'Escreva pelo menos um tópico.');
+    const tx = textoDoEditor();
+    if (!tx.plano) return (err.textContent = 'Escreva o texto do feedback.');
     const aplicado = document.querySelector('input[name="frst"]:checked').value === 'aplicado', dt = $('#frdt').value;
     if (!aplicado && !dt) return (err.textContent = 'Escolha a data a aplicar.');
     const titulo = $('#frtit').value.trim(), atrib = $('#fratr').value, agora = new Date();
@@ -249,7 +281,7 @@ function formRegistro(ctx, render) {
     const regs = ids.map((agente_id) => ({
       agente_id, titulo, atribuido_a: atrib,
       responsavel_tipo: atrib === 'sto' ? 'sto' : atrib.startsWith('lid:') ? 'lider' : 'closer',
-      conteudo: { modelo: 'registro', tipo: titulo, topicos, ideia: topicos.join(' · '), origem: ctx.perfil.perfil === 'lider' ? 'lider' : 'closer', reg: ctx.perfil.nome, ...(grupo ? { grupo } : {}) },
+      conteudo: { modelo: 'registro', tipo: titulo, texto: tx.html, topicos: [], ideia: tx.plano.slice(0, 400), origem: ctx.perfil.perfil === 'lider' ? 'lider' : 'closer', reg: ctx.perfil.nome, ...(grupo ? { grupo } : {}) },
       status: aplicado ? 'aplicado' : 'pendente', prazo: aplicado ? null : new Date(dt + 'T23:59:00-03:00').toISOString(),
       aplicado_em: aplicado ? agora.toISOString() : null, aplicado_por: aplicado ? ctx.perfil.id : null, criado_por: ctx.perfil.id,
     }));
@@ -291,6 +323,8 @@ export async function acoesFeedbacks(e, ctx, render) {
   if (bt.id === 'pedircard') { e.preventDefault(); return formSolic(ctx, render, 'card'); }
   if (bt.id === 'pediracomp') { e.preventDefault(); return formSolic(ctx, render, 'acomp'); }
   if (bt.dataset.fbgrupo) return detalheGrupo(ctx, bt.dataset.fbgrupo);
+  if (bt.dataset.fbed) return formEditar(ctx, render, D.feedbacks.filter((x) => x.id === bt.dataset.fbed));
+  if (bt.dataset.fbedg) return formEditar(ctx, render, D.feedbacks.filter((x) => x.conteudo?.grupo?.id === bt.dataset.fbedg && x.status !== 'cancelado'));
   if (bt.dataset.fbga || bt.dataset.fbgc) {
     const gid = bt.dataset.fbga || bt.dataset.fbgc, ids = D.feedbacks.filter((x) => x.conteudo?.grupo?.id === gid && x.status === 'pendente').map((x) => x.id);
     if (bt.dataset.fbgc) {

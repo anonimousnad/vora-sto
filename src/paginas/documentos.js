@@ -19,7 +19,7 @@ const restrita = (p) => p.pai_id && !p.herda;
 
 /* HTML do editor: só tags de texto, sem scripts, estilos ou eventos */
 const TAGS = new Set(['P', 'BR', 'H1', 'H2', 'H3', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'UL', 'OL', 'LI', 'A', 'BLOCKQUOTE', 'CODE', 'PRE', 'HR']);
-function limpar(html) {
+export function limpar(html) {
   const doc = new DOMParser().parseFromString(`<div>${html || ''}</div>`, 'text/html');
   const anda = (n) => {
     for (const c of [...n.childNodes]) {

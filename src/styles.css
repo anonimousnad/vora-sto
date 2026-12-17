@@ -1200,3 +1200,10 @@ details.km .kmm .km-perigo{color:var(--co,#e5533c)}
 .patrl td{background:light-dark(#FDECEC,#3A1F1F)}
 .lvenc{background:light-dark(#FDECEC,#3A1F1F)}
 .fubar{height:6px;border-radius:4px;background:var(--ln);margin:6px 0 4px;overflow:hidden}.fubar i{display:block;height:100%;background:var(--co)}
+
+/* feedback: texto livre formatado */
+.fbed{min-height:160px;max-height:50vh;overflow:auto;border:1px solid var(--ln);border-radius:10px;padding:8px 12px;font-size:14px;background:var(--sf)}
+.fbbar{position:static;margin:0 0 6px}
+.fbtx{font-size:14px;line-height:1.55;overflow-wrap:anywhere}.fbtx p{margin:0 0 8px}.fbtx ul,.fbtx ol{margin:0 0 8px;padding-left:20px}
+.fbtx.clamp{max-height:9.5em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent)}
+.fbc .fbtx{font-size:13.5px}
