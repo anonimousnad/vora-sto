@@ -225,7 +225,7 @@ export async function paginaRelatorios(ctx) {
   <div class="card mb rel"><h2>O que os números respondem</h2><ul class="resp">${resp.map((r) => `<li>${r}</li>`).join('')}</ul></div>
   <div class="relgrid mb"><div class="card"><h2>Comparação com ${esc(P.ant)}</h2>${P.parcial ? '<p class="sm mut" style="margin-top:0">O período atual ainda não fechou: a comparação usa o mesmo trecho do período anterior.</p>' : ''}${tab}</div><div class="card"><h2>Gaps de habilidade</h2>${gapT}</div></div>
   ${quad ? `<div class="card mb"><h2>Técnica × resultado</h2>${quad}</div>` : ''}
-  ${detalhe}
+  
   <div class="card"><h2>O que precisa ser feito</h2>${(() => {
     const ult = (k) => (ra.data || []).filter((x) => x.chave === k).sort((a, b) => (a.feito_em < b.feito_em ? 1 : -1))[0];
     const recente = (x) => x && (Date.now() - new Date(x.feito_em)) / 864e5 < 14;
