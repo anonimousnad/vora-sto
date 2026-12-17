@@ -21,12 +21,15 @@ export const TI_ST = { disponivel: ['Disponível', 'ok', 'Atendendo os chamados 
   urgente: ['Atendendo uma urgência', 'co', 'Resolvendo um problema urgente: os outros chamados esperam um pouco.'], reuniao: ['Em reunião', 'yl', 'Volta em breve.'], ausente: ['Ausente', 'ln', 'Fora do expediente ou ausente: os chamados ficam na fila.'] };
 let TIS = null;
 const horaSP = (iso) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
-function cartaoStatus(ehTi) {
+// status em estilo "online" de rede social: bolinha colorida + texto, ao lado do título
+function pilulaStatus() {
   const v = TIS || { status: 'disponivel' }, [nome, cor, dica] = TI_ST[v.status] || TI_ST.disponivel;
-  const info = `<div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><span class="sm mut">Status do T.I.</span><span class="tag ${cor}" style="font-size:14px">${nome}</span>${v.volta ? `<span class="sm">volta às <b>${esc(v.volta)}</b></span>` : ''}${v.em ? `<span class="sm mut">desde ${horaSP(v.em)}</span>` : ''}</div>
-    <div class="sm" style="margin-top:4px">${esc(v.msg || dica)}</div>`;
-  if (!ehTi) return `<div class="card mb" style="border-left:4px solid var(--${cor === 'ok' ? 'ok,#2e9d6b' : cor === 'co' ? 'cot' : 'ln'})">${info}</div>`;
-  return `<div class="card mb">${info}<div class="seg" style="flex-wrap:wrap;margin-top:10px">${Object.entries(TI_ST).map(([k, [n]]) => `<button class="${v.status === k ? 'on' : ''}" data-tist="${k}">${n}</button>`).join('')}</div>
+  const extra = [v.msg, v.volta ? `volta às ${v.volta}` : ''].filter(Boolean).join(' · ');
+  return `<span class="tist" title="${esc(v.msg || dica)}"><i class="tidot ${v.status}"></i><span>T.I. <b>${nome}</b></span>${extra ? `<span class="sm mut">· ${esc(extra)}</span>` : ''}</span>`;
+}
+function controlesStatus() {
+  const v = TIS || { status: 'disponivel' };
+  return `<div class="card mb"><div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><span class="sm mut">Meu status</span><div class="seg" style="flex-wrap:wrap">${Object.entries(TI_ST).map(([k, [n]]) => `<button class="${v.status === k ? 'on' : ''}" data-tist="${k}"><i class="tidot ${k}"></i> ${n}</button>`).join('')}</div></div>
     <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><input id="timsg" placeholder="Recado para quem abre chamado (opcional)" value="${esc(v.msg || '')}" maxlength="160" style="flex:1;min-width:220px"><input id="tivolta" type="time" value="${esc(v.volta || '')}" title="Volta às (opcional)" style="width:auto"><button class="btn s" id="tisalva">Salvar recado</button></div></div>`;
 }
 
@@ -44,9 +47,9 @@ export async function paginaChamados(ctx) {
     <div class="tx"><div class="row" style="gap:6px;flex-wrap:wrap"><b>#${c.id} · ${esc(c.titulo)}</b>${nivelDe(c) !== 'normal' ? `<span class="tag ${NIV[nivelDe(c)][1]}">${NIV[nivelDe(c)][0].toLowerCase()}</span>` : ''}${['aberto', 'andamento'].includes(c.status) && TODOS ? `<span class="sm mut">há ${espera(c)}</span>` : ''}</div>
     <div class="sm mut">${esc(c.categoria)}${TODOS ? ' · ' + esc(c.aberto_nome || '') : ''} · aberto em ${dt(c.criado_em)}${c.atendente_nome ? ' · ' + esc(c.atendente_nome) : ''}</div></div>
     <span class="tag ${ST[c.status][1]}">${ST[c.status][0]}</span></button>`;
-  return `<div class="top"><div><h1>Chamados</h1><div class="sub">${TODOS ? `Suporte técnico: ${abertos.length} em aberto${urg ? ` · <b style="color:var(--cot)">${urg} parando a operação</b>` : ''}.` : 'Problema com computador, headset, internet, discador, sistema ou acesso? Abra um chamado para o T.I.'}</div></div>
+  return `<div class="top"><div><div class="row" style="gap:12px;flex-wrap:wrap;align-items:center"><h1 style="margin:0">Chamados</h1>${pilulaStatus()}</div><div class="sub">${TODOS ? `Suporte técnico: ${abertos.length} em aberto${urg ? ` · <b style="color:var(--cot)">${urg} parando a operação</b>` : ''}.` : 'Problema com computador, headset, internet, discador, sistema ou acesso? Abra um chamado para o T.I.'}</div></div>
     ${ctx.perfil.perfil === 'ti' ? '' : '<div class="ctrls"><button class="btn p" id="chnovo">Abrir chamado</button></div>'}</div>
-    ${cartaoStatus(ctx.perfil.perfil === 'ti')}
+    ${ctx.perfil.perfil === 'ti' ? controlesStatus() : ''}
     ${TODOS ? `<div class="tabs mb">${[['abertos', `Em aberto (${abertos.length})`], ['fechados', 'Resolvidos e cancelados']].map(([k, n]) => `<button data-chf="${k}" class="${UI.filtro === k ? 'on' : ''}">${n}</button>`).join('')}</div>` : '<h2 class="vh">Meus chamados</h2>'}
     ${TODOS && UI.filtro === 'abertos'
       ? ['operacao', 'agente', 'normal'].map((k) => { const L = lista.filter((c) => nivelDe(c) === k).sort((a, b) => a.criado_em.localeCompare(b.criado_em));

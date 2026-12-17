@@ -1214,3 +1214,13 @@ details.km .kmm .km-perigo{color:var(--co,#e5533c)}
 .sacth{margin-top:12px;display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--ln);padding-top:10px}
 .sacb{background:var(--bg2,rgba(0,0,0,.035));border-radius:10px;padding:8px 12px;margin-right:48px}
 .sacb.sup{background:light-dark(#fff1ed,#3a2621);margin:0 0 0 48px}
+
+/* status do T.I. no estilo "online" */
+.tist{display:inline-flex;align-items:center;gap:7px;padding:5px 12px 5px 10px;border-radius:999px;background:var(--sf);border:1px solid var(--ln);font-size:13.5px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.tidot{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none;background:#9a9aa5;vertical-align:middle}
+.tidot.disponivel{background:#2e9d6b;box-shadow:0 0 0 0 rgba(46,157,107,.5);animation:tipulsa 2s infinite}
+.tidot.externa,.tidot.reuniao{background:#e0a100}
+.tidot.urgente{background:#e5483a}
+.tidot.ausente{background:#9a9aa5}
+@keyframes tipulsa{0%{box-shadow:0 0 0 0 rgba(46,157,107,.5)}70%{box-shadow:0 0 0 7px rgba(46,157,107,0)}100%{box-shadow:0 0 0 0 rgba(46,157,107,0)}}
+@media (prefers-reduced-motion:reduce){.tidot.disponivel{animation:none}}
