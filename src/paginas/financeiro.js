@@ -50,7 +50,7 @@ export async function paginaFinanceiro(ctx) {
   const closers = P.filter((x) => x.papel === 'Closer'), sto = P.filter((x) => x.papel === 'STO'), internos = P.filter((x) => x.papel === 'Equipe interna');
   const totFolha = P.reduce((s, x) => s + (x.regraOk ? x.total : 0), 0);
   const kpi = (l, v, n, cls = '') => `<div class="kpi ${cls}"><div class="l">${l}</div><div class="v">${v}</div>${n ? `<div class="n">${n}</div>` : ''}</div>`;
-  return `<div class="top"><div><h1>Financeiro</h1><div class="sub">Salário final por pessoa${tudo ? '' : ' (heads e agentes)'}. Líquido = faturamento − ${pct(C.desc)}. Promoções em validação ficam à parte, fora do total.</div></div>
+  return `<div class="top"><div><h1>Financeiro</h1><div class="sub">Salário final por pessoa${tudo ? '' : ' (heads e agentes)'}. Líquido = faturamento − ${pct(C.desc)} (heads, closers e STO); agentes ganham sobre o faturamento bruto. Promoções em validação ficam à parte, fora do total.</div></div>
     <div class="ctrls"><select id="fnmes" aria-label="Mês">${meses.map((m) => `<option value="${m}" ${m === UI.mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select>${edita ? '<button class="btn s" id="fnhist">Histórico</button><button class="btn s" id="fncom">Comissões</button><button class="btn p" id="fnreg">Regras de remuneração</button>' : ''}</div></div>
     <div class="seg mb"><button class="${UI.aba !== 'custos' ? 'on' : ''}" data-fnaba="sal">Salários</button><button class="${UI.aba === 'custos' ? 'on' : ''}" data-fnaba="custos">Custos</button></div>
     ${UI.aba === 'custos' ? await blocoCustos(UI.mes, C) : `<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">${kpi('Faturamento', brl0(C.fatTotal), nomeMes(UI.mes))}${kpi('Promoções validadas', brl0(soma(() => true, 'promoValidada')))}${kpi('Em validação', brl0(soma(() => true, 'promoParcial')), 'parcial, fora do total')}${kpi('Folha total', brl0(totFolha), C.fatTotal ? `${pct(Math.round(totFolha / C.fatTotal * 1000) / 10)} do faturamento` : '', 'hl')}</div>
@@ -76,7 +76,7 @@ async function formRegras(render) {
   modal(`<h2>Regras de remuneração</h2><form class="form" id="freg2">
     <div class="lbl">Geral</div><div class="fr">${campo('g_des', 'Desconto do líquido (%)', c.head_desconto_liquido_pct)}${campo('g_ref', 'Referência de contas do agente', c.meta_individual)}</div>
     <div class="lbl" style="margin-top:8px">Agentes</div><div class="fr">${campo('a_sal', 'Salário fixo (R$)', rg.data?.salario, 'a definir')}<span></span></div>
-    <div class="plf"><div><div class="sm"><b>Faixas de comissão</b> <span class="mut">· % sobre todo o líquido, pela maior faixa alcançada</span></div>
+    <div class="plf"><div><div class="sm"><b>Faixas de comissão</b> <span class="mut">· % sobre todo o faturamento bruto, pela maior faixa alcançada</span></div>
       ${[...(rg.data?.faixas || []), {}, {}].map((f) => `<div class="plr"><span class="sm mut">a partir de</span><input data-fxmin inputmode="numeric" value="${f.min ?? ''}" aria-label="Contas da faixa"><span class="sm mut">contas →</span><input data-fxpct inputmode="decimal" value="${f.pct != null ? v(f.pct) : ''}" aria-label="Percentual da faixa"><span class="sm mut">%</span></div>`).join('')}</div>
     <div><div class="sm"><b>GOALs</b> <span class="mut">· cumulativos: cada meta alcançada soma o prêmio</span></div>
       ${[...(rg.data?.goals || []), {}, {}].map((g) => `<div class="plr"><span class="sm mut">ao atingir</span><input data-gc inputmode="numeric" value="${g.contas ?? ''}" aria-label="Contas do GOAL"><span class="sm mut">contas → R$</span><input data-gv inputmode="decimal" value="${g.valor != null ? v(g.valor) : ''}" aria-label="Prêmio do GOAL"></div>`).join('')}</div></div>
@@ -189,7 +189,7 @@ async function detalhePessoa(pessoa) {
   const C2 = ct.data;
   const contasH = C2 ? `<div class="lbl" style="margin:14px 0 4px">${tipo === 'clo' ? 'Contas em que entrou como auxílio' : 'Contas do mês'} · ${C2.length} · ${brl(C2.reduce((s, r) => s + (+r.faturamento || 0), 0))}</div>
     ${C2.length ? `<div class="scroll" style="max-height:260px"><table class="t"><thead><tr><th>Data</th><th>Marca</th><th>Potencial</th><th class="n">Faturamento</th></tr></thead><tbody>${C2.map((r) => `<tr><td>${r.data ? fdy(r.data) : '—'}</td><td>${esc(r.marca || '—')}</td><td>${esc(r.potencial || '—')}</td><td class="n">${brl(+r.faturamento || 0)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="sm mut">Nenhuma conta no mês.</p>'}` : '';
-  const r = `${x.fat != null && tipo !== 'fun' ? `<p class="sm" style="margin-top:0">${x.contas ?? 0} conta${x.contas === 1 ? '' : 's'} · faturamento ${brl(x.fat || 0)} · líquido ${brl((x.fat || 0) * (1 - D.C.desc / 100))}</p>` : ''}`;
+  const r = `${x.fat != null && tipo !== 'fun' ? `<p class="sm" style="margin-top:0">${x.contas ?? 0} conta${x.contas === 1 ? '' : 's'} · faturamento ${brl(x.fat || 0)}${tipo === 'ag' ? '' : ` · líquido ${brl((x.fat || 0) * (1 - D.C.desc / 100))}`}</p>` : ''}`;
   const el = $('#fndetc'); if (el) el.innerHTML = r + calc + semH + contasH;
 }
 

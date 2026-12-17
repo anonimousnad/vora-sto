@@ -1,6 +1,6 @@
 /* Cálculo salarial do mês para todos (STO, heads, closers e agentes), usado no Financeiro e na folha.
    Líquido = faturamento − desconto. Head: fixo + % do líquido da equipe. Closer: fixo + % por meta batida sobre o líquido
-   do escopo. Agente: fixo + % do líquido das próprias contas. STO: fixo + % do líquido de todas as equipes.
+   do escopo. Agente: fixo + % do faturamento bruto das próprias contas. STO: fixo + % do líquido de todas as equipes.
    Promoções: as validadas entram no total; as que ainda estão em validação aparecem à parte (parcial), sem somar. */
 import { tituloPromo } from './titulo.js';
 import { sb } from './sb.js';
@@ -47,7 +47,7 @@ export function comissaoCloser(a, contas, metaEq, equipes, cfg, nomeAg = () => '
   return { fat, n, meta, bateu, p: bateu ? pM : pB, pB, pM, metaTxt, falta, porAgente };
 }
 
-/* plano de comissão dos agentes: % da maior faixa de contas alcançada sobre todo o líquido + GOALs cumulativos */
+/* plano de comissão dos agentes: % da maior faixa de contas alcançada sobre todo o faturamento bruto + GOALs cumulativos */
 export function planoAgente(regra, n, liq) {
   const fx = Array.isArray(regra?.faixas) && regra.faixas.length ? [...regra.faixas].sort((a, b) => a.min - b.min) : null;
   if (!fx) { const p = regra?.comissao_pct != null ? +regra.comissao_pct : null; return { pct: p ?? 0, comissao: p != null ? liq * p / 100 : 0, goals: [], goalTot: 0, faixas: null, goalsTodos: [], atual: null, proxF: null, proxG: null }; }
@@ -169,11 +169,11 @@ export async function calcularMes(mes, opcoes = {}) {
   }
   for (const a of (ag.data || []).filter((x) => x.papel === 'agente' && (x.ativo || contas.some((r) => r.agente_id === x.id)))) {
     const fat = fatDe((r) => r.agente_id === a.id), n = nDe((r) => r.agente_id === a.id);
-    const PL = planoAgente(regra, n, liq(fat)), c = PL.comissao, sA = salDe(a.id), okA = regraOk || sA != null;
+    const PL = planoAgente(regra, n, fat), c = PL.comissao, sA = salDe(a.id), okA = regraOk || sA != null;   // agente: sobre o bruto, sem desconto
     const goalsPre = PL.goals.map((g) => ({ id: 'goal' + g.contas, nome: `GOAL ${g.contas} contas`, como: 'meta de contas do mês', valor: +g.valor }));
     pessoas.push(comPromos({ goalsPre, pessoa: 'ag:' + a.id, perfil_id: contaDe((p) => p.perfil === 'agente' && p.agente_id === a.id), nome: a.nome, papel: 'Agente', equipe_id: a.equipe_id, equipe: eqN(a.equipe_id), desligado: !a.ativo,
       fixo: okA ? sA : null, comissao: c, fat, contas: n, regraOk: okA,
-      explica: okA ? `fixo ${sA != null ? r0(sA) : '—'}${PL.faixas || comA != null ? ` + ${pct(PL.pct)}${PL.atual ? ` (${n} conta${n === 1 ? '' : 's'})` : ''} de ${r0(liq(fat))} líquido` : ''}` : 'regra salarial a definir' }, 'ag:' + a.id));
+      explica: okA ? `fixo ${sA != null ? r0(sA) : '—'}${PL.faixas || comA != null ? ` + ${pct(PL.pct)}${PL.atual ? ` (${n} conta${n === 1 ? '' : 's'})` : ''} de ${r0(fat)} de faturamento` : ''}` : 'regra salarial a definir' }, 'ag:' + a.id));
   }
   // equipe interna: fichas de Funcionários que não são agente, closer, head nem STO (financeiro, suporte, TI, diretoria…): salário inicial da ficha
   if (opcoes.internos) {
