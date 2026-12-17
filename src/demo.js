@@ -255,11 +255,6 @@ function rpc(nome, b) {
       const h = new Date().toISOString(); tab('ponto_batidas').push({ id: Date.now(), perfil_id: UID, dia: hoje, tipo: b.p_tipo, hora: h, origem: 'batida' }); return h;
     }
     case 'sac_nomes': return pessoasPonto().map((x) => ({ id: x.id, nome: x.avatar || x.nome }));
-    case 'corrigir_minha_pausa': {
-      DB.ponto_batidas = tab('ponto_batidas').filter((x) => !(x.perfil_id === UID && x.dia === b.p_dia && x.tipo.startsWith('pausa')));
-      if (b.p_saida) for (const [t, h] of [['pausa_saida', b.p_saida], ['pausa_volta', b.p_volta]]) tab('ponto_batidas').push({ id: Date.now() + t.length, perfil_id: UID, dia: b.p_dia, tipo: t, hora: new Date(`${b.p_dia}T${h}:00-03:00`).toISOString(), origem: 'correcao' });
-      return null;
-    }
     case 'decidir_correcao': {
       const s0 = tab('ponto_solicitacoes').find((x) => String(x.id) === String(b.p_id)); if (!s0) return null;
       if (b.p_aprovar) { const h = new Date(`${s0.dia}T${String(s0.hora).slice(0, 5)}:00-03:00`).toISOString(), ex = tab('ponto_batidas').find((x) => x.perfil_id === s0.perfil_id && x.dia === s0.dia && x.tipo === s0.tipo);
