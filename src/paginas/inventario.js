@@ -60,6 +60,7 @@ function formItem(render, i) {
   const opt = (L, v) => L.map(([k, n]) => `<option value="${esc(k)}" ${v === k ? 'selected' : ''}>${esc(n)}</option>`).join('');
   modal(`<h2>${i ? `Editar ${esc(i.codigo)}` : 'Novo item'}</h2><form class="form" id="fiv">
     <div class="fr"><label class="f">Categoria<select name="prefixo" required ${i ? 'disabled' : ''}><option value="">Escolha</option>${opt(CAT.map((c) => [c.prefixo, `${c.nome} (${c.prefixo})`]), i?.prefixo)}</select><span class="sm mut" id="ivcod"></span></label>
+      ${i ? '' : '<label class="f" style="max-width:9em">Quantidade<input type="number" name="qtd" min="1" max="100" value="1"></label>'}
       <label class="f">Situação<select name="situacao">${opt(SITS.map(([s]) => [s, s]), i?.situacao || 'Em uso')}</select></label></div>
     <label class="f">Descrição<input type="text" name="descricao" required maxlength="160" value="${esc(i?.descricao || '')}" placeholder="Ex.: Notebook 14&quot; i5 8 GB"></label>
     <div class="fr"><label class="f">Marca / modelo<input type="text" name="marca_modelo" maxlength="120" value="${esc(i?.marca_modelo || '')}"></label>
@@ -78,13 +79,22 @@ function formItem(render, i) {
   const cod = () => {
     const p = fm.prefixo.value || i?.prefixo, resp = fm.responsavel.value || null;
     const novo = !p ? '' : i && resp === (i.responsavel || null) ? i.codigo : i && !resp && !i.responsavel ? i.codigo : proximo(p, resp, i?.id);
-    $('#ivcod').textContent = novo ? (i && novo !== i.codigo ? `Código passa a ser ${novo}` : `Código: ${novo}`) : '';
+    const q = !i && fm.qtd ? Math.max(1, Math.min(100, +fm.qtd.value || 1)) : 1;
+    $('#ivcod').textContent = novo ? (i && novo !== i.codigo ? `Código passa a ser ${novo}` : q > 1 ? `Códigos: ${novo} em diante (${q} itens)` : `Código: ${novo}`) : '';
+    if (fm.serie) { fm.serie.disabled = q > 1; if (q > 1) fm.serie.value = ''; fm.serie.placeholder = q > 1 ? 'Cada item recebe o seu depois, ao editar' : ''; }
   };
-  fm.prefixo.onchange = cod; fm.responsavel.onchange = cod; cod();
+  fm.prefixo.onchange = cod; fm.responsavel.onchange = cod; if (fm.qtd) fm.qtd.oninput = cod; cod();
   fm.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const o = { descricao: fm.descricao.value.trim(), marca_modelo: fm.marca_modelo.value.trim() || null, serie: fm.serie.value.trim() || null, situacao: fm.situacao.value, responsavel: fm.responsavel.value || null, local: fm.local.value || null, obs: fm.obs.value.trim() || null };
     if (!o.descricao) return ($('#fiverr').textContent = 'Informe a descrição.');
+    const q = !i && fm.qtd ? Math.max(1, Math.min(100, +fm.qtd.value || 1)) : 1;
+    if (q > 1) {   // vários itens iguais: um registro por item, cada um com o seu código
+      if (!fm.prefixo.value) return ($('#fiverr').textContent = 'Escolha a categoria.');
+      const bt = fm.querySelector('.btn.p'); bt.disabled = true; const cods = [];
+      for (let n = 0; n < q; n++) { const r = await sb.from('inv_itens').insert({ ...o, serie: null, prefixo: fm.prefixo.value }).select('codigo').single(); if (r.error) { bt.disabled = false; return ($('#fiverr').textContent = `${cods.length ? `${cods.length} cadastrados (${cods[0]} a ${cods[cods.length - 1]}). ` : ''}Parou no item ${n + 1}: ${r.error.message}`); } cods.push(r.data.codigo); }
+      closeM(); toast(`${q} itens cadastrados: ${cods[0]} a ${cods[cods.length - 1]}.`); return render();
+    }
     const r = i ? await sb.from('inv_itens').update(o).eq('id', i.id).select('codigo').single() : await sb.from('inv_itens').insert({ ...o, prefixo: fm.prefixo.value }).select('codigo').single();
     if (r.error) return ($('#fiverr').textContent = r.error.message);
     closeM(); toast(i ? (r.data.codigo !== i.codigo ? `Código mudou para ${r.data.codigo}. Troque a etiqueta.` : `${r.data.codigo} atualizado.`) : `${r.data.codigo} cadastrado.`); render();
