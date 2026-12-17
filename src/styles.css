@@ -1234,3 +1234,68 @@ details.km .kmm .km-perigo{color:var(--co,#e5533c)}
 .acg ul{margin:0;padding-left:18px;display:grid;gap:5px;font-size:13.5px}.acg li b{font-weight:600}
 .acp{margin-left:8px;font-size:11.5px;color:var(--mut);background:var(--bg);border-radius:20px;padding:1px 8px;white-space:nowrap}
 .acg .pq{font-size:12.5px;color:var(--mut);margin-top:1px}
+/* ---------- Chat (demonstração) ---------- */
+.chat{display:grid;grid-template-columns:320px minmax(0,1fr) auto;height:calc(100vh - 200px);min-height:520px;border:1px solid var(--ln);border-radius:14px;overflow:hidden;background:#fff}
+.chside{border-right:1px solid var(--ln);display:flex;flex-direction:column;min-height:0;background:#FBFAF8}
+.chme{display:flex;align-items:center;gap:10px;padding:12px}.chmen{flex:1;min-width:0}.chmen b{display:block;font-size:14px}
+.chlink{background:none;border:0;padding:0;color:var(--mut);font-size:12px;cursor:pointer;text-align:left}.chlink:hover{color:#FF5A3C}
+.chabas{margin:0 12px 8px}.chabas button{flex:1}
+#chbusca{margin:0 12px 8px;width:auto}
+.chlist{overflow:auto;flex:1;padding-bottom:8px}
+.chsec{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);padding:12px 12px 4px}
+.chit{display:flex;align-items:center;gap:10px;width:100%;padding:8px 12px;border:0;background:none;text-align:left;cursor:pointer;font:inherit;color:inherit}
+.chit:hover,.chit.on{background:#F2EEE8}.chitx{flex:1;min-width:0}.chitx b{display:block;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chitx small{display:block;color:var(--mut);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chitm{display:flex;flex-direction:column;align-items:flex-end;gap:4px}.chitm small{color:var(--mut);font-size:11px}
+.chitm em{font-style:normal;background:#FF5A3C;color:#fff;border-radius:20px;font-size:11px;padding:1px 7px;font-weight:700}
+.chit .chitm:has(.btn){flex-direction:row}
+.chav{position:relative;display:inline-block;flex:none}.chav img,.chav i{width:100%;height:100%;border-radius:50%;object-fit:cover;display:flex;align-items:center;justify-content:center;color:#fff;font-style:normal;font-weight:700}
+.chav b{position:absolute;right:0;bottom:0;width:28%;height:28%;min-width:9px;min-height:9px;border-radius:50%;border:2px solid #fff}
+.chic{background:none;border:0;font-size:18px;cursor:pointer;padding:6px;border-radius:8px;line-height:1}.chic:hover{background:#F2EEE8}
+.chmain{display:flex;flex-direction:column;min-width:0;min-height:0}
+.chvazio{margin:auto;text-align:center;max-width:320px;padding:20px}
+.chback{display:none!important}
+.chhead{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--ln)}
+.chhn{flex:1;min-width:0;background:none;border:0;text-align:left;cursor:pointer;font:inherit}.chhn b{display:block}.chhn small{color:var(--mut);font-size:12px}
+.chlock{font-size:11.5px;color:var(--mut);text-align:center;padding:6px 12px;background:#FBFAF8;border-bottom:1px solid var(--ln)}
+.chmsgs{flex:1;overflow:auto;padding:14px 16px;background:#F4F1EC;display:flex;flex-direction:column;gap:4px}
+.chdia{align-self:center;font-size:11.5px;color:var(--mut);background:#fff;border-radius:20px;padding:2px 10px;margin:8px 0}
+.chsis{align-self:center;font-size:12px;color:#6b6874;background:#FFF6E0;border-radius:8px;padding:4px 10px;margin:4px 0;text-align:center;max-width:80%}
+.chm{display:flex;align-items:flex-end;gap:6px;position:relative;max-width:78%}.chm.eu{align-self:flex-end;flex-direction:row-reverse}
+.chb{background:#fff;border-radius:12px 12px 12px 4px;padding:7px 10px 4px;font-size:14px;box-shadow:0 1px 1px rgba(0,0,0,.05);min-width:60px;word-wrap:break-word;overflow-wrap:anywhere}
+.chm.eu .chb{background:#FFE3DB;border-radius:12px 12px 4px 12px}
+.chm.semfundo .chb{background:none;box-shadow:none;padding:0}
+.chau{font-size:12px;font-weight:600;color:#FF5A3C;margin-bottom:2px}
+.chmeta{font-size:10.5px;color:var(--mut);text-align:right;margin-top:2px}.chmeta .lida{color:#3D6FD8}
+.chq{border-left:3px solid #FF5A3C;background:rgba(0,0,0,.04);border-radius:6px;padding:4px 8px;margin-bottom:4px;font-size:12px;color:#555}.chq b{display:block;font-size:11.5px;color:#FF5A3C}
+.chimg{max-width:240px;max-height:240px;border-radius:8px;display:block}
+.charq{display:flex;gap:8px;align-items:center;text-decoration:none;color:inherit;background:rgba(0,0,0,.04);border-radius:8px;padding:6px 10px}.charq span b{display:block;font-size:13px}.charq small{color:var(--mut)}
+.chb audio{max-width:240px;height:36px}
+.chct{font-size:11px;word-break:break-all;color:#8A8792}
+.chrea{display:flex;gap:4px;margin-top:4px;flex-wrap:wrap}.chrea button{border:1px solid var(--ln);background:#fff;border-radius:20px;font-size:12px;padding:0 6px;cursor:pointer}.chrea button.on{border-color:#FF5A3C;background:#FFF1ED}
+.chact{display:none;gap:2px;align-self:center}.chm:hover .chact{display:flex}.chact button{background:#fff;border:1px solid var(--ln);border-radius:50%;width:26px;height:26px;cursor:pointer;font-size:12px;padding:0}
+.chreap{position:absolute;bottom:100%;background:#fff;border:1px solid var(--ln);border-radius:24px;padding:4px;display:flex;gap:2px;box-shadow:0 4px 14px rgba(0,0,0,.12);z-index:3}.chm.eu .chreap{right:0}
+.chreap button{background:none;border:0;font-size:20px;cursor:pointer;padding:2px 4px}
+.chdig{font-size:12px;color:var(--mut);font-style:italic;padding:4px}.chdig i{animation:chpisca 1.2s infinite}.chdig i:nth-child(2){animation-delay:.2s}.chdig i:nth-child(3){animation-delay:.4s}
+@keyframes chpisca{0%,100%{opacity:.2}50%{opacity:1}}
+.chpick{display:flex;flex-wrap:wrap;gap:2px;padding:8px 10px;border-top:1px solid var(--ln);max-height:150px;overflow:auto;background:#fff}.chpick button{background:none;border:0;font-size:22px;cursor:pointer;padding:3px;border-radius:6px}.chpick button:hover{background:#F2EEE8}
+.chpick.fig{gap:8px}
+.chrespq{display:flex;align-items:center;gap:8px;padding:6px 12px;border-top:1px solid var(--ln);background:#FBFAF8;font-size:12.5px}.chrespq span{flex:1;border-left:3px solid #FF5A3C;padding-left:8px}.chrespq b{display:block;color:#FF5A3C}.chrespq button{background:none;border:0;cursor:pointer}
+.chcomp{display:flex;align-items:flex-end;gap:6px;padding:8px 10px;border-top:1px solid var(--ln)}
+.chcomp textarea{flex:1;resize:none;min-height:38px;max-height:120px;border-radius:20px;padding:9px 14px}
+.chgrav{flex:1;color:#C8381C;font-weight:600}
+.chinfo{width:300px;border-left:1px solid var(--ln);padding:12px;overflow:auto}
+.chph{display:flex;align-items:center;justify-content:space-between}
+.chmemb .chit{padding:6px 0}.chmemb .chit:hover{background:none}
+.chcall{position:fixed;inset:0;background:#111116;color:#F4F1EC;z-index:1000;display:flex;flex-direction:column}
+.cctop{text-align:center;padding:24px 12px 8px}.cctop b{display:block;font-size:20px}.cctop span{display:block;font-variant-numeric:tabular-nums;margin:4px 0}.cctop small{color:#9A97A3}
+.ccgrid{flex:1;display:flex;flex-wrap:wrap;gap:14px;justify-content:center;align-content:center;padding:20px}
+.cctile{width:200px;height:200px;border-radius:18px;background:#2A2A35;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:3px solid transparent;transition:border-color .2s}
+.cctile.fala{border-color:#2F9E6E}.cctile small{color:#9A97A3;font-size:12px}
+.ccme{position:absolute;right:20px;bottom:110px;width:180px;height:130px;border-radius:14px;background:#2A2A35;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.ccme video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}.ccme small{position:absolute;left:8px;bottom:6px;font-size:11px}
+.ccbar{display:flex;justify-content:center;gap:14px;padding:20px}
+.ccbar button,.ccadd{background:#2A2A35;color:#fff;border:0;border-radius:50%;width:64px;height:64px;font-size:22px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative}
+.ccbar small{font-size:9.5px;margin-top:2px}.ccbar .off{background:#555}.ccbar .fim{background:#C8381C}
+.ccadd select{position:absolute;inset:0;opacity:0;cursor:pointer}
+@media(max-width:900px){.chat{grid-template-columns:minmax(0,1fr)}.chat:has(.chhead) .chside{display:none}.chback{display:inline-block!important}.chinfo{position:absolute;right:0;top:0;bottom:0;background:#fff}}
