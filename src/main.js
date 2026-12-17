@@ -7,7 +7,7 @@ import { paginaSeguranca, acoesSeguranca } from './paginas/seguranca.js';
 import { paginaOcorrenciasTi, acoesOcorrenciasTi } from './paginas/ocorrencias_ti.js';
 import { paginaBoletos, acoesBoletos } from './paginas/boletos.js';
 import { paginaSac, acoesSac } from './paginas/sac.js';
-import { paginaChat, iniciarChat } from './paginas/chat.js';
+import { iniciarChat } from './paginas/chat.js';
 import { carregarTitulos } from './titulo.js';
 import './styles.css';
 import { sb, configurado, loginDe, emailDe, REGRAS, PERFIS } from './sb.js';
@@ -76,19 +76,19 @@ const ROTAS = [
   ['eu', 'Meu perfil', 'lid'], ['minhaequipe', 'Equipe', 'lid'], ['minhaprod', 'Minha produtividade', 'prod'], ['resultados', 'Dashboard', 'star'], ['financeiro', 'Financeiro', 'rel'], ['head', 'Meu perfil', 'lid'], ['caixa', 'Caixa', 'rel'], ['folha', 'Folha', 'check'], ['confirmacao', 'Confirmação salarial', 'check'], ['promocoes', 'Promoções', 'star'], ['pote', 'Pote de ouro', 'star'], ['painel', 'Resumo', 'painel'], ['produtividade', 'Produtividade', 'prod'],
   ['importacoes', 'Importações', 'imp'], ['feedbacks', 'Feedbacks', 'fb'], ['habilidades', 'Habilidades', 'hab'],
   ['ligacoes', 'Ligações', 'audio'], ['tarefas', 'Tarefas', 'check'], ['meusfeedbacks', 'Feedbacks', 'fb'], ['minhasocorrencias', 'Ocorrências', 'qual'], ['qualidade', 'Qualidade e auditorias', 'qual'], ['recrutamento', 'Recrutamento e treinamento', 'lid'], ['treinamento', 'Treinamento', 'hab'], ['class', 'Vora Class', 'hab'], ['documentos', 'Documentos', 'rel'], ['funcionarios', 'Funcionários', 'lid'], ['agente', 'Agentes', 'lid'], ['inventario', 'Inventário', 'box'], ['ponto', 'Meu ponto', 'clock'], ['pontogestao', 'Ponto', 'clock'],
-  ['relatorios', 'Relatórios', 'rel'], ['configuracoes', 'Configurações', 'cfg'], ['chamados', 'Chamados', 'cfg'], ['tiacessos', 'Acessos e contas', 'lid'], ['seguranca', 'Segurança', 'cfg'], ['ocorti', 'Ocorrências', 'qual'], ['sac', 'SAC', 'fb'], ['chat', 'Chat', 'fb'], ['boletos', 'Boletos e negados', 'check'],
+  ['relatorios', 'Relatórios', 'rel'], ['configuracoes', 'Configurações', 'cfg'], ['chamados', 'Chamados', 'cfg'], ['tiacessos', 'Acessos e contas', 'lid'], ['seguranca', 'Segurança', 'cfg'], ['ocorti', 'Ocorrências', 'qual'], ['sac', 'SAC', 'fb'], ['boletos', 'Boletos e negados', 'check'],
 ];
 const GRUPOS = [
   ['Ponto', ['ponto', 'pontogestao']],
   ['Resultado', ['eu', 'minhaequipe', 'minhaprod', 'boletos', 'sac', 'resultados', 'pote', 'head', 'painel', 'produtividade']],
   ['Financeiro', ['financeiro', 'caixa', 'folha', 'confirmacao']],
-  ['Pessoas', ['chat', 'feedbacks', 'eu', 'agente', 'tarefas', 'meusfeedbacks', 'minhasocorrencias', 'ligacoes', 'habilidades', 'qualidade', 'recrutamento', 'treinamento', 'class', 'funcionarios']],
+  ['Pessoas', ['feedbacks', 'eu', 'agente', 'tarefas', 'meusfeedbacks', 'minhasocorrencias', 'ligacoes', 'habilidades', 'qualidade', 'recrutamento', 'treinamento', 'class', 'funcionarios']],
   ['Gestão', ['promocoes', 'documentos', 'inventario', 'importacoes', 'relatorios', 'configuracoes', 'tiacessos', 'chamados', 'seguranca']],
 ];
 // setor financeiro: Promoções fica no bloco Financeiro
 const GRUPOS_FIN = GRUPOS.map(([g, l]) => [g, g === 'Financeiro' ? [...l, 'promocoes'] : l.filter((h) => h !== 'promocoes')]);
 // T.I.: Ponto e logo depois os Chamados (a tela principal)
-const GRUPOS_TI = [['Suporte técnico', ['chamados', 'tiacessos', 'inventario']], ['Pessoas', ['chat', 'ocorti', 'tarefas']], ['Gestão', ['documentos']]];
+const GRUPOS_TI = [['Suporte técnico', ['chamados', 'tiacessos', 'inventario']], ['Pessoas', ['ocorti', 'tarefas']], ['Gestão', ['documentos']]];
 
 // heads, diretoria e STO: grupos por assunto, que abrem e fecham (o estado fica guardado)
 const GRUPOS_GESTAO = [
@@ -98,7 +98,7 @@ const GRUPOS_GESTAO = [
   ['Desenvolvimento', ['feedbacks', 'qualidade', 'habilidades', 'class']],
   ['Pessoas', ['eu', 'agente', 'funcionarios', 'recrutamento']],
   ['Financeiro', ['financeiro', 'caixa', 'folha', 'confirmacao', 'promocoes']],
-  ['Organização', ['chat', 'tarefas', 'inventario', 'chamados', 'configuracoes', 'tiacessos', 'seguranca']],
+  ['Organização', ['tarefas', 'inventario', 'chamados', 'configuracoes', 'tiacessos', 'seguranca']],
 ];
 // telas que viraram abas de outra: some do menu quando a principal está liberada e ganha a faixa de abas no topo
 const FAMILIAS = [
@@ -118,7 +118,7 @@ const grupoFechado = (g) => { try { return localStorage.getItem('sto.menu.' + g)
 
 const AUTO = { tela: Date.now(), rodando: false };   // atualização automática (fim do arquivo)
 export const ctx = { sessao: null, perfil: null, escopo: null, rota: 'login', col: localStorage.getItem('sto.col') === '1' };
-const pode = (r) => !!ctx.perfil && (r === 'chat' ? demoAtivo() : PERFIS[ctx.perfil.perfil]?.rotas.includes(r));   // Chat: por enquanto só na demonstração
+const pode = (r) => !!ctx.perfil && PERFIS[ctx.perfil.perfil]?.rotas.includes(r);
 
 /* ---------------- telas de acesso ---------------- */
 const authWrap = (f) => `<div class="auth"><div class="ah">${LOGO(22)}<span>Acesso restrito</span></div><div class="am">${f}</div><div class="af"><span>VORA Group · uso interno</span></div></div>`;
@@ -169,7 +169,7 @@ ${redef ? '' : '<p class="hint">O nome informado é o que você usará para entr
 /* ---------------- estrutura com menu ---------------- */
 function shell(corpo) {
   const p = ctx.perfil;
-  const ITEM = ([h, n0, i]) => { const n = h === 'eu' && p.perfil !== 'agente' ? 'Perfil do agente' : h === 'qualidade' && p.perfil === 'suporte' ? 'Ocorrências' : n0; return `<a href="#${h}" title="${n}" class="${ctx.rota === h || pai(ctx.rota) === h ? 'on' : ''}">${ic(i)}<span>${n}</span>${h === 'ligacoes' && ctx.naoOuvidas ? `<span class="bd">${ctx.naoOuvidas}</span>` : ''}${h === 'chat' && ctx.chatNL ? `<span class="bd">${ctx.chatNL}</span>` : ''}${h === 'funcionarios' && ctx.admPend ? `<span class="bd">${ctx.admPend}</span>` : ''}${h === 'produtividade' && ctx.pendencias ? `<span class="bd">${ctx.pendencias}</span>` : ''}${((h === 'head' && ctx.perfil.perfil !== 'agente') || (h === 'eu' && ctx.perfil.perfil === 'agente')) && ctx.pagamentos ? `<span class="bd">${ctx.pagamentos}</span>` : ''}</a>`; };
+  const ITEM = ([h, n0, i]) => { const n = h === 'eu' && p.perfil !== 'agente' ? 'Perfil do agente' : h === 'qualidade' && p.perfil === 'suporte' ? 'Ocorrências' : n0; return `<a href="#${h}" title="${n}" class="${ctx.rota === h || pai(ctx.rota) === h ? 'on' : ''}">${ic(i)}<span>${n}</span>${h === 'ligacoes' && ctx.naoOuvidas ? `<span class="bd">${ctx.naoOuvidas}</span>` : ''}${h === 'funcionarios' && ctx.admPend ? `<span class="bd">${ctx.admPend}</span>` : ''}${h === 'produtividade' && ctx.pendencias ? `<span class="bd">${ctx.pendencias}</span>` : ''}${((h === 'head' && ctx.perfil.perfil !== 'agente') || (h === 'eu' && ctx.perfil.perfil === 'agente')) && ctx.pagamentos ? `<span class="bd">${ctx.pagamentos}</span>` : ''}</a>`; };
   return `<div class="mbar"><button id="mopen" aria-label="Abrir menu">${ic('menu')}</button>${LOGO(20)}<span class="sp"></span><button class="sino" data-sino aria-label="Notificações de hoje" title="Notificações de hoje"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0"/></svg><span class="sinobd" hidden></span></button></div>
  <div class="shell ${ctx.col ? 'col' : ''}"><aside class="side" id="side"><div class="brand"><span class="bfull">${LOGO(26)}</span><span class="bmini" aria-label="VORA STO"><svg viewBox="0 0 36 36" width="30" height="30" aria-hidden="true"><path d="M24.6 6.6A13.2 13.2 0 1 1 11.4 6.6" fill="none" stroke="#FF5A3C" stroke-width="5" stroke-linecap="round"/><circle cx="18" cy="4.6" r="2.8" fill="#F4F1EC"/></svg></span><button class="sino" data-sino aria-label="Notificações de hoje" title="Notificações de hoje"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0"/></svg><span class="sinobd" hidden></span></button><button class="colb" id="colbtn" aria-label="${ctx.col ? 'Expandir menu' : 'Recolher menu'}" title="${ctx.col ? 'Expandir menu' : 'Recolher menu'}">${ic('chev', 18)}</button></div>
  <nav class="nav ${menuAgrupado(p) ? 'agr' : ''}">${(menuAgrupado(p) ? GRUPOS_GESTAO : p.perfil === 'ti' ? GRUPOS_TI : p.perfil === 'financeiro' ? GRUPOS_FIN : GRUPOS).map(([gn, hs]) => {
@@ -190,7 +190,7 @@ const emConstrucao = (nome) => `<div class="top"><div><h1>${esc(nome)}</h1></div
 <div class="card"><p>Este módulo está sendo migrado da prévia para o sistema com dados reais e entra nas próximas etapas.</p></div>`;
 
 async function pagina(r) {
-  if (demoAtivo() && ctx.perfil) iniciarChat(ctx);
+  if (demoAtivo() && ctx.perfil) iniciarChat(ctx);   // chat (demonstração): janela flutuante, fora do menu
   if (r === 'configuracoes') {
     const tab = ctx.tabCfg || 'cad';
     const tabs = `<div class="tabs" id="tcfg">${[['cad', 'Agentes, ramais e nomes'], ['ac', 'Acessos e planilha']].map(([k, n]) => `<button data-v="${k}" class="${tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
@@ -209,7 +209,6 @@ async function pagina(r) {
   if (r === 'chamados') return paginaChamados(ctx);
   if (r === 'boletos') return paginaBoletos(ctx);
   if (r === 'sac') return paginaSac(ctx);
-  if (r === 'chat') return paginaChat(ctx);
   if (r === 'tiacessos') return paginaTiAcessos(ctx);
   if (r === 'seguranca') return paginaSeguranca(ctx);
   if (r === 'ocorti') return paginaOcorrenciasTi(ctx);
