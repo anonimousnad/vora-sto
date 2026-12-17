@@ -1,6 +1,6 @@
 /* Chat estilo Messenger (só na demonstração).
    Tela própria + janelinhas flutuantes em qualquer tela; amigos; conversas privadas cifradas (AES-256-GCM);
-   grupos criados pela gestão (auditados); fixar/arquivar/silenciar/apagar conversas; responder, reagir, encaminhar, fixar,
+   grupos criados pela gestão; fixar/arquivar/silenciar/apagar conversas; responder, reagir, encaminhar, fixar,
    buscar e apagar mensagens; emojis, figurinhas, fotos, arquivos, áudio, enquetes e menções (@); mensagens temporárias;
    tema por conversa; chamadas de voz e vídeo; notificações (número, som, aviso e navegador).
    As outras pessoas são simuladas e tudo fica nesta aba. */
@@ -41,7 +41,7 @@ const expNome = (v) => (EXP.find((x) => x[0] === v) || EXP[0])[1];
 const tema = (c) => TEMAS.find((t) => t[0] === (c?.tema || 'coral')) || TEMAS[0];
 const grad = (c) => `linear-gradient(135deg,${tema(c)[2]},${tema(c)[3]})`;
 const mudo = (c) => c.mudo && (c.mudo === -1 || c.mudo > agora());
-const avisoSeg = (c) => c.tipo === 'g' ? ico('escudo', 14) + ' Grupo de trabalho: as mensagens são cifradas e a gestão pode auditar.' : ico('cadeado', 14) + ' Mensagens cifradas.';
+const avisoSeg = () => ico('cadeado', 14) + ' Mensagens cifradas.';
 
 /* ---------- criptografia ---------- */
 const b64 = (u) => btoa(String.fromCharCode(...new Uint8Array(u)));
@@ -170,7 +170,7 @@ function simular(c, mm) {
     const x = Math.random();
     if (x < 0.15) enviar(c.id, r, { tipo: 'fig', fig: FIG[Math.floor(Math.random() * FIG.length)][0] });
     else if (c.tipo === 'g' && x < 0.35) enviar(c.id, r, { tipo: 'txt', texto: `@Você ${RESP[Math.floor(Math.random() * RESP.length)]}`, mencoes: ['eu'] });
-    else { enviar(c.id, r, { tipo: 'txt', texto: RESP[Math.floor(Math.random() * RESP.length)] }); if (Math.random() < 0.4) { const ult = S.msgs.filter((m) => m.c === c.id && m.de === 'eu').pop(); if (ult) { (ult.rea['❤️'] ||= []).push(r); salvar(); } } }
+    else { enviar(c.id, r, { tipo: 'txt', texto: RESP[Math.floor(Math.random() * RESP.length)] }); if (Math.random() < 0.4) { const ult = S.msgs.filter((m) => m.c === c.id && m.de === 'eu' && m.tipo !== 'sis' && m.tipo !== 'cham' && !m.apagada).pop(); if (ult) { ult.rea ||= {}; (ult.rea['❤️'] ||= []).push(r); salvar(); } } }
   }, 3000 + Math.random() * 1800);
 }
 
@@ -400,7 +400,7 @@ async function clique(e) {
   if (!dentro(e)) { if (UI.lanc || UI.menu || UI.pick || UI.rea) { UI.lanc = false; UI.menu = null; UI.pick = null; UI.rea = null; desenharTudo(); } return; }
   if (e.target.closest('label')) return;
   const fb = e.target.closest('[data-fecharbola]'); if (fb) { e.stopPropagation(); UI.mini = UI.mini.filter((x) => x !== fb.dataset.fecharbola); return desenharDock(); }
-  const b = e.target.closest('button, [data-conv], a[data-a]'); if (!b) { if (UI.menu || UI.pick || UI.rea) { UI.menu = null; UI.pick = null; UI.rea = null; desenharTudo(); } return; }
+  const b = e.target.closest('button, [data-conv], [data-a]'); if (!b) { if (UI.menu || UI.pick || UI.rea) { UI.menu = null; UI.pick = null; UI.rea = null; desenharTudo(); } return; }
   const d = b.dataset, cid = cvDe(b), c = conv(cid);
   if (d.menuconv) { e.stopPropagation(); UI.menu = UI.menu === 'c' + d.menuconv ? null : 'c' + d.menuconv; return desenharPagina(); }
   if (d.acconv) { const [id, k] = d.acconv.split('|'), x = conv(id); UI.menu = null; if (k === 'apagarconv') return apagarConversa(x); acaoConv(x, k); return desenharTudo(); }
@@ -451,7 +451,7 @@ async function clique(e) {
     case 'expandir': UI.mini = UI.mini.filter((x) => x !== cid); UI.conv = cid; UI.cheio = true; return desenharTudo();
     case 'expandirtudo': UI.lanc = false; UI.cheio = true; return desenharTudo();
     case 'expandiramigos': UI.lanc = false; UI.cheio = true; UI.amigos = true; return desenharTudo();
-    case 'recolher': UI.cheio = false; UI.painel = false; if (UI.conv && !UI.mini.includes(UI.conv)) UI.mini = [UI.conv, ...UI.mini].slice(0, 3); return desenharTudo();
+    case 'recolher': UI.cheio = false; UI.painel = false; if (UI.conv) { UI.mini = [UI.conv, ...UI.mini.filter((x) => x !== UI.conv)].slice(0, 3); UI.minimiz = UI.minimiz.filter((x) => x !== UI.conv); } return desenharTudo();
     case 'minimizar': UI.minimiz.push(cid); return desenharDock();
     case 'fecharmini': UI.mini = UI.mini.filter((x) => x !== cid); return desenharDock();
     case 'desfazer': return desfazerAmizade(c);
@@ -470,7 +470,7 @@ function confirmar(titulo, texto, botao, ok) {
   modal(`<h2>${titulo}</h2><p>${texto}</p><div class="foot"><button class="btn" data-close>Cancelar</button><button class="btn d" id="mconf">${botao}</button></div>`);
   document.getElementById('mconf').onclick = () => { closeM(); ok(); desenharTudo(); };
 }
-const textoApagar = (c, oQue) => c.tipo === 'g' ? `${oQue} só para você. O grupo continua e, por ser grupo de trabalho, a gestão pode auditar as mensagens.` : `<b>Isso não pode ser desfeito.</b> ${oQue} para você.`;
+const textoApagar = (c, oQue) => c.tipo === 'g' ? `${oQue} só para você. O grupo continua para os outros participantes.` : `<b>Isso não pode ser desfeito.</b> ${oQue} para você.`;
 function apagarConversa(c) {
   confirmar('Apagar a conversa?', `Tem certeza que quer apagar a conversa com <b>${esc(nomeConv(c))}</b>? ${textoApagar(c, 'A conversa será apagada')}`, 'Apagar conversa', () => {
     const ms = S.msgs.filter((m) => m.c === c.id);
@@ -497,7 +497,7 @@ function acaoMsg(c, m, k) {
   if (k === 'copiar') { navigator.clipboard?.writeText(TXT.get(m.id) || ''); return toast('Copiado.'); }
   if (k === 'fixarmsg') { c.fixadas ||= []; const ja = c.fixadas.includes(m.id); c.fixadas = ja ? c.fixadas.filter((x) => x !== m.id) : [...c.fixadas, m.id]; sis(c.id, ja ? 'Você desafixou uma mensagem' : 'Você fixou uma mensagem'); return desenharTudo(); }
   if (k === 'apagar') {
-    const aviso = c.tipo === 'g' ? 'O grupo é de trabalho: a gestão pode auditar.' : '<b>Não pode ser desfeito.</b>';
+    const aviso = '<b>Não pode ser desfeito.</b>';
     modal(`<h2>Remover mensagem?</h2><p class="sm">${m.de === 'eu' ? '"Para todos" apaga para todo mundo da conversa. "Para você" some só da sua tela.' : 'Some só da sua tela.'}</p><p class="sm mut">${aviso}</p><div class="mlistaop">${m.de === 'eu' ? '<button class="btn d" id="aptodos">Remover para todos</button>' : ''}<button class="btn" id="apmim">Remover para você</button></div><div class="foot"><button class="btn" data-close>Cancelar</button></div>`);
     document.getElementById('apmim').onclick = () => { reter(c, [m]); (m.ocultos ||= []).push('eu'); salvar(); closeM(); desenharTudo(); };
     const at = document.getElementById('aptodos'); if (at) at.onclick = () => { reter(c, [m]); m.apagada = true; delete m.enc; TXT.delete(m.id); MEM.delete(m.id); m.tipo = 'txt'; salvar(); closeM(); desenharTudo(); };
@@ -515,9 +515,9 @@ function acaoMsg(c, m, k) {
 function tecla(e) {
   const t = e.target; if (!t.dataset?.txt) return;
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (UI.mencao?.c === t.dataset.txt) { const b = document.querySelector('.mmenpop button'); if (b) return b.click(); } mandarTexto(t.dataset.txt); }
-  if (e.key === 'Escape') { UI.mencao = null; UI.pick = null; desenharTudo(); }
+  if (e.key === 'Escape') { if (UI.mencao || UI.pick) { UI.mencao = null; UI.pick = null; return desenharTudo(); } if (UI.cheio && t.closest('#chatapp')) document.querySelector('#mdock [data-a="recolher"]')?.click(); }
 }
-function escFecha(e) { if (e.key === 'Escape' && (UI.menu || UI.rea || UI.lanc)) { UI.menu = null; UI.rea = null; UI.lanc = false; return desenharTudo(); } if (e.key === 'Escape' && UI.cheio && !document.getElementById('ov')?.classList.contains('on') && !e.target.dataset?.txt) { UI.cheio = false; UI.painel = false; desenharTudo(); }
+function escFecha(e) { if (e.key === 'Escape' && (UI.menu || UI.rea || UI.lanc)) { UI.menu = null; UI.rea = null; UI.lanc = false; return desenharTudo(); } if (e.key === 'Escape' && UI.cheio && !document.getElementById('ov')?.classList.contains('on') && !e.target.dataset?.txt) document.querySelector('#mdock [data-a="recolher"]')?.click();
 }
 function digitou(e) {
   const t = e.target;
@@ -552,13 +552,12 @@ function novoGrupo() {
   modal(`<h2>Novo grupo</h2><form class="form" id="fng"><label class="f">Nome do grupo<input id="ngn" required maxlength="40" placeholder="Ex.: Titanium · operação"></label>
   <label class="f">Mensagens temporárias<select id="nge">${EXP.map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select></label>
   <div class="f"><span>Participantes</span><input id="ngb" placeholder="Buscar pessoa" style="margin-top:6px"><div class="mfw" id="ngl">${P.map((p) => `<label class="mrow" data-n="${esc(p.nome.toLowerCase())}">${av(p, 36, false)}<span class="mrt"><b>${esc(p.nome)}</b><small>${esc(p.papel)}</small></span><input type="checkbox" value="${p.id}" style="width:auto"></label>`).join('')}</div></div>
-  <p class="sm mut">${ico('escudo', 14)} Todo grupo é de trabalho e pode ser auditado pela gestão. Os participantes veem esse aviso.</p>
   <div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Criar grupo</button></div></form>`, true);
   document.getElementById('ngb').oninput = (e) => document.querySelectorAll('#ngl [data-n]').forEach((l) => { l.style.display = l.dataset.n.includes(e.target.value.toLowerCase()) ? '' : 'none'; });
   document.getElementById('fng').onsubmit = (ev) => {
     ev.preventDefault(); const ms = [...document.querySelectorAll('#ngl input:checked')].map((x) => x.value); if (!ms.length) return toast('Escolha pelo menos uma pessoa.');
     const c = { id: nid(), tipo: 'g', nome: document.getElementById('ngn').value.trim(), membros: ['eu', ...ms], admins: ['eu'], criador: 'eu', exp: +document.getElementById('nge').value, criada: agora(), fix: false, arq: false, mudo: 0, tema: 'coral', emoji: '👍', fixadas: [] };
-    S.convs.push(c); sis(c.id, 'Você criou o grupo. Grupo de trabalho: a gestão pode auditar as mensagens.'); if (c.exp) sis(c.id, `Mensagens temporárias: ${expNome(c.exp)}`);
+    S.convs.push(c); sis(c.id, 'Você criou o grupo.'); if (c.exp) sis(c.id, `Mensagens temporárias: ${expNome(c.exp)}`);
     closeM(); abrirMini(c.id);
   };
 }
