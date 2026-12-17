@@ -31,13 +31,13 @@ export async function paginaBoletos(ctx) {
       <div class="sm mut" style="margin-top:3px">Gerado em ${fd(x.gerado_em)} · carência até ${fd(x.ate)} às 23:59 · <b style="color:var(--ink)">${esc(x.responsavel)}</b>${x.equipe ? ' · ' + esc(x.equipe) : ''}${x.situacao === 'ativado' && x.conta_agente ? ` · conta de ${esc(x.conta_agente)} em ${fd(x.conta_data)}` : ''}${x.obs ? ` · ${esc(x.obs)}` : ''}</div></div>
     <div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">${st(x)}
       ${(GER || x.meu) && x.situacao === 'aberto' ? `<button class="btn s p" data-bnat="${x.id}">Marcar ativo</button>` : ''}
-      ${ab(x) && (x.meu || GER) ? `<button class="btn s" data-bned="${x.id}">Editar</button><button class="lgh" data-bncan="${x.id}" title="Excluir registro">Excluir</button>` : ''}</div></div>`;
+      ${ab(x) && x.meu ? `<button class="btn s" data-bned="${x.id}">Editar</button>` : ''}${ab(x) && (x.meu || GER) ? `<button class="lgh" data-bncan="${x.id}" title="Excluir registro">Excluir</button>` : ''}</div></div>`;
   return `<div class="top"><div><h1>Boletos e negados</h1><div class="sub">Carência de 7 dias para quem gerou o boleto ou passou o negado. Antes de ativar um cliente, consulte aqui.</div></div>
     ${REG ? '<div class="ctrls"><button class="btn p" id="bnnovo">Registrar boleto ou negado</button></div>' : ''}</div>
     <div class="card mb"><div class="row" style="gap:8px;flex-wrap:wrap"><input id="bnbusca" placeholder="Buscar por nome ou e-mail do cliente" value="${esc(UI.busca)}" style="flex:1;min-width:220px"><button class="btn" id="bnbuscar">Buscar</button>${UI.busca ? '<button class="lgh" id="bnlimpa">Limpar</button>' : ''}</div>
       ${UI.busca ? `<div style="margin-top:10px">${L.some((x) => x.em_carencia) ? `<b style="color:var(--cot)">🔒 Em carência</b> <span class="sm mut">— não ative: o cliente está com ${esc(L.find((x) => x.em_carencia).responsavel)}.</span>` : '<b style="color:var(--ok,#2e9d6b)">✅ Livre</b> <span class="sm mut">— nenhum boleto ou negado em carência para essa busca.</span>'}</div>` : ''}</div>
     <div class="tabs mb">${(REG ? [['carencia', 'Em carência'], ['meus', 'Meus']] : [['carencia', 'Em carência'], ['vencidos', 'Vencidos'], ['ativados', 'Ativados'], ['todos', 'Todos']]).map(([k, n]) => `<button class="tab ${UI.filtro === k ? 'on' : ''}" data-bnf="${k}">${n}${cont[k] != null ? ` ${cont[k]}` : ''}</button>`).join('')}</div>
-    <div class="card">${lista.length ? `<div class="list">${lista.map(linha).join('')}</div>` : '<div class="empty">Nada aqui.</div>'}</div>`;
+    ${UI.filtro === 'ativados' ? '<p class="sm mut" style="margin:-6px 0 10px">O cliente ativo fica aqui por 5 dias e depois é apagado do sistema.</p>' : ''}<div class="card">${lista.length ? `<div class="list">${lista.map(linha).join('')}</div>` : '<div class="empty">Nada aqui.</div>'}</div>`;
 }
 
 function formRegistro(render, x = null) {
