@@ -19,8 +19,8 @@ export const tiposDoDia = (dia) => (dow(dia) === 6 ? TIPOS.filter(([k]) => !k.st
 // heads e STO: a pausa de 10 min é opcional (obrigatórias são 4 batidas); podem bater ou pular a pausa
 export const SEM_PAUSA = new Set(['lider', 'admin']);
 const obrigatorias = (dia, perfil) => tiposDoDia(dia).filter(([k]) => !(SEM_PAUSA.has(perfil) && k.startsWith('pausa')));
-const chavePulo = (pid, dia) => `sto.pulapausa.${pid}.${dia}`;
-const pulouPausa = (pid, dia) => { try { return localStorage.getItem(chavePulo(pid, dia)) === '1'; } catch { return false; } };
+// pausa pulada fica no banco: vale em qualquer computador
+const pulouPausa = async (pid, dia) => { const { data } = await sb.from('ponto_pausa_pulada').select('dia').eq('perfil_id', pid).eq('dia', dia).limit(1).then((r) => r, () => ({ data: [] })); return !!data?.length; };
 const jornadaDo = (dia, cfg) => (dow(dia) === 6 ? cfg.jornada_sabado_min ?? 270 : cfg.jornada_min);
 const nomeTipo = (t) => TIPOS.find(([k]) => k === t)?.[1] || t;
 const UI = lembrar('ponto', { mes: null, aba: 'hoje', pessoa: '' }, ['mes', 'aba', 'pessoa']);
@@ -224,7 +224,7 @@ export async function paginaMeuPonto(ctx) {
   const hojeB = {}; let bh = D.BAT.filter((b) => b.dia === hoje);
   if (!bh.length && (hoje < ini || hoje > fim)) { const { data } = await sb.from('ponto_batidas').select('perfil_id, dia, tipo, hora, origem').eq('perfil_id', pid).eq('dia', hoje); bh = data || []; }
   for (const b of bh) hojeB[b.tipo] = b;
-  const opc = SEM_PAUSA.has(ctx.perfil.perfil), pulou = opc && pulouPausa(pid, hoje);
+  const opc = SEM_PAUSA.has(ctx.perfil.perfil), pulou = opc && await pulouPausa(pid, hoje);
   const ordem = tiposDoDia(hoje).map(([k]) => k).filter((k) => !(pulou && k.startsWith('pausa') && !hojeB[k])), ult = Math.max(-1, ...Object.keys(hojeB).map((k) => ordem.indexOf(k)));
   const restantes = ordem.slice(ult + 1), prox = restantes[0];
   MEU = { pid, cfg, mes, hojeB, restantes };
@@ -294,7 +294,7 @@ export function acoesMeuPonto(e, ctx, render) {
   if (e.type === 'change' && e.target.id === 'ppmes') { UIm.mes = e.target.value; return render(); }
   if (e.type !== 'click') return;
   if (e.target.closest('#ppbater')) return confirmarBatida(MEU.restantes[0], render);
-  if (e.target.closest('#pppausa')) { try { localStorage.setItem(chavePulo(MEU.pid, today()), '1'); } catch { /* sem armazenamento */ } toast('Pausa pulada: a próxima batida é a saída.'); return render(); }
+  if (e.target.closest('#pppausa')) return sb.from('ponto_pausa_pulada').insert({ perfil_id: MEU.pid, dia: today() }).then(({ error }) => { if (error && error.code !== '23505') return toast(error.message); toast('Pausa pulada: a próxima batida é a saída.'); render(); });
   if (e.target.closest('#pppulei')) {
     modal(`<h2>Qual batida você vai registrar?</h2><p class="sm mut">As batidas puladas ficam sem registro. Peça a correção delas depois.</p>
       <div class="list">${MEU.restantes.map((k) => `<button class="btn" style="width:100%;margin:4px 0" data-pptipo="${k}">${esc(nomeTipo(k))}</button>`).join('')}</div>`);
@@ -729,7 +729,8 @@ export async function proximaBatida(ctx) {
   if (!ctx.pontoAtivo || !BATEM.includes(ctx.perfil?.perfil) || dow(today()) === 0) return null;
   const { data, error } = await sb.from('ponto_batidas').select('tipo, hora').eq('perfil_id', ctx.perfil.id).eq('dia', today());
   if (error) return null;
-  const B = Object.fromEntries((data || []).map((b) => [b.tipo, b])), ordem = tiposDoDia(today()).map(([k]) => k).filter((k) => !(SEM_PAUSA.has(ctx.perfil.perfil) && k.startsWith('pausa') && !B[k] && (pulouPausa(ctx.perfil.id, today()) || B.saida)));
+  const B = Object.fromEntries((data || []).map((b) => [b.tipo, b])), pul = SEM_PAUSA.has(ctx.perfil.perfil) && !B.pausa_saida && (B.saida || await pulouPausa(ctx.perfil.id, today())),
+    ordem = tiposDoDia(today()).map(([k]) => k).filter((k) => !(pul && k.startsWith('pausa') && !B[k]));
   const ult = Math.max(-1, ...Object.keys(B).map((k) => ordem.indexOf(k)));
   return { prox: ordem[ult + 1] || null, feitas: Object.keys(B).length, total: ordem.length, B };
 }
