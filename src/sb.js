@@ -27,15 +27,15 @@ export const REGRAS = [
 ];
 
 export const PERFIS = {
-  admin: { nome: 'Administradora', rotas: ['resultados', 'head', 'painel', 'produtividade', 'boletos', 'sac', 'importacoes', 'feedbacks', 'habilidades', 'qualidade', 'alertas', 'relatorios', 'configuracoes', 'agente', 'equipes', 'ligacoes', 'tarefas', 'promocoes', 'recrutamento', 'ponto', 'class', 'documentos', 'feed'] },
-  lider: { nome: 'Head', rotas: ['resultados', 'pote', 'head', 'painel', 'produtividade', 'boletos', 'sac', 'feedbacks', 'habilidades', 'qualidade', 'relatorios', 'agente', 'equipes', 'ligacoes', 'tarefas', 'recrutamento', 'funcionarios', 'ponto', 'pontogestao', 'class', 'documentos', 'chamados', 'feed'] },
-  diretoria: { nome: 'Diretoria', rotas: ['resultados', 'financeiro', 'caixa', 'folha', 'confirmacao', 'promocoes', 'painel', 'produtividade', 'boletos', 'sac', 'feedbacks', 'habilidades', 'qualidade', 'relatorios', 'agente', 'equipes', 'tarefas', 'recrutamento', 'funcionarios', 'inventario', 'pontogestao', 'class', 'documentos', 'chamados', 'ligacoes', 'seguranca', 'acessosdir', 'feed'] },
+  admin: { nome: 'Administradora', rotas: ['resultados', 'ranking', 'head', 'painel', 'produtividade', 'boletos', 'sac', 'importacoes', 'feedbacks', 'habilidades', 'qualidade', 'alertas', 'relatorios', 'configuracoes', 'agente', 'equipes', 'ligacoes', 'tarefas', 'promocoes', 'recrutamento', 'ponto', 'class', 'documentos', 'feed'] },
+  lider: { nome: 'Head', rotas: ['resultados', 'ranking', 'pote', 'head', 'painel', 'produtividade', 'boletos', 'sac', 'feedbacks', 'habilidades', 'qualidade', 'relatorios', 'agente', 'equipes', 'ligacoes', 'tarefas', 'recrutamento', 'funcionarios', 'ponto', 'pontogestao', 'class', 'documentos', 'chamados', 'feed'] },
+  diretoria: { nome: 'Diretoria', rotas: ['resultados', 'ranking', 'financeiro', 'caixa', 'folha', 'confirmacao', 'promocoes', 'painel', 'produtividade', 'boletos', 'sac', 'feedbacks', 'habilidades', 'qualidade', 'relatorios', 'agente', 'equipes', 'tarefas', 'recrutamento', 'funcionarios', 'inventario', 'pontogestao', 'class', 'documentos', 'chamados', 'ligacoes', 'seguranca', 'acessosdir', 'feed'] },
   agente: { nome: 'Agente', rotas: ['eu', 'ponto', 'minhaequipe', 'minhaprod', 'boletos', 'sac', 'tarefas', 'meusfeedbacks', 'minhasocorrencias', 'ligacoes', 'class', 'chamados', 'feed'] },
   financeiro: { nome: 'Financeiro', rotas: ['financeiro', 'caixa', 'folha', 'confirmacao', 'promocoes', 'funcionarios', 'resultados', 'inventario', 'tiacessos', 'tarefas', 'recrutamento', 'documentos', 'chamados', 'feed'] },
   suporte: { nome: 'Suporte', rotas: ['painel', 'ponto', 'pontogestao', 'resultados', 'boletos', 'sac', 'promocoes', 'qualidade', 'tarefas', 'recrutamento', 'funcionarios', 'inventario', 'documentos', 'chamados', 'feed'] },
   candidato: { nome: 'Candidato em treinamento', rotas: ['treinamento'] },
   ti: { nome: 'T.I.', rotas: ['chamados', 'tiacessos', 'inventario', 'ocorti', 'tarefas', 'documentos', 'feed'] },
-  closer: { nome: 'Closer', rotas: ['resultados', 'head', 'painel', 'produtividade', 'boletos', 'sac', 'feedbacks', 'habilidades', 'agente', 'equipes', 'tarefas', 'recrutamento', 'minhasocorrencias', 'ponto', 'documentos', 'class', 'chamados', 'feed'] },
+  closer: { nome: 'Closer', rotas: ['resultados', 'ranking', 'head', 'painel', 'produtividade', 'boletos', 'sac', 'feedbacks', 'habilidades', 'agente', 'equipes', 'tarefas', 'recrutamento', 'minhasocorrencias', 'ponto', 'documentos', 'class', 'chamados', 'feed'] },
 };
 
 /* O Supabase devolve no máximo 1000 linhas por consulta: tudo() busca em páginas e junta.
