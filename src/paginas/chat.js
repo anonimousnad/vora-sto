@@ -1,4 +1,4 @@
-/* Chat estilo Messenger. Fora da demonstração usa o servidor (chatsrv.js); na demonstração, tudo local e simulado.
+/* Chat estilo Messenger, só para STO, heads, T.I., suporte e financeiro (sem ligações). Fora da demonstração usa o servidor (chatsrv.js); na demonstração, tudo local e simulado.
    Tela própria + janelinhas flutuantes em qualquer tela; amigos; conversas privadas cifradas (AES-256-GCM);
    grupos criados pela gestão; fixar/arquivar/silenciar/apagar conversas; responder, reagir, encaminhar, fixar,
    buscar e apagar mensagens; emojis, figurinhas, fotos, arquivos, áudio, enquetes e menções (@); mensagens temporárias;
@@ -10,7 +10,7 @@ import * as SV from './chatsrv.js';
 import * as LIG from './chatlig.js';
 import { esc, toast, modal, closeM } from '../ui.js';
 
-const K = 'sto.demo.chat2';
+const K = 'sto.demo.chat3';
 const GEST = ['admin', 'lider', 'diretoria', 'suporte'];          // criam grupos
 const P1 = ['lider', 'diretoria'], P2 = ['Head', 'Diretoria'];
 const EXP = [[0, 'Desligado'], [60e3, '1 minuto (teste)'], [864e5, '24 horas'], [1728e5, '48 horas']];
@@ -127,9 +127,9 @@ const I = new Proxy({}, { get: (_, k) => ico(k === 'msg' ? 'mensagem' : k === 'm
 /* ---------- dados iniciais ---------- */
 async function carregar() {
   if (REAL) { const somAnt = S ? S.som : localStorage.getItem('sto.chat.som') !== '0'; const r = await SV.carregarServidor(CTX.perfil.id, somAnt); P = r.P; S = r.S; TXT.clear(); r.TXT.forEach((v, k) => TXT.set(k, v)); MEM.clear(); r.MEM.forEach((v, k) => MEM.set(k, v)); return; }
-  const [ag, ld] = await Promise.all([sb.from('agentes').select('id, nome, papel, ativo'), sb.from('liderancas').select('id, nome')]);
+  const ld = await sb.from('liderancas').select('id, nome');
   const sts = ['disponivel', 'disponivel', 'ocupado', 'ausente'];
-  P = [...(ag.data || []).filter((a) => a.ativo !== false).map((a) => ({ id: 'a' + a.id, nome: a.nome, papel: a.papel === 'closer' ? 'Closer' : 'Agente' })), ...(ld.data || []).map((l) => ({ id: 'l' + l.id, nome: l.nome, papel: 'Head' })), { id: 'sup', nome: 'Suporte VORA', papel: 'Suporte' }, { id: 'ti', nome: 'T.I. VORA', papel: 'T.I.' }]
+  P = [...(ld.data || []).map((l) => ({ id: 'l' + l.id, nome: l.nome, papel: 'Head' })), { id: 'sup', nome: 'Suporte VORA', papel: 'Suporte' }, { id: 'ti', nome: 'T.I. VORA', papel: 'T.I.' }, { id: 'fin', nome: 'Financeiro VORA', papel: 'Financeiro' }, { id: 'sto', nome: 'STO VORA', papel: 'STO' }]
     .map((p, i) => ({ ...p, status: sts[i % 4], msg: ['Bora bater a meta 🚀', '', 'Em atendimento', '', 'Volto às 14h'][i % 5] }));
   const raw = sessionStorage.getItem(K);
   if (raw) { S = JSON.parse(raw); S.h ||= []; S.figs ||= []; for (const m of S.msgs) if (m.enc) try { TXT.set(m.id, await decifra(m.enc)); } catch { TXT.set(m.id, '🔒'); } return; }
@@ -255,9 +255,8 @@ function desenharPagina(ro0, foco0) {
 }
 const vazio = () => `<div class="mvazio"><button class="mcirc mfechacheio" data-a="recolher" title="Recolher">${ico('x', 18)}</button>${I.msg}<b>Suas mensagens</b><p>Converse com seus amigos no privado ou com o time nos grupos.</p><button class="mbtn" data-a="amigos">Ver amigos</button></div>`;
 
-// gestão abre conversa com qualquer pessoa, sem pedido de amizade
-const LIVRE = ['admin', 'lider', 'ti', 'suporte', 'financeiro', 'diretoria'];
-const conversaLivre = () => LIVRE.includes(CTX?.perfil?.perfil);
+// todos conversam com todos sem pedido de amizade; só o agente precisa de amizade aceita para chamar a diretoria
+const precisaAmizade = (p) => CTX?.perfil?.perfil === 'agente' && p?.papel === 'Diretoria' && !S.amigos.includes(p.id);
 function lista() {
   const eu = pes('eu'), bq = UI.busca.toLowerCase();
   const topo = `<div class="mltop"><button class="mme" data-a="perfil" title="Meu perfil">${av(eu, 36)}</button><h2>Chats</h2><span class="sp"></span>${'documentPictureInPicture' in window ? `<button class="mcirc" data-a="destacar" title="Destacar: o chat numa janela que fica por cima de tudo">${ico('pip', 18)}</button>` : ''}
@@ -267,7 +266,7 @@ function lista() {
   if (UI.amigos) return topo + `<div class="mlist">${amigos(bq)}</div>`;
   let ls = S.convs.filter((c) => !c.oculta && (UI.filtro === 'arq' ? c.arq : !c.arq) && (UI.filtro !== 'grupos' || c.tipo === 'g') && (UI.filtro !== 'naolidas' || S.nl[c.id]) && nomeConv(c).toLowerCase().includes(bq));
   ls = ls.map((c) => ({ c, u: ultima(c.id) })).sort((a, b) => (b.c.fix - a.c.fix) || ((b.u?.t || b.c.criada) - (a.u?.t || a.c.criada)));
-  const novas = bq ? (conversaLivre() ? P.map((p) => p.id) : S.amigos).map(pes).filter((p) => p.nome.toLowerCase().includes(bq) && !S.convs.some((c) => c.tipo === 'p' && !c.oculta && c.membros.includes(p.id))) : [];
+  const novas = bq ? P.filter((p) => !precisaAmizade(p)).map((p) => p.id).map(pes).filter((p) => p.nome.toLowerCase().includes(bq) && !S.convs.some((c) => c.tipo === 'p' && !c.oculta && c.membros.includes(p.id))) : [];
   return topo + `<div class="mlist">${ls.map(({ c, u }) => linhaConv(c, u)).join('')}${novas.map((p) => `<button class="mrow" data-conversar="${p.id}">${av(p, 52)}<span class="mrt"><b>${esc(p.nome)}</b><small>Começar conversa</small></span></button>`).join('')}${!ls.length && !novas.length ? `<p class="mnada">${UI.filtro === 'arq' ? 'Nenhuma conversa arquivada.' : UI.filtro === 'naolidas' ? 'Tudo lido por aqui.' : 'Nenhuma conversa.'}</p>` : ''}</div>`;
 }
 function linhaConv(c, u) {
@@ -282,12 +281,13 @@ function menuConv(c) {
 }
 function amigos(bq) {
   const L = (ids, f) => ids.map(pes).filter((p) => p.nome.toLowerCase().includes(bq)).map(f).join('');
-  const outros = P.filter((p) => ![...S.amigos, ...S.recebidos, ...S.enviados].includes(p.id) && p.nome.toLowerCase().includes(bq));
+  const todos = P.filter((p) => p.nome.toLowerCase().includes(bq)).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  const linha = (p) => precisaAmizade(p)
+    ? `<div class="mrow">${av(p, 44, false)}<span class="mrt"><b>${esc(p.nome)}</b><small>${esc(p.papel || '')}</small></span>${S.enviados.includes(p.id) ? '<small class="mut">Aguardando confirmação</small>' : `<button class="mbtn suave" data-adicionar="${p.id}">Pedir amizade</button>`}</div>`
+    : `<button class="mrow" data-conversar="${p.id}">${av(p, 44)}<span class="mrt"><b>${esc(p.nome)}</b><small>${esc(p.papel || '')}${ST[p.status]?.[0] ? ' · ' + ST[p.status][0] : ''}${p.msg ? ' · ' + esc(p.msg) : ''}</small></span></button>`;
   return `<div class="msec"><button class="mvolta" data-a="amigos">${ico('voltar', 16)} Voltar aos chats</button></div>
   ${S.recebidos.length ? `<div class="msec">Pedidos de amizade</div>${L(S.recebidos, (p) => `<div class="mrow">${av(p, 52)}<span class="mrt"><b>${esc(p.nome)}</b><small>${esc(p.papel || '')}</small><span class="mrb"><button class="mbtn" data-aceitar="${p.id}">Confirmar</button><button class="mbtn cinza" data-recusar="${p.id}">Excluir</button></span></span></div>`)}` : ''}
-  <div class="msec">Amigos · ${S.amigos.length}</div>${L(S.amigos, (p) => `<button class="mrow" data-conversar="${p.id}">${av(p, 44)}<span class="mrt"><b>${esc(p.nome)}</b><small>${ST[p.status]?.[0] || ''}${p.msg ? ' · ' + esc(p.msg) : ''}</small></span></button>`) || '<p class="mnada">Nenhum amigo ainda.</p>'}
-  ${S.enviados.length ? `<div class="msec">Pedidos enviados</div>${L(S.enviados, (p) => `<div class="mrow">${av(p, 44, false)}<span class="mrt"><b>${esc(p.nome)}</b><small>Aguardando confirmação</small></span></div>`)}` : ''}
-  <div class="msec">${conversaLivre() ? 'Outras pessoas' : 'Pessoas que você talvez conheça'}</div>${outros.map((p) => `<div class="mrow">${av(p, 44, false)}<span class="mrt"><b>${esc(p.nome)}</b><small>${esc(p.papel || '')}</small></span>${conversaLivre() ? `<button class="mbtn" data-conversar="${p.id}">Conversar</button>` : ''}<button class="mbtn suave" data-adicionar="${p.id}">Adicionar amigo</button></div>`).join('') || `<p class="mnada">${conversaLivre() ? 'Ninguém mais por aqui.' : 'Ninguém para adicionar.'}</p>`}`;
+  <div class="msec">Pessoas · ${todos.length}</div>${todos.map(linha).join('') || '<p class="mnada">Ninguém encontrado.</p>'}`;
 }
 function cabecalho(c, mini) {
   const o = c.tipo === 'p' ? outro(c) : null, cor = tema(c)[2];
@@ -733,7 +733,7 @@ function pararGravacao(env) {
 /* ---------- chamadas de voz e vídeo ----------
    Na demonstração as outras pessoas são simuladas. No sistema, por enquanto, só STO e T.I. ligam (entre si). */
 const LIGA = ['admin', 'ti'], PAPEL_LIGA = ['STO', 'T.I.'];
-const usaLigacoes = () => !REAL || LIGA.includes(CTX?.perfil?.perfil);
+const usaLigacoes = () => false;   // ligações desligadas (a empresa já usa outro sistema); o código fica pronto para reativar
 function podeLigar(c) {
   if (!c || !usaLigacoes()) return false;
   return !REAL || c.membros.filter((x) => x !== 'eu').every((id) => PAPEL_LIGA.includes(pes(id).papel));
