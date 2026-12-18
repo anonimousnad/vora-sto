@@ -1490,3 +1490,7 @@ details.km .kmm .km-perigo{color:var(--co,#e5533c)}
 .rkli:last-child{border-bottom:0}.rkli small{color:var(--mut)}.rkli>span:first-child{color:var(--mut);font-weight:600}
 .rkli.eu{background:rgba(255,90,60,.08);border-radius:8px}.rkli.eu b{color:#FF5A3C}
 @media(max-width:640px){.rkp{gap:6px}.rkd b{font-size:12.5px}}
+/* ocorrências: várias ligações */
+.ocfi{display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--ln);border-radius:9px;margin-bottom:6px;font-size:13.5px}
+.ocfi span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ocfi.novo{border-style:dashed}
+.ocarq{margin-top:10px;display:flex;flex-direction:column;gap:4px}

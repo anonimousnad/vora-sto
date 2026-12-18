@@ -81,10 +81,18 @@ export async function paginaQualidade(ctx) {
   <div class="tabs" id="tq">${[['oc', 'Ocorrências'], ['cat', 'Catálogo de erros'], ['mat', 'Matriz de recorrência']].map(([k, n]) => `<button data-v="${k}" class="${UI.tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>${body}`;
 }
 
+const arquivosDe = (o) => [...new Set([o.audio_path, ...(o.audios || [])].filter(Boolean))];
+const nomeArq = (p) => String(p).split('/').pop().replace(/^oc-[0-9a-f-]{36}-(\d+-)?/, '');
+
 async function ver(ctx, o) {
   const er = ER(o.erro_id);
+  // ligações e evidências: a antiga (audio_path) e as da lista (audios)
   let audio = '';
-  if (o.audio_path) { const { data } = await sb.storage.from('audios').createSignedUrl(o.audio_path, 3600); if (data?.signedUrl) audio = /\.(wav|mp3|mp2|ogg|m4a)$/i.test(o.audio_path) ? `<audio controls src="${data.signedUrl}" style="width:100%;margin-top:10px"></audio>` : `<p><a href="${data.signedUrl}" target="_blank" rel="noopener">Abrir evidência</a></p>`; }
+  const arqs = arquivosDe(o);
+  if (arqs.length) {
+    const { data } = await sb.storage.from('audios').createSignedUrls(arqs, 3600);
+    audio = (data || []).filter((x) => x.signedUrl).map((x, i) => `<div class="ocarq"><small class="mut">${arqs.length > 1 ? `Ligação ${i + 1} · ` : ''}${esc(nomeArq(x.path))}</small>${/\.(wav|mp3|mp2|ogg|m4a|webm|aac|opus)$/i.test(x.path) ? `<audio controls preload="none" src="${x.signedUrl}" style="width:100%"></audio>` : `<a href="${x.signedUrl}" target="_blank" rel="noopener">Abrir evidência</a>`}</div>`).join('');
+  }
   modal(`<h2>${esc(AG(o.agente_id)?.nome || '')} · ${esc(titulo(o))}</h2><dl class="meta"><dt>Tipo</dt><dd>${adm(o) ? 'Administrativa' : 'Erro técnico na ligação'}</dd>${adm(o) ? `<dt>Data do ocorrido</dt><dd>${fdy(o.data_auditoria)}</dd>` : `<dt>Gravidade</dt><dd>${er ? gtag(er.gravidade) : '—'}</dd><dt>Ligação</dt><dd>${o.data_ligacao ? fdy(o.data_ligacao) : '—'}</dd><dt>Auditoria</dt><dd>${fdy(o.data_auditoria)}</dd>`}${o.cliente ? `<dt>Cliente</dt><dd>${esc(o.cliente)}</dd>` : ''}<dt>Providência</dt><dd>${esc(o.providencia || 'A decidir')}${+o.desconto ? ` · multa de ${brl0(o.desconto)} descontada no salário` : ''}</dd><dt>Aplicação</dt><dd>${esc(quem(o.aplicacao_responsavel))}${o.aplicada_em ? ' · confirmada em ' + fdt(o.aplicada_em) : ''}</dd></dl>${o.descricao ? `<div class="quote" style="white-space:pre-line;margin-top:14px">${esc(o.descricao)}</div>` : ''}${o.observacao ? `<p class="sm" style="margin-top:10px">${esc(o.observacao)}</p>` : ''}${audio}
   <div class="foot">${podeEditar(ctx, o) ? `<button class="btn" data-ocdel="${o.id}" style="margin-right:auto;color:#C8381C">Excluir</button><button class="btn" data-ocedit="${o.id}">Editar</button>` : ''}<button class="btn" data-close>Fechar</button></div>`, true);
 }
@@ -106,7 +114,11 @@ function form(ctx, render, o, tipoIni) {
   <div class="fr"><label class="f">Providência decidida<select id="oprov"><option value="">Ainda não decidida</option>${PROV.map((p) => `<option ${v.providencia === p ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
   <label class="f">Quem aplica e confirma<select id="oatr"><option value="sto">STO</option>${D.liderancas.filter((l) => l.ativo).map((l) => `<option value="${l.id}" ${v.aplicacao_responsavel === l.id ? 'selected' : ''}>${esc(l.nome)}</option>`).join('')}</select></label></div>
   <label class="f" id="odw">Valor da multa (R$)<input id="odes" inputmode="decimal" value="${v.desconto != null ? String(v.desconto).replace('.', ',') : ''}" placeholder="0,00"><small class="mut">É descontado do salário do mês da ocorrência e sai na folha.</small></label>
-  ${ctx.perfil.perfil === 'admin' ? '<label class="f">Áudio ou evidência<input type="file" id="oevi"></label>' : ''}
+  ${ctx.perfil.perfil === 'admin' ? `<div class="f fcol"><span>Ligações ou evidências</span>
+    ${o && arquivosDe(o).length ? `<div id="ojaarq">${arquivosDe(o).map((pth) => `<div class="ocfi" data-ocja="${esc(pth)}"><span>${esc(nomeArq(pth))}</span><button type="button" class="clx" data-octira title="Tirar este arquivo">×</button></div>`).join('')}</div>` : ''}
+    <div id="onovos"></div>
+    <label class="btn s" style="align-self:flex-start;cursor:pointer">+ Adicionar ligação<input type="file" id="oevi" multiple hidden></label>
+    <small class="mut">Pode escolher vários arquivos de uma vez ou adicionar um de cada vez.</small></div>` : ''}
   <div class="err" id="oerr2"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`, true);
   let tipo = v.tipo || 'tecnica';
   const temMulta = () => /multa/i.test($('#oprov').value);
@@ -133,6 +145,14 @@ function form(ctx, render, o, tipoIni) {
   };
   document.querySelectorAll('#otipo [data-ot]').forEach((b) => b.addEventListener('click', () => { tipo = b.dataset.ot; ajTipo(); }));
   ['#oag', '#oerr', '#oaud', '#oprov', '#omot', '#odes'].forEach((s2) => $(s2).addEventListener('change', sug)); $('#oatr').addEventListener('change', (e) => (e.target.dataset.touched = 1)); ['input', 'focus', 'keydown'].forEach((ev) => $('#odes').addEventListener(ev, (e) => (e.target.dataset.touched = 1)));   // mexeu no valor: o sistema não preenche mais sozinho ajTipo();
+  // arquivos: novos (antes de salvar) e os já salvos que a pessoa tirou
+  const NOVOS = [], TIRAR = new Set();
+  const desenharNovos = () => { const box = $('#onovos'); if (box) box.innerHTML = NOVOS.map((f, i) => `<div class="ocfi novo"><span>${esc(f.name)}</span><small class="mut">novo</small><button type="button" class="clx" data-ocnovo="${i}" title="Tirar">×</button></div>`).join(''); };
+  $('#oevi')?.addEventListener('change', (e) => { NOVOS.push(...e.target.files); e.target.value = ''; desenharNovos(); });
+  $('#foc').addEventListener('click', (e) => {
+    const n = e.target.closest('[data-ocnovo]'); if (n) { NOVOS.splice(+n.dataset.ocnovo, 1); return desenharNovos(); }
+    const j = e.target.closest('[data-octira]'); if (j) { const row = j.closest('[data-ocja]'); TIRAR.add(row.dataset.ocja); row.remove(); }
+  });
   $('#foc').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const a = tipo === 'administrativa', mot = $('#omot').value === 'Outro' ? ($('#omoto').value.trim() || 'Outro') : $('#omot').value;
@@ -143,8 +163,19 @@ function form(ctx, render, o, tipoIni) {
     if (o && o.providencia !== x.providencia) { x.aplicada_em = null; x.aplicada_por = null; }
     const r = o ? await sb.from('ocorrencias').update(x).eq('id', o.id).select('id').single() : await sb.from('ocorrencias').insert({ ...x, criado_por: ctx.perfil.id }).select('id').single();
     if (r.error) return ($('#oerr2').textContent = r.error.message);
-    const fa = $('#oevi')?.files[0];
-    if (fa) { const path = `${x.agente_id}/oc-${r.data.id}-${fa.name.replace(/[^\w.\-]+/g, '_')}`; const up = await sb.storage.from('audios').upload(path, fa, { upsert: true }); if (up.error) toast('Ocorrência salva, mas o arquivo não subiu: ' + up.error.message); else await sb.from('ocorrencias').update({ audio_path: path }).eq('id', r.data.id); }
+    // arquivos: mantém os que ficaram, sobe os novos e apaga os que foram tirados
+    if (NOVOS.length || TIRAR.size) {
+      const ficam = o ? arquivosDe(o).filter((pth) => !TIRAR.has(pth)) : [], falhas = [];
+      const base = Date.now();
+      for (const [i, fa] of NOVOS.entries()) {
+        const path = `${x.agente_id}/oc-${r.data.id}-${base + i}-${fa.name.replace(/[^\w.\-]+/g, '_')}`;
+        const up = await sb.storage.from('audios').upload(path, fa, { upsert: true });
+        if (up.error) falhas.push(fa.name); else ficam.push(path);
+      }
+      await sb.from('ocorrencias').update({ audios: ficam, audio_path: null }).eq('id', r.data.id);
+      if (TIRAR.size) await sb.storage.from('audios').remove([...TIRAR]);
+      if (falhas.length) toast(`Ocorrência salva, mas ${falhas.length === 1 ? 'um arquivo não subiu' : falhas.length + ' arquivos não subiram'}: ${falhas.join(', ')}`);
+    }
     closeM(); UI.open[x.agente_id] = true; if (ctx.rota === 'qualidade') UI.team = AG(x.agente_id)?.eq || UI.team; await render(); toast('Ocorrência salva.');
   });
 }
@@ -155,7 +186,7 @@ function excluirOc(ctx, render, o) {
   $('#okocdel').onclick = async () => {
     const { error } = await sb.from('ocorrencias').delete().eq('id', o.id); closeM();
     if (error) return toast(error.message);
-    if (o.audio_path) sb.storage.from('audios').remove([o.audio_path]);
+    if (arquivosDe(o).length) sb.storage.from('audios').remove(arquivosDe(o));
     toast('Ocorrência excluída.'); render();
   };
 }
