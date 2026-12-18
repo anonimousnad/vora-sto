@@ -255,6 +255,9 @@ function desenharPagina(ro0, foco0) {
 }
 const vazio = () => `<div class="mvazio"><button class="mcirc mfechacheio" data-a="recolher" title="Recolher">${ico('x', 18)}</button>${I.msg}<b>Suas mensagens</b><p>Converse com seus amigos no privado ou com o time nos grupos.</p><button class="mbtn" data-a="amigos">Ver amigos</button></div>`;
 
+// gestão abre conversa com qualquer pessoa, sem pedido de amizade
+const LIVRE = ['admin', 'lider', 'ti', 'suporte', 'financeiro', 'diretoria'];
+const conversaLivre = () => LIVRE.includes(CTX?.perfil?.perfil);
 function lista() {
   const eu = pes('eu'), bq = UI.busca.toLowerCase();
   const topo = `<div class="mltop"><button class="mme" data-a="perfil" title="Meu perfil">${av(eu, 36)}</button><h2>Chats</h2><span class="sp"></span>${'documentPictureInPicture' in window ? `<button class="mcirc" data-a="destacar" title="Destacar: o chat numa janela que fica por cima de tudo">${ico('pip', 18)}</button>` : ''}
@@ -264,7 +267,7 @@ function lista() {
   if (UI.amigos) return topo + `<div class="mlist">${amigos(bq)}</div>`;
   let ls = S.convs.filter((c) => !c.oculta && (UI.filtro === 'arq' ? c.arq : !c.arq) && (UI.filtro !== 'grupos' || c.tipo === 'g') && (UI.filtro !== 'naolidas' || S.nl[c.id]) && nomeConv(c).toLowerCase().includes(bq));
   ls = ls.map((c) => ({ c, u: ultima(c.id) })).sort((a, b) => (b.c.fix - a.c.fix) || ((b.u?.t || b.c.criada) - (a.u?.t || a.c.criada)));
-  const novas = bq ? S.amigos.map(pes).filter((p) => p.nome.toLowerCase().includes(bq) && !S.convs.some((c) => c.tipo === 'p' && !c.oculta && c.membros.includes(p.id))) : [];
+  const novas = bq ? (conversaLivre() ? P.map((p) => p.id) : S.amigos).map(pes).filter((p) => p.nome.toLowerCase().includes(bq) && !S.convs.some((c) => c.tipo === 'p' && !c.oculta && c.membros.includes(p.id))) : [];
   return topo + `<div class="mlist">${ls.map(({ c, u }) => linhaConv(c, u)).join('')}${novas.map((p) => `<button class="mrow" data-conversar="${p.id}">${av(p, 52)}<span class="mrt"><b>${esc(p.nome)}</b><small>Começar conversa</small></span></button>`).join('')}${!ls.length && !novas.length ? `<p class="mnada">${UI.filtro === 'arq' ? 'Nenhuma conversa arquivada.' : UI.filtro === 'naolidas' ? 'Tudo lido por aqui.' : 'Nenhuma conversa.'}</p>` : ''}</div>`;
 }
 function linhaConv(c, u) {
@@ -284,7 +287,7 @@ function amigos(bq) {
   ${S.recebidos.length ? `<div class="msec">Pedidos de amizade</div>${L(S.recebidos, (p) => `<div class="mrow">${av(p, 52)}<span class="mrt"><b>${esc(p.nome)}</b><small>${esc(p.papel || '')}</small><span class="mrb"><button class="mbtn" data-aceitar="${p.id}">Confirmar</button><button class="mbtn cinza" data-recusar="${p.id}">Excluir</button></span></span></div>`)}` : ''}
   <div class="msec">Amigos · ${S.amigos.length}</div>${L(S.amigos, (p) => `<button class="mrow" data-conversar="${p.id}">${av(p, 44)}<span class="mrt"><b>${esc(p.nome)}</b><small>${ST[p.status]?.[0] || ''}${p.msg ? ' · ' + esc(p.msg) : ''}</small></span></button>`) || '<p class="mnada">Nenhum amigo ainda.</p>'}
   ${S.enviados.length ? `<div class="msec">Pedidos enviados</div>${L(S.enviados, (p) => `<div class="mrow">${av(p, 44, false)}<span class="mrt"><b>${esc(p.nome)}</b><small>Aguardando confirmação</small></span></div>`)}` : ''}
-  <div class="msec">Pessoas que você talvez conheça</div>${outros.map((p) => `<div class="mrow">${av(p, 44, false)}<span class="mrt"><b>${esc(p.nome)}</b><small>${esc(p.papel || '')}</small></span><button class="mbtn suave" data-adicionar="${p.id}">Adicionar amigo</button></div>`).join('') || '<p class="mnada">Ninguém para adicionar.</p>'}`;
+  <div class="msec">${conversaLivre() ? 'Outras pessoas' : 'Pessoas que você talvez conheça'}</div>${outros.map((p) => `<div class="mrow">${av(p, 44, false)}<span class="mrt"><b>${esc(p.nome)}</b><small>${esc(p.papel || '')}</small></span>${conversaLivre() ? `<button class="mbtn" data-conversar="${p.id}">Conversar</button>` : ''}<button class="mbtn suave" data-adicionar="${p.id}">Adicionar amigo</button></div>`).join('') || `<p class="mnada">${conversaLivre() ? 'Ninguém mais por aqui.' : 'Ninguém para adicionar.'}</p>`}`;
 }
 function cabecalho(c, mini) {
   const o = c.tipo === 'p' ? outro(c) : null, cor = tema(c)[2];
