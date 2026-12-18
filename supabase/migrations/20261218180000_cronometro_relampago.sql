@@ -23,7 +23,7 @@ begin
     raise exception 'Já tem um cronômetro rodando. Encerre o atual antes de soltar outro.'; end if;
   select coalesce(nullif(trim(avatar), ''), nome) into quem from perfis where id = auth.uid();
   insert into promocoes (nome, tipo, alvo, equipes, inicio, fim, apuracao, parametros)
-  values ('Cronômetro relâmpago', 'relampago', 'agentes', nullif(p_equipes, '{}'), hoje, hoje, 'dia',
+  values ('Cronômetro', 'relampago', 'agentes', nullif(p_equipes, '{}'), hoje, hoje, 'dia',
           jsonb_build_object('valor', p_valor, 'minutos', p_minutos, 'ini', now(), 'fim', now() + make_interval(mins => p_minutos), 'por', quem))
   returning id into v;
   return v;

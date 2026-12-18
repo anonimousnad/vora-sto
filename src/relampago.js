@@ -1,4 +1,4 @@
-/* Cronômetro relâmpago: o STO ou o suporte solta (relógio flutuante na tela deles; padrão 40 min) e a contagem aparece
+/* Cronômetro: o STO ou o suporte solta (relógio flutuante na tela deles; padrão 40 min) e a contagem aparece
    para todos, em destaque para agentes e closers. Quem colocar uma conta com horário dentro do cronômetro ganha o prêmio
    (a apuração é no banco, pela data e hora da conta na planilha; o ganhador entra em Promoções → A validar)
    e recebe um aviso na tela quando o prêmio aparece. */
@@ -53,7 +53,7 @@ async function premios() {
   let vistos = []; try { vistos = JSON.parse(localStorage.getItem('sto.relampago.premios') || '[]'); } catch { /* ok */ }
   const novos = (data || []).filter((r) => !vistos.includes(r.id));
   if (!novos.length) return;
-  for (const r of novos) aviso('Você bateu o cronômetro relâmpago!', `Ganhou ${brl(r.valor)}. ${r.detalhe || ''} Entra no salário depois de validado.`, 'eu', 'venda');
+  for (const r of novos) aviso('Você bateu o cronômetro!', `Ganhou ${brl(r.valor)}. ${r.detalhe || ''} Entra no salário depois de validado.`, 'eu', 'venda');
   somInicio();
   try { localStorage.setItem('sto.relampago.premios', JSON.stringify([...vistos, ...novos.map((r) => r.id)].slice(-50))); } catch { /* ok */ }
 }
@@ -79,7 +79,7 @@ function desenhar() {
   if (!el) { el = document.createElement('div'); el.id = 'relamp'; document.body.appendChild(el); }
   el.className = 'relamp' + (destaque ? ' grande' : '');
   el.innerHTML = `<span class="relico">${RELOGIO}</span>
-    <div class="relt"><small>Cronômetro relâmpago${A.equipes ? ' · ' + esc(A.equipes) : ''}</small><b data-relt>${mmss(A.fimMs - agora())}</b></div>
+    <div class="relt"><small>Cronômetro${A.equipes ? ' · ' + esc(A.equipes) : ''}</small><b data-relt>${mmss(A.fimMs - agora())}</b></div>
     ${solta() ? '<button class="relx" data-relenc title="Encerrar o cronômetro agora">Encerrar</button>' : ''}`;
   el.querySelector('[data-relenc]')?.addEventListener('click', encerrar);
   atualizarBotao();
@@ -88,21 +88,21 @@ function desenhar() {
 /* ---------- relógio flutuante (STO e suporte) ---------- */
 function botao() {
   if (document.getElementById('relbtn')) return;
-  const b = document.createElement('button'); b.id = 'relbtn'; b.className = 'relbtn'; b.title = 'Soltar cronômetro relâmpago';
+  const b = document.createElement('button'); b.id = 'relbtn'; b.className = 'relbtn'; b.title = 'Soltar cronômetro';
   b.innerHTML = RELOGIO + '<span data-relt></span>';
   b.addEventListener('click', () => (A ? encerrar() : painel()));
   document.body.appendChild(b); atualizarBotao();
 }
 function atualizarBotao() {
   const b = document.getElementById('relbtn'); if (!b) return;
-  b.classList.toggle('on', !!A); b.title = A ? 'Cronômetro rodando: clique para encerrar' : 'Soltar cronômetro relâmpago';
+  b.classList.toggle('on', !!A); b.title = A ? 'Cronômetro rodando: clique para encerrar' : 'Soltar cronômetro';
   if (!A) b.querySelector('[data-relt]').textContent = '';
 }
 async function painel() {
   document.getElementById('relpop')?.remove();
   if (!EQS) { const { data } = await sb.from('equipes').select('id, nome').order('ordem'); EQS = data || []; }
   const p = document.createElement('div'); p.id = 'relpop'; p.className = 'relpop form';
-  p.innerHTML = `<div class="relph"><b>Cronômetro relâmpago</b><button class="relpx" data-relfecha aria-label="Fechar">×</button></div>
+  p.innerHTML = `<div class="relph"><b>Cronômetro</b><button class="relpx" data-relfecha aria-label="Fechar">×</button></div>
     <p class="sm mut" style="margin:0 0 10px">Aparece na tela de todos agora. Quem colocar conta antes de zerar ganha o prêmio.</p>
     <div class="lbl">Tempo</div><div class="relmin">${[10, 20, 30, 40, 50, 60].map((m) => `<button type="button" data-relm="${m}" class="${m === 40 ? 'on' : ''}">${m} min</button>`).join('')}</div>
     <label class="f" style="margin-top:8px">Outro tempo (minutos)<input id="relmx" type="number" min="1" max="480" placeholder="Ex.: 25"></label>

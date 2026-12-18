@@ -183,7 +183,7 @@ function rpc(nome, b) {
     case 'decidir_multa_atraso': { const x = tab('ponto_atrasos').find((y) => y.id === b.p_id); if (x) Object.assign(x, { status: b.p_aprovar ? 'aprovada' : 'justificada', valor: b.p_aprovar ? b.p_valor : x.valor, motivo: b.p_motivo }); return null; }
     case 'ti_pessoas': return tab('agentes').filter((a) => a.ativo && ['agente', 'closer'].includes(a.papel)).map((a) => ({ id: a.id, nome: a.nome, papel: a.papel, equipe: (tab('equipes').find((e) => e.id === (a.equipe_id || a.escopo_equipe_id)) || {}).nome || '' }));
     case 'emergencia_definir_chave': return null;
-    // cronômetro relâmpago da demonstração: fica no navegador, para valer em todos os perfis da demonstração
+    // cronômetro da demonstração: fica no navegador, para valer em todos os perfis da demonstração
     case 'relampago_ativo': { let r = null; try { r = JSON.parse(localStorage.getItem('sto.demo.relampago') || 'null'); } catch { /* ok */ } return r && Date.parse(r.fim) > Date.now() ? [{ ...r, agora: new Date().toISOString() }] : []; }
     case 'relampago_soltar': { if (!['admin', 'suporte'].includes(p)) return { __erro: 'Só o STO e o suporte soltam o cronômetro.' };
       let r = null; try { r = JSON.parse(localStorage.getItem('sto.demo.relampago') || 'null'); } catch { /* ok */ }
