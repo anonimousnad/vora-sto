@@ -17,7 +17,10 @@ export function iniciarRelampago(ctx) {
   if (!ctx?.perfil || ctx.perfil.perfil === 'candidato') return;
   if (pronto) return; pronto = true;
   if (solta()) botao();
+  liberarSom();
   buscar();
+  // na hora em que alguém solta ou encerra, a tela de todos fica sabendo (sem esperar a próxima consulta)
+  try { sb.channel('relampago').on('postgres_changes', { event: '*', schema: 'public', table: 'promocoes', filter: 'tipo=eq.relampago' }, () => buscar()).subscribe(); } catch { /* ok */ }
   tPoll = setInterval(buscar, 15000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) buscar(); });
 }
@@ -28,7 +31,7 @@ async function buscar() {
   const x = Array.isArray(data) ? data[0] : data;
   if (x?.agora) desvio = new Date(x.agora).getTime() - Date.now();
   const antes = A; A = x?.id ? { ...x, fimMs: new Date(x.fim).getTime() } : null;
-  if (A && (!antes || antes.id !== A.id)) { somInicio(); }
+  if (A && (!antes || antes.id !== A.id)) somUmaVez(A);
   if (!A && antes && agora() >= antes.fimMs - 2000) esgotou(antes);
   desenhar();
   clearInterval(tick); if (A) tick = setInterval(passo, 250);
@@ -113,10 +116,32 @@ async function encerrar() {
   const v = A; A = null; esgotou(v); desenhar(); toast('Cronômetro encerrado.');
 }
 
+/* som: toca uma vez por cronômetro, quando ele é solto (quem abrir a tela no meio da contagem não ouve de novo).
+   O navegador só deixa tocar som depois que a pessoa clicou na página: o primeiro clique já deixa o som liberado. */
+let AC = null;
+function liberarSom() {
+  const lib = () => { try { AC ||= new (window.AudioContext || window.webkitAudioContext)(); AC.resume?.(); } catch { /* sem som */ } };
+  ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, lib, { once: true, capture: true, passive: true }));
+}
+function somUmaVez(x) {
+  let tocado = ''; try { tocado = localStorage.getItem('sto.relampago.som') || ''; } catch { /* ok */ }
+  if (tocado === x.id) return;
+  if (Date.now() + desvio - new Date(x.ini).getTime() > 120000) return;   // já estava rodando havia mais de 2 min
+  try { localStorage.setItem('sto.relampago.som', x.id); } catch { /* ok */ }
+  somInicio();
+}
 function somInicio() {
   try {
-    const ac = (somInicio.ac ||= new (window.AudioContext || window.webkitAudioContext)()); ac.resume?.();
-    const t0 = ac.currentTime;
-    [[660, 0], [880, 0.12], [1175, 0.24]].forEach(([f, d]) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t0 + d); g.gain.exponentialRampToValueAtTime(0.18, t0 + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.25); o.connect(g).connect(ac.destination); o.start(t0 + d); o.stop(t0 + d + 0.27); });
+    AC ||= new (window.AudioContext || window.webkitAudioContext)();
+    const tocar = () => {
+      const t0 = AC.currentTime;
+      // alarme curto e marcante: dois toques subindo
+      [[784, 0], [988, 0.14], [1319, 0.28], [784, 0.62], [988, 0.76], [1319, 0.9]].forEach(([f, d]) => {
+        const o = AC.createOscillator(), g = AC.createGain(); o.type = 'triangle'; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t0 + d); g.gain.exponentialRampToValueAtTime(0.3, t0 + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.26);
+        o.connect(g).connect(AC.destination); o.start(t0 + d); o.stop(t0 + d + 0.28);
+      });
+    };
+    if (AC.state === 'suspended') AC.resume().then(tocar).catch(() => {}); else tocar();
   } catch { /* sem som */ }
 }
