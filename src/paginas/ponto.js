@@ -334,7 +334,7 @@ export async function paginaPonto(ctx) {
   G = { gere, just: gere || ctx.perfil.perfil === 'lider', ajusta: gere || ctx.perfil.perfil === 'lider', cfg, mes, ini, fim, P, D, AN, ctx, MED: med.data || [], SOL: sol.data || [], ATR: atr?.data || [] };
   const pendentes = G.SOL.filter((s) => s.status === 'pendente');
   const alertas = calcularAlertas();
-  const abas0 = [['hoje', 'Hoje'], ['alertas', `Alertas${alertas.length ? ` (${alertas.length})` : ''}`], ['correcoes', `Correções${pendentes.length ? ` (${pendentes.length})` : ''}`], ['justificativas', 'Justificativas'], ...(gere ? [['multas', `Multas de atraso${G.ATR.filter((x) => x.status === 'pendente').length ? ` (${G.ATR.filter((x) => x.status === 'pendente').length})` : ''}`]] : []), ['espelho', 'Espelho'], ['banco', 'Banco de horas']];
+  const abas0 = [['hoje', 'Hoje'], ['alertas', `Alertas${alertas.length ? ` (${alertas.length})` : ''}`], ['correcoes', `Correções${pendentes.length ? ` (${pendentes.length})` : ''}`], ['justificativas', 'Justificativas'], ...(gere || ctx.perfil.perfil === 'lider' ? [['multas', `${gere ? 'Advertências e multas' : 'Advertências'}${G.ATR.filter(decidoEu).length ? ` (${G.ATR.filter(decidoEu).length})` : ''}`]] : []), ['espelho', 'Espelho'], ['banco', 'Banco de horas']];
   const abas = pre ? abas0.filter(([k]) => ['hoje', 'correcoes', 'espelho', 'banco'].includes(k)) : abas0;
   if (pre && !abas.some(([k]) => k === UI.aba)) UI.aba = 'correcoes';
   const top = `<div class="top"><div><h1>Ponto</h1><div class="sub">${gere ? 'Presença, atrasos, faltas, correções e justificativas.' : ctx.perfil.perfil === 'lider' ? 'Ponto da sua equipe: ajuste batidas e decida as correções pedidas.' : 'Acompanhamento da presença.'} · ${nomeMes(mes)}</div></div>
@@ -400,17 +400,37 @@ function abaCorrecoes() {
 }
 
 /* multas de atraso: geradas sozinhas a partir do 3º atraso do mês (o 2º gera advertência automática) */
+// pendências que eu decido: advertência (suporte, STO ou head da equipe; não a própria) e multa (só suporte e STO)
+const decidoEu = (x) => x.status === 'pendente' && (x.tipo === 'advertencia' ? x.perfil_id !== G.ctx.perfil.id || G.ctx.perfil.perfil === 'admin' : G.gere);
 function abaMultas() {
-  const { ATR, P, cfg } = G, nome = (id) => P.find((p) => p.id === id)?.nome || '—';
-  const pend = ATR.filter((x) => x.tipo === 'multa' && x.status === 'pendente'), dec = ATR.filter((x) => !(x.tipo === 'multa' && x.status === 'pendente'));
+  const { ATR, P, cfg, gere } = G, nome = (id) => P.find((p) => p.id === id)?.nome || '—', eu = G.ctx.perfil;
+  const pendAdv = ATR.filter((x) => x.tipo === 'advertencia' && x.status === 'pendente');
+  const pend = gere ? ATR.filter((x) => x.tipo === 'multa' && x.status === 'pendente') : [], dec = ATR.filter((x) => x.status !== 'pendente' && (gere || x.tipo === 'advertencia'));
+  const podeAdv = (x) => x.perfil_id !== eu.id || eu.perfil === 'admin';
   const v = (x) => x.valor != null ? 'R$ ' + (+x.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '<span class="mut">valor a definir</span>';
-  const st = { enviada: ['advertência enviada', 'yl'], aprovada: ['multa aprovada', 'co'], justificada: ['justificada', 'ln'] };
-  return `<div class="card mb"><div class="row mb" style="flex-wrap:wrap;gap:8px"><h2 style="margin:0">Multas de atraso para decidir</h2><span class="sp"></span>
+  const st = { enviada: ['advertência aplicada', 'yl'], aprovada: ['multa aprovada', 'co'], justificada: ['justificada', 'ln'] };
+  const advCard = `<div class="card mb"><h2>Advertências para decidir</h2><p class="sm mut" style="margin-top:0">O 2º atraso do mês fica aqui até alguém decidir: aplique (vira ocorrência e a pessoa é avisada) ou justifique (não aplica). ${gere ? 'O head da equipe também pode decidir.' : 'O suporte também pode decidir.'}</p>
+    ${pendAdv.length ? `<div class="list">${pendAdv.map((x) => `<div class="li"><span class="dot"></span><div class="tx"><b class="sm">${esc(nome(x.perfil_id))} · 2º atraso</b><div class="sm mut">${curta(x.dia)} · ${x.minutos} min de atraso</div></div>${podeAdv(x) ? `<button class="btn s p" data-paok="${x.id}">Aplicar</button><button class="btn s" data-pajus="${x.id}">Justificar</button>` : '<span class="sm mut">outra pessoa decide</span>'}</div>`).join('')}</div>` : '<div class="empty">Nenhuma advertência para decidir.</div>'}</div>`;
+  if (!gere) return advCard + decididas();
+  function decididas() { return dec.length ? `<div class="card"><h2>Decididas no mês</h2><div class="list">${dec.map((x) => `<div class="li"><div class="tx"><b class="sm">${esc(nome(x.perfil_id))} · ${x.ordem}º atraso · ${curta(x.dia)}</b><div class="sm mut">${x.minutos} min${x.motivo ? ' · ' + esc(x.motivo) : ''}</div></div>${x.status === 'aprovada' ? `<b>${v(x)}</b>` : ''}<span class="tag ${st[x.status][1]}">${st[x.status][0]}</span>${x.tipo === 'advertencia' && x.status === 'enviada' && podeAdv(x) ? `<button class="btn s" data-pajus="${x.id}" title="Retira a advertência e apaga a ocorrência">Justificar e apagar</button>` : ''}</div>`).join('')}</div></div>` : ''; }
+  return advCard + `<div class="card mb"><div class="row mb" style="flex-wrap:wrap;gap:8px"><h2 style="margin:0">Multas de atraso para decidir</h2><span class="sp"></span>
       <div class="row" style="gap:6px"><label class="sm" for="pmvv">Valor padrão (R$)</label><input id="pmvv" inputmode="decimal" style="width:90px" value="${cfg.multa_atraso != null ? String(cfg.multa_atraso).replace('.', ',') : ''}" placeholder="0,00"><button type="button" class="btn s" id="pmvs">Salvar</button></div></div>
-    <p class="sm mut" style="margin-top:0">O 2º atraso do mês gera advertência automática para a pessoa. Do 3º em diante, a multa aparece aqui: aprove (vai para a folha) ou justifique (exceção à regra). Dia com justificativa (atestado, folga…) não conta.</p>
+    <p class="sm mut" style="margin-top:0">Do 3º atraso do mês em diante, a multa aparece aqui: aprove (vai para a folha) ou justifique (exceção à regra). Dia com justificativa (atestado, folga…) não conta.</p>
     ${pend.length ? `<div class="list">${pend.map((x) => `<div class="li"><span class="dot"></span><div class="tx"><b class="sm">${esc(nome(x.perfil_id))} · ${x.ordem}º atraso</b><div class="sm mut">${curta(x.dia)} · ${x.minutos} min de atraso</div></div>
       <b>${v(x)}</b><button class="btn s p" data-pmok="${x.id}">Aprovar</button><button class="btn s" data-pmjus="${x.id}">Justificar</button></div>`).join('')}</div>` : '<div class="empty">Nenhuma multa de atraso para decidir.</div>'}</div>
-    ${dec.length ? `<div class="card"><h2>Decididas no mês</h2><div class="list">${dec.map((x) => `<div class="li"><div class="tx"><b class="sm">${esc(nome(x.perfil_id))} · ${x.ordem}º atraso · ${curta(x.dia)}</b><div class="sm mut">${x.minutos} min${x.motivo ? ' · ' + esc(x.motivo) : ''}</div></div>${x.status === 'aprovada' ? `<b>${v(x)}</b>` : ''}<span class="tag ${st[x.status][1]}">${st[x.status][0]}</span></div>`).join('')}</div></div>` : ''}`;
+    ${decididas()}`;
+}
+function formAdv(x, render, aplicar) {
+  const nome = G.P.find((p) => p.id === x.perfil_id)?.nome || '', ja = x.status === 'enviada';
+  modal(`<h2>${aplicar ? 'Aplicar advertência' : ja ? 'Justificar e apagar advertência' : 'Justificar atraso'} · ${esc(nome)}</h2><p class="sm">2º atraso no mês · ${curta(x.dia)} · ${x.minutos} min</p><form class="form" id="fpad">
+    ${aplicar ? '<p class="sm mut">Vira ocorrência administrativa (advertência escrita) e a pessoa é avisada.</p>' : `<label class="f">Por que não aplicar? (exceção)<input id="padm" maxlength="200" required></label>${ja ? '<p class="sm mut">A ocorrência é apagada e a pessoa é avisada de que a advertência foi retirada.</p>' : ''}`}
+    <div class="err" id="paderr"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">${aplicar ? 'Aplicar' : 'Justificar'}</button></div></form>`);
+  $('#fpad').onsubmit = async (ev) => {
+    ev.preventDefault(); const b = ev.submitter; if (b) b.disabled = true;
+    const { error } = await sb.rpc('decidir_advertencia_atraso', { p_id: x.id, p_aplicar: aplicar, p_motivo: aplicar ? null : $('#padm').value.trim() });
+    if (error) { if (b) b.disabled = false; return ($('#paderr').textContent = error.message); }
+    closeM(); toast(aplicar ? 'Advertência aplicada.' : ja ? 'Advertência retirada.' : 'Atraso justificado.'); render();
+  };
 }
 function formMulta(x, render, aprovar) {
   const nome = G.P.find((p) => p.id === x.perfil_id)?.nome || '';
@@ -547,10 +567,11 @@ export function acoesPonto(e, ctx, render) {
   const a = e.target.closest('[data-pga]'); if (a) { UI.aba = a.dataset.pga; closeM(); return render(); }
   const v = e.target.closest('[data-pgver]'); if (v) { UI.pessoa = v.dataset.pgver; UI.aba = 'espelho'; return render(); }
   if (e.target.closest('#pgimp')) { const p = G.P.find((x) => x.id === UI.pessoa); return imprimirEspelho(p.nome, G.mes, G.AN[p.id], G.cfg); }
-  if (!G?.gere && !e.target.closest('[data-pgdec],[data-atest]') && !(G?.ajusta && e.target.closest('[data-pglanc]')) && !(G?.just && e.target.closest('[data-pgjust],[data-pgjdel]'))) return;
+  if (!G?.gere && !e.target.closest('[data-pgdec],[data-atest],[data-paok],[data-pajus]') && !(G?.ajusta && e.target.closest('[data-pglanc]')) && !(G?.just && e.target.closest('[data-pgjust],[data-pgjdel]'))) return;
   const at = e.target.closest('[data-atest]'); if (at) return abrirAtestado(at.dataset.atest);
   if (e.target.closest('#pmvs')) { const t = $('#pmvv').value.trim(), v = t ? +t.replace(/\./g, '').replace(',', '.') : null; if (t && !(v >= 0)) return toast('Confira o valor.');
     sb.rpc('definir_multa_atraso', { p_valor: v }).then(({ error }) => { if (error) return toast(error.message); toast('Valor da multa salvo.'); render(); }); return; }
+  const aok = e.target.closest('[data-paok],[data-pajus]'); if (aok) { const id = +(aok.dataset.paok || aok.dataset.pajus); return formAdv(G.ATR.find((x) => x.id === id), render, !!aok.dataset.paok); }
   const mok = e.target.closest('[data-pmok],[data-pmjus]'); if (mok) { const id = +(mok.dataset.pmok || mok.dataset.pmjus); return formMulta(G.ATR.find((x) => x.id === id), render, !!mok.dataset.pmok); }
   const j = e.target.closest('[data-pgjust]'); if (j) return formJust(j.dataset.pgjust, render, (j.dataset.pgdias || '').split(',').filter(Boolean));
   const m = e.target.closest('[data-pgmed]'); if (m) { const [i, med] = m.dataset.pgmed.split('|'); return formMedida(calcularAlertas()[+i], med, render); }
