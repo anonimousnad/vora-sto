@@ -158,11 +158,13 @@ function form(ctx, render, o, tipoIni) {
     const a = tipo === 'administrativa', mot = $('#omot').value === 'Outro' ? ($('#omoto').value.trim() || 'Outro') : $('#omot').value;
     const desconto = (() => { const t = $('#odes').value.trim(); if (!t) return null; const n = +t.replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'); return isNaN(n) || n <= 0 ? null : Math.round(n * 100) / 100; })();
     if (temMulta() && !desconto) return ($('#oerr2').textContent = 'Informe o valor da multa.');
+    const bt = ev.submitter || $('#foc .foot .btn.p'); if (bt.disabled) return; bt.disabled = true; bt.textContent = NOVOS.length ? `Enviando ${NOVOS.length === 1 ? 'a ligação' : NOVOS.length + ' ligações'}…` : 'Salvando…';
+    const solta = () => { bt.disabled = false; bt.textContent = 'Salvar'; };
     const x = { tipo, agente_id: $('#oag').value, data_auditoria: $('#oaud').value, descricao: $('#odesc').value, observacao: $('#oobs').value, providencia: $('#oprov').value || null, aplicacao_responsavel: $('#oatr').value, desconto,
       cliente: a ? null : $('#ocli').value.trim() || null, data_ligacao: a ? null : $('#olig').value || null, erro_id: a ? null : +$('#oerr').value, motivo: a ? mot : null };
     if (o && o.providencia !== x.providencia) { x.aplicada_em = null; x.aplicada_por = null; }
     const r = o ? await sb.from('ocorrencias').update(x).eq('id', o.id).select('id').single() : await sb.from('ocorrencias').insert({ ...x, criado_por: ctx.perfil.id }).select('id').single();
-    if (r.error) return ($('#oerr2').textContent = r.error.message);
+    if (r.error) { solta(); return ($('#oerr2').textContent = r.error.message); }
     // arquivos: mantém os que ficaram, sobe os novos e apaga os que foram tirados
     if (NOVOS.length || TIRAR.size) {
       const ficam = o ? arquivosDe(o).filter((pth) => !TIRAR.has(pth)) : [], falhas = [];
@@ -174,9 +176,10 @@ function form(ctx, render, o, tipoIni) {
       }
       await sb.from('ocorrencias').update({ audios: ficam, audio_path: null }).eq('id', r.data.id);
       if (TIRAR.size) await sb.storage.from('audios').remove([...TIRAR]);
-      if (falhas.length) toast(`Ocorrência salva, mas ${falhas.length === 1 ? 'um arquivo não subiu' : falhas.length + ' arquivos não subiram'}: ${falhas.join(', ')}`);
+      if (falhas.length) toast(`Ocorrência salva, mas ${falhas.length === 1 ? 'este arquivo não subiu' : 'estes arquivos não subiram'}: ${falhas.join(', ')}. Abra a ocorrência e adicione de novo.`);
+      var anexos = NOVOS.length - falhas.length;
     }
-    closeM(); UI.open[x.agente_id] = true; if (ctx.rota === 'qualidade') UI.team = AG(x.agente_id)?.eq || UI.team; await render(); toast('Ocorrência salva.');
+    closeM(); UI.open[x.agente_id] = true; if (ctx.rota === 'qualidade') UI.team = AG(x.agente_id)?.eq || UI.team; await render(); if (!(typeof anexos === 'number' && NOVOS.length > anexos)) toast(typeof anexos === 'number' && anexos ? `Ocorrência salva com ${anexos === 1 ? '1 ligação nova' : anexos + ' ligações novas'}.` : 'Ocorrência salva.');
   });
 }
 
