@@ -1502,3 +1502,13 @@ details.km .kmm .km-perigo{color:var(--co,#e5533c)}
 .acchip.aj{font-weight:600;box-shadow:inset 0 0 0 1px currentColor}
 .acchip:hover{filter:brightness(.96)}
 .li.on{outline:2px solid var(--co);outline-offset:-2px;border-radius:8px}
+
+/* Feed de avisos */
+.feedw{max-width:760px;display:flex;flex-direction:column;gap:12px}
+.feedc{margin:0}
+.feedc.imp{border-left:4px solid var(--co)}
+.feedc.venc{opacity:.55}
+.feedc header .av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--sf2);font-size:12px;font-weight:600;flex:0 0 auto}
+.feedt{margin:12px 0 6px;font-size:17px}
+.feedx{line-height:1.55;overflow-wrap:anywhere}
+.feedx a{color:var(--cot)}

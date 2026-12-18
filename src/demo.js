@@ -24,6 +24,8 @@ async function base() {
   gerarPonto(p);
   // controle de acessos: perfis fictícios e um pedido aguardando (para a tela da diretoria)
   DB.acessos_area = []; DB.acessos_log = []; DB.acessos_pedidos = [];
+  DB.feed_avisos = [{ id: 'fa1', titulo: 'Confraternização de fim de ano', texto: 'Sexta, 20/12, depois do expediente. Confirmem presença com o head da equipe.', importante: false, fixado: true, ate: null, criado_por: 'x1', autor_nome: 'Suporte Exemplo', autor_rotulo: 'Suporte', criado_em: new Date(Date.now() - 864e5).toISOString() },
+    { id: 'fa2', titulo: 'Novo horário de sábado', texto: 'A partir deste sábado a entrada é às 9h.', importante: true, fixado: false, ate: null, criado_por: 'x2', autor_nome: 'STO Exemplo', autor_rotulo: 'STO', criado_em: new Date(Date.now() - 2 * 36e5).toISOString() }];
   if (p === 'diretoria') {
     DB.perfis.push({ id: 'pa1', nome: 'STO Exemplo', perfil: 'admin', ativo: true }, { id: 'pa2', nome: 'Suporte Exemplo', perfil: 'suporte', ativo: true }, { id: 'pa3', nome: 'Head Exemplo', perfil: 'lider', ativo: true });
     DB.acessos_pedidos = [{ id: 1, perfil_id: 'pa1', area: 'funcionarios', motivo: 'Conferir o salário proporcional de dezembro.', status: 'pendente', criado_em: new Date(Date.now() - 36e5).toISOString() }];
@@ -368,6 +370,7 @@ export async function demoFetch(entrada, init = {}) {
     for (const r0 of lista) {
       const r = { id: crypto.randomUUID(), criado_em: new Date().toISOString(), ...r0 };
       if (m[2] === 'tarefas') { r.criado_por ||= UID; r.status ||= 'afazer'; }
+      if (m[2] === 'feed_avisos') Object.assign(r, { criado_por: UID, autor_nome: 'Demonstração', autor_rotulo: { admin: 'STO', suporte: 'Suporte', lider: 'Head', diretoria: 'Diretoria' }[demoAtivo()] || '' });
       if (m[2] === 'inv_itens' && !r.codigo) r.codigo = r.responsavel ? r.responsavel : `${r.prefixo}-${String(T.filter((x) => /^[A-Z]+-\d+$/.test(x.codigo || '') && x.codigo.startsWith(r.prefixo + '-')).length + 1).padStart(4, '0')}`;
       const chave = q.onConflict ? q.onConflict.split(',') : pref.includes('resolution') ? ['id'] : null;
       const ex = chave && T.find((x) => chave.every((k) => String(x[k]) === String(r[k])));
