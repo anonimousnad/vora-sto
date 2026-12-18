@@ -192,6 +192,13 @@ function rpc(nome, b) {
       localStorage.setItem('sto.demo.relampago', JSON.stringify(r)); return r.id; }
     case 'relampago_encerrar': { try { const r = JSON.parse(localStorage.getItem('sto.demo.relampago') || 'null'); if (r) { r.fim = new Date().toISOString(); localStorage.setItem('sto.demo.relampago', JSON.stringify(r)); } } catch { /* ok */ } return null; }
     case 'relampago_apurar': return 0;
+    case 'ranking_semana_ver': { const hoje = new Date().toLocaleDateString('sv'), d = new Date(hoje + 'T12:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+      const seg = d.toLocaleDateString('sv'), m0 = hoje.slice(0, 8) + '01', ini = seg < m0 ? m0 : seg; const f = new Date(seg + 'T12:00'); f.setDate(f.getDate() + 6); const fimS = f.toLocaleDateString('sv');
+      const ult = new Date(+hoje.slice(0, 4), +hoje.slice(5, 7), 0).toLocaleDateString('sv'), fim = fimS > ult ? ult : fimS; const c = {};
+      for (const r of tab('resultados_contas').filter((r) => r.agente_id && r.data >= ini && r.data <= fim)) { const x = (c[r.agente_id] ||= { q: 0, v: 0 }); x.q++; x.v += +r.faturamento || 0; }
+      const meu = tab('perfis').find((x) => x.id === UID)?.agente_id;
+      return Object.entries(c).sort((a, b) => b[1].q - a[1].q || b[1].v - a[1].v).map(([id, x], i) => { const a = tab('agentes').find((y) => y.id === id) || {};
+        return { pos: i + 1, agente_id: id, nome: a.nome || '—', equipe: tab('equipes').find((e) => e.id === a.equipe_id)?.nome || '', contas: x.q, eu: id === meu, ini, fim }; }); }
     case 'tarefas_gerar': { const hoje = new Date().toLocaleDateString('sv'), d = new Date(hoje + 'T12:00'), dow = d.getDay() || 7, ult = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); let n = 0;
       for (const m of tab('tarefas').filter((x) => x.recorrencia && !x.recorrencia.pausada)) {
         const bate = m.recorrencia.tipo === 'mensal' ? m.recorrencia.dias.some((x) => Math.min(+x, ult) === d.getDate()) : m.recorrencia.dias.map(Number).includes(dow);

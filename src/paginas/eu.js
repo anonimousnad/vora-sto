@@ -6,7 +6,7 @@ import { sb } from '../sb.js';
 import { vigentes, comissoesExtras, planoAgente, rotuloFaixa } from '../calculo.js';
 import { blocoPagamento } from './pagamento.js';
 import { pote } from './pote.js';
-import { $, esc, ini, hm, MES, today, fdy, toast, modal, closeM, lembrar } from '../ui.js';
+import { $, esc, ini, hm, MES, today, fd, fdy, toast, modal, closeM, lembrar } from '../ui.js';
 import { cardDatasOuro } from '../datasouro.js';
 
 const UI = lembrar('eu', { ag: null, mes: null, calc: '', calcN: '', fb: null }, ['ag', 'mes']);
@@ -169,11 +169,34 @@ export function acoesEu(e, ctx, render) {
 /* resumo simples da equipe e do pote de ouro para o agente */
 export async function paginaMinhaEquipe() {
   const hoje = today(); UI.mes ||= hoje.slice(0, 7);
-  const corpo = await minhaEquipe(hoje);
+  const [corpo, ranking] = await Promise.all([minhaEquipe(hoje), rankingSemana()]);
   // datas de ouro do mês (todas as contas da empresa): em que dias entraram os leads que mais viraram contas
   const { data: CR } = await sb.from('resultados_contas').select('criacao, faturamento').eq('mes', `${UI.mes}-01`).not('criacao', 'is', null).limit(5000);
   const ouro = cardDatasOuro(CR || [], { sub: `${MES[+UI.mes.slice(5) - 1].toLowerCase()} de ${UI.mes.slice(0, 4)}`, classe: 'mb' });
-  return `<div class="top"><div><h1>Equipe</h1><div class="sub">Resultado da sua equipe no mês e o pote de ouro da semana.</div></div></div>${ouro}${corpo || '<div class="card"><div class="empty">Sem resultado da equipe ainda neste mês.</div></div>'}`;
+  return `<div class="top"><div><h1>Equipe</h1><div class="sub">Ranking da semana, resultado da sua equipe no mês e o pote de ouro da semana.</div></div></div>${ranking}${ouro}${corpo || '<div class="card"><div class="empty">Sem resultado da equipe ainda neste mês.</div></div>'}`;
+}
+
+// ranking da semana (todos os agentes): pódio, lista e a posição de quem está vendo
+async function rankingSemana() {
+  const { data, error } = await sb.rpc('ranking_semana_ver').then((r) => r, () => ({ error: true }));
+  if (error) return '';
+  const L = data || [], eu = L.find((x) => x.eu), sem = L[0] ? `${fd(L[0].ini)} a ${fd(L[0].fim)}` : '';
+  const ct = (n) => `${n} ${n === 1 ? 'conta' : 'contas'}`;
+  if (!L.length) return `<div class="card mb"><h2>Ranking da semana</h2><p class="sm mut" style="margin:0">Ainda não entrou conta nesta semana. O ranking começa com a primeira conta.</p></div>`;
+  const deg = (x, k) => x ? `<div class="rkd rk${k} ${x.eu ? 'eu' : ''}">${k === 1 && x.contas >= 4 ? '<span class="rkrei">Rei da semana</span>' : ''}<span class="rkn">${k}º</span><b>${esc(x.nome)}${x.eu ? ' (você)' : ''}</b><small>${esc(x.equipe || '')}</small><span class="rkc">${ct(x.contas)}</span><i></i></div>` : '<div class="rkd vazio"></div>';
+  let msg = '';
+  if (eu) {
+    const alvo = eu.pos > 3 ? L[2] : eu.pos > 1 ? L[0] : null;
+    msg = eu.pos === 1 ? `Você está em <b>1º lugar</b> com ${ct(eu.contas)}${eu.contas < 4 ? `. Com 4 contas você vira o Rei da semana.` : '. Segure a posição até domingo.'}`
+      : `Você está em <b>${eu.pos}º lugar</b> com ${ct(eu.contas)}. ${alvo.contas - eu.contas === 0 ? `Empatado em contas com o ${eu.pos > 3 ? '3º' : '1º'}: uma conta a mais e você passa.` : `Faltam ${ct(alvo.contas - eu.contas + 1)} para passar o ${eu.pos > 3 ? '3º lugar e entrar no pódio' : '1º lugar'}.`}`;
+  }
+  const resto = L.slice(3, 10);
+  if (eu && eu.pos > 10) resto.push(eu);
+  return `<div class="card mb"><div class="row" style="justify-content:space-between;align-items:baseline"><h2>Ranking da semana</h2><span class="sm mut">${sem}</span></div>
+    <div class="rkp">${deg(L[1], 2)}${deg(L[0], 1)}${deg(L[2], 3)}</div>
+    ${msg ? `<p class="rkmsg">${msg}</p>` : '<p class="rkmsg">Você ainda não tem conta nesta semana. Uma conta já coloca você no ranking.</p>'}
+    ${resto.length ? `<div class="rkl">${resto.map((x) => `<div class="rkli ${x.eu ? 'eu' : ''}"><span>${x.pos}º</span><b>${esc(x.nome)}${x.eu ? ' (você)' : ''}</b><small>${esc(x.equipe || '')}</small><span>${ct(x.contas)}</span></div>`).join('')}</div>` : ''}
+    <p class="sm mut" style="margin:10px 0 0">Semana de segunda a domingo. Empate em contas desempata pelo faturamento. Rei da semana: 1º lugar com pelo menos 4 contas.</p></div>`;
 }
 
 async function minhaEquipe(hoje) {
