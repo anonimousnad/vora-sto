@@ -7,11 +7,12 @@
 import { sb } from '../sb.js';
 import { demoAtivo } from '../demo.js';
 import * as SV from './chatsrv.js';
+import * as LIG from './chatlig.js';
 import { esc, toast, modal, closeM } from '../ui.js';
 
 const K = 'sto.demo.chat2';
 const GEST = ['admin', 'lider', 'diretoria', 'suporte'];          // criam grupos
-const P1 = ['admin', 'lider', 'diretoria'], P2 = ['Head'];
+const P1 = ['lider', 'diretoria'], P2 = ['Head', 'Diretoria'];
 const EXP = [[0, 'Desligado'], [60e3, '1 minuto (teste)'], [864e5, '24 horas'], [1728e5, '48 horas']];
 const ST = { disponivel: ['Ativo agora', '#31A24C'], ocupado: ['Ocupado', '#E0A100'], ligacao: ['Em ligação', '#E41E3F'], ausente: ['Ausente', '#9A97A3'] };
 const TEMAS = [['coral', 'Coral VORA', '#FF5A3C', '#FF8A5B'], ['azul', 'Azul', '#0A7CFF', '#A033FF'], ['verde', 'Verde', '#0FA968', '#43C59E'], ['roxo', 'Roxo', '#7B2FF7', '#F107A3'], ['grafite', 'Grafite', '#2A2A35', '#55556A'], ['sol', 'Pôr do sol', '#FF7A00', '#FFB800']];
@@ -226,7 +227,7 @@ export function iniciarChat(ctx) {
   CTX = ctx; if (pronto) return pronto.then(() => { selo(); });
   pronto = (async () => {
     await carregar();
-    if (REAL) { vistos = new Set(S.msgs.map((m) => m.id)); SV.ouvir(() => recarregar(), (p) => { const c = conv(p.conv); if (!c || p.de === CTX.perfil.id) return; UI.dig = { c: c.id, id: SV.idLocal(p.de) }; desenharTudo(); clearTimeout(UI.tDig); UI.tDig = setTimeout(() => { UI.dig = null; desenharTudo(); }, 3500); }); setInterval(recarregar, 60000); }
+    if (REAL) { vigiarLigacoes(); vistos = new Set(S.msgs.map((m) => m.id)); SV.ouvir(() => recarregar(), (p) => { const c = conv(p.conv); if (!c || p.de === CTX.perfil.id) return; UI.dig = { c: c.id, id: SV.idLocal(p.de) }; desenharTudo(); clearTimeout(UI.tDig); UI.tDig = setTimeout(() => { UI.dig = null; desenharTudo(); }, 3500); }); setInterval(recarregar, 60000); }
     document.addEventListener('click', clique); document.addEventListener('keydown', tecla); document.addEventListener('keydown', escFecha); document.addEventListener('input', digitou); document.addEventListener('change', mudou);
     document.addEventListener('toggle', (e) => { if (e.target.dataset?.sec) UI['ab' + e.target.dataset.sec] = e.target.open; }, true);
     setInterval(() => { const n = S.msgs.length; S.msgs = S.msgs.filter((m) => !m.exp || m.exp > agora()); if (S.msgs.length !== n) { salvar(); desenharTudo(); } }, 1000);
@@ -289,7 +290,7 @@ function cabecalho(c, mini) {
   const o = c.tipo === 'p' ? outro(c) : null, cor = tema(c)[2];
   const sub = c.tipo === 'g' ? `${c.membros.length} participantes` : ST[o.status]?.[0] || '';
   return `<header class="mhead" style="--tc:${cor}">${!mini ? `<button class="mcirc mback" data-a="voltar" title="Voltar">${ico('voltar', 18)}</button>` : ''}<button class="mhn" data-a="${mini ? 'expandir' : 'info'}" data-cv="${c.id}">${avConv(c, mini ? 32 : 40)}<span><b>${esc(nomeConv(c))}${mudo(c) ? ' ' + ico('sinoOff', 14) : ''}</b><small>${sub}${c.exp ? ` · ${ico('tempo', 13)} ${expNome(c.exp)}` : ''}</small></span></button>
-    ${REAL ? '' : `<button class="mic" data-ligar="voz" data-cv="${c.id}" title="Ligação de voz">${I.fone}</button><button class="mic" data-ligar="video" data-cv="${c.id}" title="Chamada de vídeo">${I.video}</button>`}
+    ${podeLigar(c) ? `<button class="mic" data-ligar="voz" data-cv="${c.id}" title="Ligação de voz">${I.fone}</button><button class="mic" data-ligar="video" data-cv="${c.id}" title="Chamada de vídeo">${I.video}</button>` : ''}
     ${mini ? `<button class="mic" data-a="minimizar" data-cv="${c.id}" title="Minimizar">${I.min}</button><button class="mic" data-a="fecharmini" data-cv="${c.id}" title="Fechar">${I.x}</button>` : `<button class="mic" data-a="info" title="Informações">${I.info}</button>`}</header>`;
 }
 function fixadas(c) {
@@ -726,9 +727,121 @@ function pararGravacao(env) {
   g.rec.stop();
 }
 
-/* ---------- chamadas de voz e vídeo (as outras pessoas são simuladas) ---------- */
+/* ---------- chamadas de voz e vídeo ----------
+   Na demonstração as outras pessoas são simuladas. No sistema, por enquanto, só STO e T.I. ligam (entre si). */
+const LIGA = ['admin', 'ti'], PAPEL_LIGA = ['STO', 'T.I.'];
+const usaLigacoes = () => !REAL || LIGA.includes(CTX?.perfil?.perfil);
+function podeLigar(c) {
+  if (!c || !usaLigacoes()) return false;
+  return !REAL || c.membros.filter((x) => x !== 'eu').every((id) => PAPEL_LIGA.includes(pes(id).papel));
+}
+const fmtDur = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+async function abrirReal(c, tipo, id) {
+  chamada = { real: true, id, c, tipo, ps: c.membros.filter((x) => x !== 'eu'), con: {}, ini: null, mic: true, cam: tipo === 'video', st: null, rem: {}, est: {}, els: {}, aud: {}, antes: S.eu.status };
+  const k = chamada;
+  const ov = document.createElement('div'); ov.id = 'mcall'; ov.className = 'mcall'; ov.style.setProperty('--g', grad(c)); document.body.appendChild(ov);
+  let aud = document.getElementById('mcaud'); if (!aud) { aud = document.createElement('div'); aud.id = 'mcaud'; aud.hidden = true; document.body.appendChild(aud); }
+  try { k.st = await navigator.mediaDevices.getUserMedia({ audio: true, video: tipo === 'video' }); }
+  catch { try { k.st = await navigator.mediaDevices.getUserMedia({ audio: true }); k.cam = false; toast('Sem acesso à câmera: a chamada segue só com voz.'); } catch { toast('Sem acesso ao microfone.'); } }
+  ov.addEventListener('click', cliqueChamada); ov.addEventListener('change', (e) => e.stopPropagation());
+  telaChamada();
+  try {
+    k.sala = await LIG.entrarSala({
+      chamadaId: id, eu: CTX.perfil.id, stream: k.st,
+      aoRemoto: (sid, st) => { if (chamada !== k) return; const pid = SV.idLocal(sid); k.rem[pid] = st; k.con[pid] = true; if (!k.ini) k.ini = agora(); telaChamada(true); },
+      aoConectou: (sid) => { if (chamada !== k) return; const pid = SV.idLocal(sid); k.con[pid] = true; if (!k.ini) k.ini = agora(); telaChamada(true); },
+      aoSaiu: (sid) => { if (chamada !== k) return; const pid = SV.idLocal(sid); delete k.rem[pid]; k.con[pid] = false; k.aud[pid]?.remove(); delete k.aud[pid]; delete k.els[pid]; telaChamada(true); },
+      aoEstado: (sid, e) => { if (chamada !== k) return; k.est[SV.idLocal(sid)] = e; telaChamada(true); },
+    });
+    k.sala.estado({ mic: k.mic, cam: k.cam && !!k.st?.getVideoTracks().length, tela: false });
+  } catch (e) { toast(e?.message || 'Não foi possível conectar a ligação.'); return encerrar(); }
+  k.tick = setInterval(() => { if (chamada !== k) return; const t = document.querySelector('#mcall [data-tt]'); if (t) t.textContent = k.ini ? fmtDur(Math.floor((agora() - k.ini) / 1000)) : 'Chamando…'; }, 1000);
+  // ninguém atendeu em 45 s
+  k.espera = setTimeout(() => { if (chamada === k && !k.ini) { toast('Ninguém atendeu.'); encerrar(); } }, 45e3);
+}
+// mídia das outras pessoas: o som fica num lugar fixo (não corta ao redesenhar); o vídeo é preso no quadro da pessoa
+function prenderMidia() {
+  const k = chamada; if (!k?.real) return;
+  const aud = document.getElementById('mcaud');
+  for (const [pid, st] of Object.entries(k.rem)) {
+    if (!k.aud[pid]) { const a = document.createElement('audio'); a.autoplay = true; a.srcObject = st; aud.appendChild(a); a.play().catch(() => {}); k.aud[pid] = a; }
+    else if (k.aud[pid].srcObject !== st) k.aud[pid].srcObject = st;
+    const e = k.est[pid] || {}, vt = (e.cam !== false || e.tela) && st.getVideoTracks().find((t) => t.readyState === 'live' && !t.muted);
+    const lugar = document.querySelector(`#mcall [data-v="${pid}"]`); if (!lugar) continue;
+    lugar.closest('.mct')?.classList.toggle('comv', !!vt);
+    if (!vt) continue;
+    let v = k.els[pid]; if (!v) { v = document.createElement('video'); v.autoplay = true; v.muted = true; v.playsInline = true; k.els[pid] = v; }
+    if (v.srcObject !== st) v.srcObject = st;
+    if (v.parentNode !== lugar) { lugar.appendChild(v); v.play().catch(() => {}); }
+  }
+}
+function cliqueChamada(e) {
+  const b = e.target.closest('button'); if (!b || !chamada) return; const k = chamada;
+  if (b.dataset.cc === 'mic') { k.mic = !k.mic; k.st?.getAudioTracks().forEach((t) => { t.enabled = k.mic; }); k.sala?.estado({ mic: k.mic }); }
+  if (b.dataset.cc === 'cam') {
+    if (k.tipo !== 'video' || !k.st?.getVideoTracks().length) return paraVideo();
+    k.cam = !k.cam; k.st.getVideoTracks().forEach((t) => { t.enabled = k.cam; }); k.sala?.estado({ cam: k.cam });
+  }
+  if (b.dataset.cc === 'fim') return encerrar();
+  if (b.dataset.cc === 'tela') return compartilhar();
+  telaChamada(true);
+}
+/* chamada chegando */
+let tocando = null;
+function somToque() {
+  try {
+    const ac = (somToque.ac ||= new (window.AudioContext || window.webkitAudioContext)()); ac.resume?.();
+    const t0 = ac.currentTime;
+    [[523, 0], [659, 0.18], [784, 0.36]].forEach(([f, d]) => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0.0001, t0 + d); g.gain.exponentialRampToValueAtTime(0.2, t0 + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.3); o.connect(g).connect(ac.destination); o.start(t0 + d); o.stop(t0 + d + 0.32); });
+  } catch { /* sem som */ }
+}
+function fecharToque() { if (!tocando) return; clearInterval(tocando.som); clearTimeout(tocando.fim); tocando.n?.close?.(); document.getElementById('mring')?.remove(); tocando = null; }
+async function chegouChamada(ch) {
+  if (!ch || ch.status !== 'tocando' || chamada?.id === ch.id || tocando?.id === ch.id) return;
+  if (chamada) { LIG.estado(ch.id, 'recusou'); return; }   // já em outra ligação: ocupado
+  const c = conv(ch.conversa_id); if (!c) { await carregar(); }
+  const cv = conv(ch.conversa_id); if (!cv) return;
+  fecharToque();
+  const quem = pes(SV.idLocal(ch.de)), tipo = ch.video ? 'video' : 'voz';
+  tocando = { id: ch.id };
+  const r = document.createElement('div'); r.id = 'mring'; r.className = 'mring';
+  r.innerHTML = `${av(quem, 52, false)}<div class="mringt"><b>${esc(cv.tipo === 'g' ? nomeConv(cv) : quem.nome)}</b><small>${tipo === 'video' ? 'Chamada de vídeo' : 'Ligação de voz'}${cv.tipo === 'g' ? ' · ' + esc(quem.nome) : ''}</small></div>
+    <button class="mrno" data-rg="nao" title="Recusar">${ico('desligar', 22)}</button><button class="mrsim" data-rg="sim" title="Atender">${ico(tipo === 'video' ? 'video' : 'fone', 22)}</button>`;
+  document.body.appendChild(r);
+  r.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-rg]'); if (!b) return; const id = tocando?.id; fecharToque(); if (!id) return;
+    if (b.dataset.rg === 'nao') return LIG.estado(id, 'recusou');
+    const { error } = await LIG.estado(id, 'dentro'); if (error) return toast(error.message);
+    abrirReal(cv, tipo, id);
+  });
+  somToque(); tocando.som = setInterval(somToque, 2200);
+  tocando.fim = setTimeout(fecharToque, 45e3);
+  if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+    try { tocando.n = new Notification(`${quem.nome} está ligando`, { body: tipo === 'video' ? 'Chamada de vídeo' : 'Ligação de voz', tag: 'lig-' + ch.id, requireInteraction: true }); tocando.n.onclick = () => { window.focus(); }; } catch { /* ok */ }
+  }
+}
+async function mudouChamada(t, row) {
+  if (!row) return;
+  if (t === 'part' && row.perfil_id === CTX.perfil.id && row.estado === 'tocando') return chegouChamada(await LIG.chamadaDe(row.chamada_id));
+  if (t === 'part' && chamada?.real && row.chamada_id === chamada.id && row.perfil_id !== CTX.perfil.id && row.estado === 'recusou' && chamada.c.tipo !== 'g' && !chamada.ini) { toast('Ligação recusada.'); return encerrar(true); }
+  if (t === 'cham' && row.status === 'encerrada') {
+    if (tocando?.id === row.id) fecharToque();
+    if (chamada?.real && chamada.id === row.id) encerrar(true);
+  }
+}
+function vigiarLigacoes() {
+  if (!REAL || !usaLigacoes()) return;
+  LIG.ouvirChamadas((t, row) => { mudouChamada(t, row).catch(() => {}); });
+  LIG.tocandoParaMim(CTX.perfil.id).then((l) => l[0] && chegouChamada(l[0])).catch(() => {});
+}
+
 async function ligar(c, tipo) {
   if (!c) return; if (chamada) return toast('Já existe uma chamada em andamento.');
+  if (REAL) {
+    if (!podeLigar(c)) return;
+    let id; try { id = await LIG.ligar(c.id, tipo === 'video'); } catch (e) { return toast(e?.message || 'Não foi possível ligar.'); }
+    return abrirReal(c, tipo, id);
+  }
   const ps = c.membros.filter((x) => x !== 'eu');
   chamada = { c, tipo, ps, con: {}, ini: null, mic: true, cam: tipo === 'video', st: null, antes: S.eu.status };
   S.eu.status = 'ligacao'; salvar();
@@ -751,7 +864,9 @@ async function paraVideo() {
   try {
     const v = await navigator.mediaDevices.getUserMedia({ video: true }); const tr = v.getVideoTracks()[0];
     if (k.st) k.st.addTrack(tr); else k.st = v;
-    k.tipo = 'video'; k.cam = true; k.virouVideo = true; document.getElementById('mcall').dataset.n = ''; toast('A ligação virou chamada de vídeo.'); telaChamada();
+    k.tipo = 'video'; k.cam = true; k.virouVideo = true; document.getElementById('mcall').dataset.n = ''; toast('A ligação virou chamada de vídeo.');
+    if (k.real) { if (!k.tela) k.sala?.video(tr); k.sala?.estado({ cam: true }); LIG.marca(k.id, 'video'); }
+    telaChamada();
   } catch { toast('Sem acesso à câmera.'); }
 }
 // compartilhar a tela (apresentações)
@@ -762,19 +877,23 @@ async function compartilhar() {
   try {
     k.tela = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
     k.tela.getVideoTracks()[0].onended = () => pararTela();
+    if (k.real) { k.sala?.video(k.tela.getVideoTracks()[0]); k.sala?.estado({ tela: true }); LIG.marca(k.id, 'tela'); }
     k.apresentou = true; telaChamada(); toast('Você está apresentando a sua tela.');
   } catch { /* cancelou a escolha */ }
 }
-function pararTela() { const k = chamada; if (!k?.tela) return; k.tela.getTracks().forEach((t) => t.stop()); k.tela = null; telaChamada(); }
-function telaChamada() {
+function pararTela() { const k = chamada; if (!k?.tela) return; k.tela.getTracks().forEach((t) => t.stop()); k.tela = null; if (k.real) { k.sala?.video(k.st?.getVideoTracks()[0] || null); k.sala?.estado({ tela: false }); } telaChamada(); }
+function telaChamada(forcar) {
   const ov = document.getElementById('mcall'); if (!ov || !chamada) return;
   const k = chamada, dur = k.ini ? Math.floor((agora() - k.ini) / 1000) : 0, tt = k.ini ? `${Math.floor(dur / 60)}:${String(dur % 60).padStart(2, '0')}` : 'Chamando…';
-  const fora = S.amigos.filter((x) => !k.ps.includes(x)), temCam = k.tipo === 'video' && k.st?.getVideoTracks().length;
-  const tiles = k.ps.map((id) => `<div class="mct ${k.fala === id && k.con[id] ? 'fala' : ''} ${k.con[id] ? '' : 'esp'}">${av(pes(id), k.tela ? 40 : k.ps.length > 2 ? 72 : 110, false)}<b>${esc(pes(id).nome)}</b><small>${k.con[id] ? (k.tipo === 'video' ? 'câmera desligada (simulado)' : 'conectado') : 'chamando…'}</small></div>`).join('');
+  const fora = k.real ? [] : S.amigos.filter((x) => !k.ps.includes(x)), temCam = k.tipo === 'video' && k.st?.getVideoTracks().length;
+  const tiles = k.ps.map((id) => {
+    const e = (k.est || {})[id] || {}, sub = !k.con[id] ? (k.real && k.ini ? 'fora da ligação' : 'chamando…') : k.real ? (e.tela ? 'apresentando a tela' : e.cam ? '' : 'câmera desligada') : (k.tipo === 'video' ? 'câmera desligada (simulado)' : 'conectado');
+    return `<div class="mct ${k.fala === id && k.con[id] ? 'fala' : ''} ${k.con[id] ? '' : 'esp'} ${e.tela ? 'palco' : ''}">${k.real ? `<div class="mctv" data-v="${id}"></div>` : ''}${av(pes(id), k.tela ? 40 : k.ps.length > 2 ? 72 : 110, false)}<b>${esc(pes(id).nome)}${k.real && e.mic === false ? ` <i class="mcmut">${ico('micOff', 13)}</i>` : ''}</b><small>${sub}</small></div>`;
+  }).join('');
   const chave = `${k.ps.length}|${!!k.tela}|${k.tipo}`;
   if (ov.dataset.n !== chave) {
     ov.dataset.n = chave;
-    ov.innerHTML = `<div class="mctop"><b>${esc(nomeConv(k.c))}</b><span data-tt>${tt}</span><small>${k.tipo === 'video' ? 'Chamada de vídeo' : 'Ligação de voz'} · ${ico('cadeado', 13)} criptografada · demonstração</small></div>
+    ov.innerHTML = `<div class="mctop"><b>${esc(nomeConv(k.c))}</b><span data-tt>${tt}</span><small>${k.tipo === 'video' ? 'Chamada de vídeo' : 'Ligação de voz'} · ${ico('cadeado', 13)} criptografada${k.real ? '' : ' · demonstração'}</small></div>
     ${k.tela ? `<div class="mcpalco"><video data-tela autoplay muted playsinline></video><span class="mcbadge">${ico('tela', 14)} Você está apresentando para ${k.ps.length} pessoa${k.ps.length > 1 ? 's' : ''} <button data-cc="tela">Parar</button></span></div>` : ''}
     <div class="mcgrid ${k.tela ? 'faixa' : ''}" data-grid>${tiles}</div>
     <div class="mcme" data-me>${temCam ? '<video data-cam autoplay muted playsinline></video>' : ''}<span class="mcmeav">${av(pes('eu'), 56, false)}</span><small>Você</small><i class="mcmudo">${ico('micOff', 14)}</i></div>
@@ -782,7 +901,8 @@ function telaChamada() {
     ${fora.length ? `<label class="mcadd" title="Adicionar pessoa">${ico('addPessoa', 24)}<select id="mcadd"><option value="">Adicionar</option>${fora.map((id) => `<option value="${id}">${esc(pes(id).nome)}</option>`).join('')}</select></label>` : ''}<button data-cc="fim" class="fim" title="Encerrar">${ico('desligar', 26)}</button></div>`;
     const vc = ov.querySelector('[data-cam]'); if (vc && k.st) vc.srcObject = k.st;
     const vt = ov.querySelector('[data-tela]'); if (vt && k.tela) vt.srcObject = k.tela;
-  } else { ov.querySelector('[data-grid]').innerHTML = tiles; ov.querySelector('[data-tt]').textContent = tt; }
+  } else if (!k.real || forcar) { ov.querySelector('[data-grid]').innerHTML = tiles; ov.querySelector('[data-tt]').textContent = tt; }
+  if (k.real) prenderMidia();
   const me = ov.querySelector('[data-me]'); me.classList.toggle('semcam', !(temCam && k.cam)); me.classList.toggle('mudo', !k.mic);
   ov.querySelectorAll('.mcbar [data-cc]').forEach((b) => {
     const c = b.dataset.cc;
@@ -791,8 +911,14 @@ function telaChamada() {
     if (c === 'tela') { b.classList.toggle('ativo', !!k.tela); b.innerHTML = ico(k.tela ? 'telaOff' : 'tela', 24); b.title = k.tela ? 'Parar de apresentar' : 'Compartilhar a tela'; }
   });
 }
-function encerrar() {
+function encerrar(deFora) {
   const k = chamada; if (!k) return; chamada = null; clearInterval(k.tm);
+  if (k.real) {
+    clearInterval(k.tick); clearTimeout(k.espera); k.sala?.sair(); if (!deFora) LIG.estado(k.id, 'saiu');
+    k.st?.getTracks().forEach((t) => t.stop()); k.tela?.getTracks().forEach((t) => t.stop());
+    document.getElementById('mcall')?.remove(); document.getElementById('mcaud')?.remove();
+    return recarregar();
+  }
   k.st?.getTracks().forEach((t) => t.stop()); k.tela?.getTracks().forEach((t) => t.stop()); document.getElementById('mcall')?.remove();
   S.eu.status = k.antes === 'ligacao' ? 'disponivel' : k.antes;
   const dur = k.ini ? Math.floor((agora() - k.ini) / 1000) : 0;
