@@ -11,6 +11,7 @@ const brl = (v) => 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { maximumFract
 let CTX = null, A = null, desvio = 0, tick = null, tPoll = null, pronto = false, EQS = null, fimVisto = null;
 
 const solta = () => ['admin', 'suporte'].includes(CTX?.perfil?.perfil);
+const veTopo = () => ['agente', 'closer', 'lider'].includes(CTX?.perfil?.perfil);   // a contagem no topo: agentes, closers e heads
 const agora = () => Date.now() + desvio;
 const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return `${h ? h + ':' + String(m).padStart(2, '0') : m}:${String(s % 60).padStart(2, '0')}`; };
 
@@ -33,7 +34,7 @@ async function buscar() {
   const x = Array.isArray(data) ? data[0] : data;
   if (x?.agora) desvio = new Date(x.agora).getTime() - Date.now();
   const antes = A; A = x?.id ? { ...x, fimMs: new Date(x.fim).getTime() } : null;
-  if (A && (!antes || antes.id !== A.id)) somUmaVez(A);
+  if (A && (!antes || antes.id !== A.id) && (veTopo() || solta())) somUmaVez(A);
   if (!A && antes && agora() >= antes.fimMs - 2000) esgotou(antes);
   desenhar();
   clearInterval(tick); if (A) tick = setInterval(passo, 250);
@@ -66,6 +67,8 @@ function passo() {
 }
 function esgotou(v) {
   if (fimVisto === v.id) return; fimVisto = v.id;
+  if (solta()) { toast('Cronômetro encerrado.'); return; }
+  if (!veTopo()) return;
   const b = document.createElement('div'); b.id = 'relampfim'; b.className = 'relamp acabou';
   b.innerHTML = `<span class="relico">${RELOGIO}</span><div><b>Tempo esgotado!</b><small>Cronômetro encerrado.</small></div>`;
   document.getElementById('relampfim')?.remove(); document.body.appendChild(b);
@@ -74,7 +77,8 @@ function esgotou(v) {
 
 function desenhar() {
   let el = document.getElementById('relamp');
-  if (!A) { el?.remove(); atualizarBotao(); return; }
+  // STO e suporte veem a contagem só no relógio do canto; a faixa no topo é para agentes, closers e heads
+  if (!A || !veTopo()) { el?.remove(); atualizarBotao(); return; }
   const destaque = ['agente', 'closer'].includes(CTX.perfil.perfil);
   if (!el) { el = document.createElement('div'); el.id = 'relamp'; document.body.appendChild(el); }
   el.className = 'relamp' + (destaque ? ' grande' : '');
@@ -133,7 +137,7 @@ async function encerrar() {
   if (!confirm('Encerrar o cronômetro agora? As contas colocadas até este momento continuam valendo.')) return;
   const { error } = await sb.rpc('relampago_encerrar', { p_id: A.id });
   if (error) return toast(error.message);
-  const v = A; A = null; esgotou(v); desenhar(); toast('Cronômetro encerrado.');
+  const v = A; A = null; esgotou(v); desenhar();
 }
 
 /* som: toca uma vez por cronômetro, quando ele é solto (quem abrir a tela no meio da contagem não ouve de novo).
