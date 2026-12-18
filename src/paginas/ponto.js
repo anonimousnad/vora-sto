@@ -3,7 +3,7 @@
    · 6 batidas por dia (entrada, almoço, volta, pausa, volta, saída), cada uma só uma vez e com a hora do servidor.
    · Dia de expediente = dia em que alguém bateu ponto. Quem não bateu e não tem justificativa, faltou.
    · Atraso: qualquer minuto depois do horário. Entrada: 2 por mês tolerados, o 3º gera alerta para advertir ou multar.
-     Almoço (1h) e pausa (10 min) estourados: mais de 2 no mês gera alerta.
+     Almoço (1h) e pausa (10 min) estourados (mais de 2 min a mais): mais de 2 no mês gera alerta e um aviso no mês.
    · Banco de horas: trabalhado − jornada (8h) nos dias com entrada e saída. Não vira hora extra; serve para negociar.
    · Errou a batida? A pessoa pede correção e o suporte decide (a do suporte, outra pessoa do suporte ou a diretoria). */
 import { sb, tudo } from '../sb.js';
@@ -12,7 +12,7 @@ import { curta } from '../datas.js';
 
 export const TIPOS = [['entrada', 'Entrada'], ['almoco_saida', 'Saída para almoço'], ['almoco_volta', 'Volta do almoço'], ['pausa_saida', 'Saída para pausa'], ['pausa_volta', 'Volta da pausa'], ['saida', 'Saída']];
 const CURTO = { entrada: 'Entrada', almoco_saida: 'Almoço', almoco_volta: 'Volta', pausa_saida: 'Pausa', pausa_volta: 'Volta', saida: 'Saída' };
-const PADRAO = { entrada: '10:00', almoco_saida: '13:00', almoco_volta: '14:00', pausa_saida: '17:00', pausa_volta: '17:10', saida: '19:00', almoco_min: 60, pausa_min: 10, jornada_min: 480, jornada_sabado_min: 270, tolerancia_atrasos: 2, tolerancia_pausas: 2 };
+const PADRAO = { entrada: '10:00', almoco_saida: '13:00', almoco_volta: '14:00', pausa_saida: '17:00', pausa_volta: '17:10', saida: '19:00', almoco_min: 60, pausa_min: 10, jornada_min: 480, jornada_sabado_min: 270, tolerancia_atrasos: 2, tolerancia_pausas: 2, tolerancia_pausa_min: 2 };
 const JUST = ['Atestado', 'Férias', 'Folga', 'Feriado', 'Afastamento', 'Falta justificada', 'Falta'];
 // sábado tem horário reduzido: sem pausa (4 batidas) e jornada própria (padrão 9h às 14h com 30 min de almoço = 4h30)
 export const tiposDoDia = (dia) => (dow(dia) === 6 ? TIPOS.filter(([k]) => !k.startsWith('pausa')) : TIPOS);
@@ -101,7 +101,8 @@ export function analisarDia(dia, B, just, expediente, cfg, hoje = today(), perfi
   const ent = m('entrada'), as = m('almoco_saida'), av = m('almoco_volta'), ps = m('pausa_saida'), pv = m('pausa_volta'), sa = m('saida');
   const atraso = ent != null ? Math.max(0, ent - minStr(cfg.entrada)) : 0;
   const alm = as != null && av != null ? av - as : null, pau = ps != null && pv != null ? pv - ps : null;
-  const estAlm = alm != null ? Math.max(0, alm - cfg.almoco_min) : 0, estPau = pau != null ? Math.max(0, pau - cfg.pausa_min) : 0;
+  const folga = cfg.tolerancia_pausa_min ?? 2, est = (v) => (v > folga ? v : 0);   // até 2 min a mais não conta como estouro
+  const estAlm = alm != null ? est(alm - cfg.almoco_min) : 0, estPau = pau != null ? est(pau - cfg.pausa_min) : 0;
   const req = obrigatorias(dia, perfil).length, incompleto = nb < req && dia < hoje;
   let trab = null, saldo = null;
   if (ent != null && sa != null) { trab = sa - ent - (alm ?? cfg.almoco_min) - Math.max(0, (pau ?? cfg.pausa_min) - cfg.pausa_min); saldo = trab - jornadaDo(dia, cfg); }
