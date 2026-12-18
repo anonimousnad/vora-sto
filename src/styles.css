@@ -1432,3 +1432,20 @@ details.km .kmm .km-perigo{color:var(--co,#e5533c)}
 .mring button{width:46px;height:46px;border-radius:50%;border:0;display:grid;place-items:center;color:#fff;cursor:pointer}
 .mrno{background:#E41E3F}.mrsim{background:#31A24C;animation:mpulsa 1.4s infinite}
 @keyframes mringin{from{transform:translateY(16px);opacity:0}to{transform:none;opacity:1}}
+/* tarefas: checklist e repetição */
+.tclc{gap:5px;padding-top:2px}.tclc label{font-size:13px;gap:8px}
+.cl{display:flex;flex-direction:column;gap:6px}
+.clrow{display:flex;align-items:center;gap:8px}.clrow input[type=checkbox]{width:18px;height:18px;flex:none;accent-color:var(--co);margin:0}
+.clrow .clt{flex:1}.clrow input[type=checkbox]:checked+.clt{text-decoration:line-through;color:var(--mut)}
+.clx{border:0;background:none;color:var(--mut);font-size:20px;line-height:1;cursor:pointer;padding:0 4px}.clx:hover{color:var(--co)}
+.seg{display:inline-flex;border:1px solid var(--ln);border-radius:10px;overflow:hidden;align-self:flex-start}
+.seg button{border:0;background:none;padding:7px 14px;font:inherit;font-size:13.5px;color:var(--mut);cursor:pointer}.seg button+button{border-left:1px solid var(--ln)}
+.seg button.on{background:var(--co);color:#fff}
+.tdias{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.tdias[data-rep="mensal"]{display:grid;grid-template-columns:repeat(7,1fr);max-width:340px}.tdias[hidden]{display:none}
+.tdia{min-width:42px;padding:7px 8px;border:1px solid var(--ln);border-radius:9px;background:var(--bg);font:inherit;font-size:13px;cursor:pointer;color:inherit}
+.tdia.on{background:var(--co);border-color:var(--co);color:#fff}
+.trep{display:flex;flex-direction:column}
+.trepl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 0;border-bottom:1px solid var(--ln)}.trepl:last-child{border-bottom:0}
+.trepl.pz{opacity:.6}.trepl .sp{flex:1}
+.f.fcol{display:flex;flex-direction:column;align-items:stretch;gap:6px}

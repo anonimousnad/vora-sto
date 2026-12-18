@@ -47,7 +47,7 @@ export async function conferirAvisos(ctx, contarPagamentos) {
   else if (p.perfil !== 'agente') tq = sb.from('tarefas').select('titulo, prazo').eq('para_perfil', p.id);
   const agora = new Date().toISOString();
   const [tar, lig, pag, ven] = await Promise.all([
-    tq ? tq.gt('criado_em', E.desde).neq('criado_por', p.id).then((r) => r.data || [], () => []) : [],
+    tq ? tq.is('recorrencia', null).gt('criado_em', E.desde).neq('criado_por', p.id).then((r) => r.data || [], () => []) : [],
     ['admin', 'lider', 'agente'].includes(p.perfil) && ctx.rota !== 'ligacoes' ? sb.rpc('ligacoes_novas').then((r) => Number(r.data) || 0, () => 0) : 0,
     contarPagamentos(ctx).catch(() => 0),
     gestor ? sb.rpc('vendas_hoje').then((r) => r.data, () => null) : null,

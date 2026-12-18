@@ -156,7 +156,7 @@ export async function paginaAgente(ctx) {
   else if (FA.aba === 'habilidades') corpo = habC;
   else if (FA.aba === 'feedbacks') corpo = `<div class="card">${FB.length ? FB.map((f) => `<button class="prow fbr" data-fafb="${f.id}"><span class="prt"><b>${esc(f.conteudo?.tipo || f.titulo)}</b><span class="sm mut">${esc(f.titulo || '')} · ${fdy((f.aplicado_em || f.criado_em).slice(0, 10))}</span></span><span class="prv">${stTag(f)}</span></button>`).join('') : '<div class="empty">Nenhum feedback ainda.</div>'}</div>`;
   else if (FA.aba === 'tarefas') {
-    const { data: TK } = await sb.from('tarefas').select('*').eq('agente_id', a.id).order('prazo', { nullsFirst: false });
+    const { data: TK } = await sb.from('tarefas').select('*').eq('agente_id', a.id).is('recorrencia', null).order('prazo', { nullsFirst: false });
     const stT = { afazer: ['A fazer', 'ln'], fazendo: ['Fazendo', 'yl'], feito: ['Feito', 'ok'] };
     corpo = `<div class="card">${(TK || []).length ? TK.map((t) => { const ck = t.checklist || [], ok = ck.filter((c) => c.ok).length, atras = t.status !== 'feito' && t.prazo && t.prazo < hoje;
       return `<div class="prow"><div class="prt"><b>${esc(t.titulo)}</b><span class="sm mut">${t.prazo ? (atras ? '<span style="color:var(--cot)">atrasada · </span>' : '') + 'prazo ' + fdy(t.prazo) : 'sem prazo'}${ck.length ? ` · checklist ${ok}/${ck.length}` : ''}</span></div><div class="prv"><span class="tag ${stT[t.status]?.[1] || ''}">${stT[t.status]?.[0] || t.status}</span></div></div>`; }).join('') : '<div class="empty">Nenhuma tarefa atribuída.</div>'}

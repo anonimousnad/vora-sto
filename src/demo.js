@@ -183,6 +183,12 @@ function rpc(nome, b) {
     case 'decidir_multa_atraso': { const x = tab('ponto_atrasos').find((y) => y.id === b.p_id); if (x) Object.assign(x, { status: b.p_aprovar ? 'aprovada' : 'justificada', valor: b.p_aprovar ? b.p_valor : x.valor, motivo: b.p_motivo }); return null; }
     case 'ti_pessoas': return tab('agentes').filter((a) => a.ativo && ['agente', 'closer'].includes(a.papel)).map((a) => ({ id: a.id, nome: a.nome, papel: a.papel, equipe: (tab('equipes').find((e) => e.id === (a.equipe_id || a.escopo_equipe_id)) || {}).nome || '' }));
     case 'emergencia_definir_chave': return null;
+    case 'tarefas_gerar': { const hoje = new Date().toLocaleDateString('sv'), d = new Date(hoje + 'T12:00'), dow = d.getDay() || 7, ult = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); let n = 0;
+      for (const m of tab('tarefas').filter((x) => x.recorrencia && !x.recorrencia.pausada)) {
+        const bate = m.recorrencia.tipo === 'mensal' ? m.recorrencia.dias.some((x) => Math.min(+x, ult) === d.getDate()) : m.recorrencia.dias.map(Number).includes(dow);
+        if (!bate || tab('tarefas').some((x) => x.modelo_id === m.id && x.prazo === hoje)) continue;
+        tab('tarefas').push({ ...m, id: crypto.randomUUID(), recorrencia: null, modelo_id: m.id, prazo: hoje, status: 'afazer', checklist: (m.checklist || []).map((c) => ({ t: c.t, ok: false })), criado_em: new Date().toISOString(), concluida_em: null }); n++;
+      } return n; }
     // consulta de conversas (Segurança · diretoria), exemplo fictício
     case 'chat_pessoas_todas': return [{ id: 'd1', nome: 'Caio Mendes', papel: 'Agente' }, { id: 'd2', nome: 'Duda Alves', papel: 'Agente' }, { id: 'd3', nome: 'Head Alfa', papel: 'Head' }];
     case 'chat_aud_conversas': { const h = Date.now(); return [
@@ -333,6 +339,7 @@ export async function demoFetch(entrada, init = {}) {
     const lista = Array.isArray(corpo) ? corpo : [corpo], feitos = [];
     for (const r0 of lista) {
       const r = { id: crypto.randomUUID(), criado_em: new Date().toISOString(), ...r0 };
+      if (m[2] === 'tarefas') { r.criado_por ||= UID; r.status ||= 'afazer'; }
       if (m[2] === 'inv_itens' && !r.codigo) r.codigo = r.responsavel ? r.responsavel : `${r.prefixo}-${String(T.filter((x) => /^[A-Z]+-\d+$/.test(x.codigo || '') && x.codigo.startsWith(r.prefixo + '-')).length + 1).padStart(4, '0')}`;
       const chave = q.onConflict ? q.onConflict.split(',') : pref.includes('resolution') ? ['id'] : null;
       const ex = chave && T.find((x) => chave.every((k) => String(x[k]) === String(r[k])));
