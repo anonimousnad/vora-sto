@@ -1472,3 +1472,4 @@ details.km .kmm .km-perigo{color:var(--co,#e5533c)}
 @keyframes relpulsa{0%,100%{box-shadow:0 0 0 0 rgba(255,90,60,.6)}50%{box-shadow:0 0 0 12px rgba(255,90,60,0)}}
 @media(max-width:720px){.relamp{flex-wrap:wrap;justify-content:center;text-align:center}.relamp.grande .relt b{font-size:38px}}
 .relbtn svg{flex:none;display:block}
+.relbtn:not(.on) [data-relt]{display:none}
