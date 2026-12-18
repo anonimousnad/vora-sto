@@ -7,6 +7,7 @@
 import { sb } from '../sb.js';
 import { $, esc, fdy, toast, modal, closeM, lembrar, today } from '../ui.js';
 import { comBloqueio } from './treinamento.js';
+import { mostrarHtml } from '../visor.js';
 
 const UI = lembrar('class', { curso: '', aula: '', aba: 'cursos', acomp: '' }, ['curso', 'aula', 'aba', 'acomp']);
 const CORES = ['#FF5A3C', '#2A2A35', '#2F6B55', '#3B5BA9', '#8A4FBF', '#C8381C', '#B7791F', '#0F766E'];
@@ -233,7 +234,7 @@ async function ligarAula(a, render) {
   } else if (t === 'pdf') await leitorPdf(a, render, on);
   else if (t === 'apresentacao') {
     const f = document.getElementById('vapr');
-    f.srcdoc = comBloqueio(a.html) .replace(/<\/body>/i, `${PROG_SCRIPT}</body>`);
+    mostrarHtml(f, comBloqueio(a.html).replace(/<\/body>/i, `${PROG_SCRIPT}</body>`));
     on(window, 'message', (e) => { if (e.source === f.contentWindow && e.data?.vora === 'progresso') progresso(a, e.data.pct, render); });
     document.getElementById('vtela')?.addEventListener('click', () => f.requestFullscreen?.()?.catch?.(() => {}));
   } else if (t === 'imagem') { const u = await urlArq(a); const im = document.getElementById('vimg'); if (u && im) { im.src = u; progresso(a, 100, render); } }

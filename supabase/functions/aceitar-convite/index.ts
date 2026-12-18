@@ -19,6 +19,17 @@ const emailDe = (login: string) => `${login}@usuarios.vora-sto.app`;
 // sem limite de tamanho: basta 1 número e 1 caractere especial (o login do Supabase ainda pode exigir um mínimo próprio)
 const senhaOk = (p: string) => /\d/.test(p) && /[^A-Za-z0-9À-ú\s]/.test(p);
 
+// senha que já apareceu em vazamentos (Have I Been Pwned): só o início do SHA-1 sai daqui; se o serviço falhar, não bloqueia
+async function vazada(senha: string) {
+  try {
+    const h = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(senha)))).map((x) => x.toString(16).padStart(2, '0')).join('').toUpperCase();
+    const r = await fetch(`https://api.pwnedpasswords.com/range/${h.slice(0, 5)}`, { headers: { 'Add-Padding': 'true' }, signal: AbortSignal.timeout(5000) });
+    if (!r.ok) return false;
+    const fim = h.slice(5);
+    return (await r.text()).split('\n').some((l) => { const [suf, n] = l.trim().split(':'); return suf === fim && Number(n) > 0; });
+  } catch { return false; }
+}
+
 async function sha256(t: string) {
   const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
   return Array.from(new Uint8Array(b)).map((x) => x.toString(16).padStart(2, '0')).join('');
@@ -35,6 +46,7 @@ Deno.serve(async (req) => {
   const senha = String(body.senha || '');
   if (!/^[0-9a-f]{48}$/.test(token)) return json({ erro: 'Link inválido.' }, 400);
   if (!senhaOk(senha)) return json({ erro: 'A senha precisa ter pelo menos 1 número e 1 caractere especial.' }, 400);
+  if (await vazada(senha)) return json({ erro: 'Essa senha já apareceu em vazamentos de dados na internet. Escolha outra.' }, 400);
 
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
     auth: { persistSession: false },

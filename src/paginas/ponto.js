@@ -170,8 +170,8 @@ function imprimirEspelho(nome, mes, P, cfg) {
   <table><thead><tr><th>Dia</th>${TIPOS.map(([, n]) => `<th class="n">${n}</th>`).join('')}<th class="n">Trabalhado</th><th class="n">Saldo</th><th>Situação</th></tr></thead><tbody>
   ${P.dias.map((d) => `<tr${d.atraso ? ' class="atr"' : ''}><td>${WD[dow(d.dia)]} ${curta(d.dia)}</td>${TIPOS.map(([k]) => `<td class="n${k === 'entrada' && d.atraso ? ' atr' : ''}">${d.B[k] ? hSP(d.B[k].hora) + (d.B[k].origem !== 'batida' ? '*' : '') : '—'}</td>`).join('')}<td class="n">${d.trab != null ? fmtMin(d.trab) : '—'}</td><td class="n">${d.saldo != null ? fmtMin(d.saldo, true) : '—'}</td><td${d.atraso ? ' class="atr"' : ''}>${esc(d.st)}${d.atraso ? ` (${d.atraso} min de atraso)` : ''}</td></tr>`).join('')}
   </tbody></table><div class="tot">Banco do mês: <b>${fmtMin(t.saldo, true)}</b> · Atrasos na entrada: <b>${t.atrasos}</b> · Almoço/pausa estourados: <b>${t.estouros}</b> · Faltas: <b>${t.faltas}</b> · * batida corrigida</div>
-  <div class="ass"><div>${esc(nome)}</div><div>VORA · Suporte</div></div><script>window.onload=()=>window.print()<\/script></body></html>`);
-  w.document.close();
+  <div class="ass"><div>${esc(nome)}</div><div>VORA · Suporte</div></div></body></html>`);
+  w.document.close(); w.focus(); setTimeout(() => w.print(), 300);   // o imprimir é chamado daqui: a página impressa não roda script próprio
 }
 
 /* ---------- alerta claro de batida registrada: tela cheia + som + vibração ---------- */
@@ -704,8 +704,8 @@ function imprimirPre(p, A) {
   <table><thead><tr><th>Dia</th><th>Situação</th><th class="n">Horas pagas</th><th>Justificativa</th></tr></thead><tbody>
   ${A.dias.map((d) => `<tr><td>${WD[dow(d.dia)]} ${curta(d.dia)}</td><td>${esc(d.st)}</td><td class="n">${d.trab ? fmtMin(d.min) : '—'}</td><td>${esc(jpTxt(d.jp))}</td></tr>`).join('')}
   </tbody></table><div class="tot">Dias trabalhados: <b>${t.trab}</b> · Horas pagas: <b>${fmtMin(t.min)}</b> · Faltas: <b>${t.faltas}</b> · Atestados: <b>${t.atestados}</b> · Outros motivos: <b>${t.abonos}</b></div>
-  <div class="ass"><div>${esc(p.nome)}</div><div>VORA · STO</div></div><script>window.onload=()=>window.print()<\/script></body></html>`);
-  w.document.close();
+  <div class="ass"><div>${esc(p.nome)}</div><div>VORA · STO</div></div></body></html>`);
+  w.document.close(); w.focus(); setTimeout(() => w.print(), 300);   // o imprimir é chamado daqui: a página impressa não roda script próprio
 }
 
 function acoesPrePonto(e, render) {

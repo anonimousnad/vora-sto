@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<!-- Visor das apresentações e materiais (treinamento e Vora Class). Abre isolado (sandbox, sem acesso ao sistema)
+     e sem acesso à internet: o conteúdo pode ter scripts próprios, mas não envia nem busca dados. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src data: blob: https:; media-src data: blob: https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>VORA</title>
+</head>
+<body style="margin:0;background:#111116">
+<script>
+(function () {
+  addEventListener('message', function ouvir(e) {
+    if (e.source !== parent || !e.data || e.data.vora !== 'html') return;
+    removeEventListener('message', ouvir);
+    document.open(); document.write(String(e.data.html || '')); document.close();
+  });
+  parent.postMessage({ vora: 'visor-pronto' }, '*');
+})();
+</script>
+</body>
+</html>

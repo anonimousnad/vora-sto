@@ -32,12 +32,14 @@ function ligarNovaSenha(ctx) {
     if (s1.length < 8) return ($('#nserr').textContent = 'Use pelo menos 8 caracteres.');
     if (falta) return ($('#nserr').textContent = falta[1] + '.');
     if (s1 !== s2) return ($('#nserr').textContent = 'As senhas não são iguais.');
+    if (await senhaVazada(s1)) return ($('#nserr').textContent = AVISO_VAZADA);
     const { error } = await sb.auth.updateUser({ password: s1 });
     if (error) return ($('#nserr').textContent = /same|different/i.test(error.message) ? 'Escolha uma senha diferente da senha do treinamento.' : error.message);
     await sb.rpc('senha_trocada'); ctx.perfil.trocar_senha = false; toast('Senha criada.'); render();
   });
 }
 import { iniciarTour, tourPendente } from './tour.js';
+import { senhaVazada, AVISO_VAZADA } from './senha.js';
 import { pendenciasMes, faixaPendencias, avisarPendencias, formDiasUteis } from './mesconfig.js';
 import { paginaAcessos, acoesAcessos } from './paginas/acessos.js';
 import { paginaCadastro, acoesCadastro } from './paginas/cadastro.js';
@@ -58,6 +60,9 @@ import { paginaPromocoes, acoesPromocoes } from './paginas/promocoes.js';
 import { paginaPote, acoesPote } from './paginas/pote.js';
 import { paginaRecrutamento, acoesRecrutamento, ativarArrastoRs } from './paginas/recrutamento.js';
 import { conferirAniversario, conferirLider, conferirPote } from './festa.js';
+
+// o sistema não abre dentro de outro site (evita que alguém o coloque escondido numa página para enganar cliques)
+if (window.top !== window.self) { try { window.top.location.replace(window.location.href); } catch { document.documentElement.innerHTML = ''; throw new Error('VORA STO não abre dentro de outra página.'); } }
 import { acoesEvolucao } from './evolucao.js';
 import { paginaMinhaProd, acoesMinhaProd } from './paginas/minhaprod.js';
 import { datasBR } from './datas.js';
@@ -339,7 +344,7 @@ document.addEventListener('submit', async (e) => {
     const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
     const { error } = await sb.auth.signInWithPassword({ email: emailDe(loginDe(nome)), password: senha });
     btn.disabled = false;
-    if (error) { err.textContent = 'Nome ou senha incorretos.'; return; }
+    if (error) { err.textContent = /banned/i.test(error.message || '') || error.code === 'user_banned' ? 'Conta sem acesso ativo. Fale com a administradora do STO.' : 'Nome ou senha incorretos.'; return; }
     await carregarPerfil();
     if (!ctx.perfil) { await sb.auth.signOut(); err.textContent = 'Conta sem acesso ativo. Fale com a administradora do STO.'; return; }
     location.hash = ctx.perfil?.perfil === 'suporte' ? 'painel' : ctx.perfil?.perfil === 'ti' ? 'chamados' : 'resultados'; render();
@@ -354,6 +359,7 @@ document.addEventListener('submit', async (e) => {
     if (!senhaValida(s1)) return (err.textContent = 'A senha ainda não atende aos critérios.');
     if (s1 !== s2) return (err.textContent = 'As senhas não conferem.');
     const btn = f.querySelector('button[type=submit]'); btn.disabled = true; err.textContent = '';
+    if (await senhaVazada(s1)) { btn.disabled = false; return (err.textContent = AVISO_VAZADA); }
     const { data, error } = await sb.functions.invoke('aceitar-convite', { body: { token: f.dataset.token, nome, senha: s1 } });
     let msg = data?.erro;
     if (error && !msg) { try { msg = (await error.context.json()).erro; } catch { msg = 'Não foi possível concluir agora. Tente de novo.'; } }

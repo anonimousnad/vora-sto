@@ -5,6 +5,7 @@
 import { sb } from '../sb.js';
 import { $, esc, fdy, toast, modal, closeM, lembrar, today } from '../ui.js';
 import { telaDinheiro, respostasDinheiro } from './atv_dinheiro.js';
+import { mostrarHtml } from '../visor.js';
 
 const UI = lembrar('treinamento', { aba: 'sec0', turma: '', curso: '' }, ['aba', 'turma', 'curso']);
 const brl = (v) => (+v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -235,7 +236,7 @@ export async function telaApresentacao(id, ctx) {
       <div class="apvcorpo"><iframe id="apvf" title="${esc(m.titulo)}" sandbox="allow-scripts" allow="fullscreen" allowfullscreen></iframe><div class="apvfer" id="apvfer" hidden></div></div></div>`,
     ligar() {
       const f = document.getElementById('apvf');
-      f.srcdoc = comBloqueio(m.html);
+      mostrarHtml(f, comBloqueio(m.html));
       f.addEventListener('load', () => f.focus());
       // links da apresentação para as ferramentas do mesmo treinamento (simulador, cronômetro…)
       // simulador e cronômetro abrem por cima da própria apresentação, na mesma página
@@ -245,7 +246,7 @@ export async function telaApresentacao(id, ctx) {
         if (!fm?.html) return toast('Ferramenta não encontrada neste treinamento.');
         const box = document.getElementById('apvfer');
         box.innerHTML = `<div class="apvfbar"><b>${esc(fm.titulo)}</b><span class="sp"></span><button class="btn s" id="apvfx">Voltar à apresentação</button></div><iframe title="${esc(fm.titulo)}" sandbox="allow-scripts" allow="fullscreen" allowfullscreen></iframe>`;
-        const fi = box.querySelector('iframe'); fi.srcdoc = comBloqueio(fm.html); fi.addEventListener('load', () => fi.focus());
+        const fi = box.querySelector('iframe'); mostrarHtml(fi, comBloqueio(fm.html)); fi.addEventListener('load', () => fi.focus());
         box.hidden = false;
         const fecha = () => { box.hidden = true; box.innerHTML = ''; f.focus(); };
         document.getElementById('apvfx').onclick = fecha;
