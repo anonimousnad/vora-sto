@@ -176,7 +176,7 @@ export async function paginaMinhaEquipe() {
   return `<div class="top"><div><h1>Equipe</h1><div class="sub">Ranking da semana, resultado da sua equipe no mês e o pote de ouro da semana.</div></div></div>${ranking}${ouro}${corpo || '<div class="card"><div class="empty">Sem resultado da equipe ainda neste mês.</div></div>'}`;
 }
 
-// ranking da semana (todos os agentes): pódio, lista e a posição de quem está vendo
+// ranking da semana (todos os agentes): pódio e a posição de quem está vendo
 async function rankingSemana() {
   const { data, error } = await sb.rpc('ranking_semana_ver').then((r) => r, () => ({ error: true }));
   if (error) return '';
@@ -190,12 +190,9 @@ async function rankingSemana() {
     msg = eu.pos === 1 ? `Você está em <b>1º lugar</b> com ${ct(eu.contas)}${eu.contas < 4 ? `. Com 4 contas você vira o Rei da semana.` : '. Segure a posição até domingo.'}`
       : `Você está em <b>${eu.pos}º lugar</b> com ${ct(eu.contas)}. ${alvo.contas - eu.contas === 0 ? `Empatado em contas com o ${eu.pos > 3 ? '3º' : '1º'}: uma conta a mais e você passa.` : `Faltam ${ct(alvo.contas - eu.contas + 1)} para passar o ${eu.pos > 3 ? '3º lugar e entrar no pódio' : '1º lugar'}.`}`;
   }
-  const resto = L.slice(3, 10);
-  if (eu && eu.pos > 10) resto.push(eu);
   return `<div class="card mb"><div class="row" style="justify-content:space-between;align-items:baseline"><h2>Ranking da semana</h2><span class="sm mut">${sem}</span></div>
     <div class="rkp">${deg(L[1], 2)}${deg(L[0], 1)}${deg(L[2], 3)}</div>
     ${msg ? `<p class="rkmsg">${msg}</p>` : '<p class="rkmsg">Você ainda não tem conta nesta semana. Uma conta já coloca você no ranking.</p>'}
-    ${resto.length ? `<div class="rkl">${resto.map((x) => `<div class="rkli ${x.eu ? 'eu' : ''}"><span>${x.pos}º</span><b>${esc(x.nome)}${x.eu ? ' (você)' : ''}</b><small>${esc(x.equipe || '')}</small><span>${ct(x.contas)}</span></div>`).join('')}</div>` : ''}
     <p class="sm mut" style="margin:10px 0 0">Semana de segunda a domingo. Empate em contas desempata pelo faturamento. Rei da semana: 1º lugar com pelo menos 4 contas.</p></div>`;
 }
 
