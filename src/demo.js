@@ -22,6 +22,12 @@ async function base() {
     lideranca_id: p === 'lider' ? 'L1' : null, agente_id: p === 'agente' ? 'a0' : p === 'closer' ? 'c1' : null, candidato_id: p === 'candidato' ? 'eu' : null }];
   if (p === 'lider') DB.funcionarios = (DB.funcionarios || []).filter((f) => f.equipe_id === 'tit');
   gerarPonto(p);
+  // controle de acessos: perfis fictícios e um pedido aguardando (para a tela da diretoria)
+  DB.acessos_area = []; DB.acessos_log = []; DB.acessos_pedidos = [];
+  if (p === 'diretoria') {
+    DB.perfis.push({ id: 'pa1', nome: 'STO Exemplo', perfil: 'admin', ativo: true }, { id: 'pa2', nome: 'Suporte Exemplo', perfil: 'suporte', ativo: true }, { id: 'pa3', nome: 'Head Exemplo', perfil: 'lider', ativo: true });
+    DB.acessos_pedidos = [{ id: 1, perfil_id: 'pa1', area: 'funcionarios', motivo: 'Conferir o salário proporcional de dezembro.', status: 'pendente', criado_em: new Date(Date.now() - 36e5).toISOString() }];
+  }
   // treinamento: materiais de exemplo e uma presença de outro candidato para a ata
   DB.treino_cursos = [{ id: 'cur0', nome: 'Treinamento inicial', secoes: ['Treinamento inicial'], inicial: true, ordem: 0 }, { id: 'cur1', nome: 'Contorno de objeções', descricao: 'Como responder às objeções mais comuns sem perder a venda.', cor: '#FF5A3C', secoes: ['Módulo 1 · Fundamentos', 'Módulo 2 · Na prática'], inicial: false, publicado: true, ordem: 1, quiz_n: 3, obrig_perfis: ['agente', 'closer'], obrig_equipes: [], obrig_pessoas: [], prazo: new Date(Date.now() + 6 * 864e5).toLocaleDateString('sv') }, { id: 'cur2', nome: 'Escuta ativa', descricao: 'Ouvir para entender antes de responder.', cor: '#2F6B55', secoes: ['Aulas'], inicial: false, publicado: true, ordem: 2, quiz_n: 5, obrig_perfis: [], obrig_equipes: [], obrig_pessoas: [] }, { id: 'cur3', nome: 'Fechamento intencional', cor: '#3B5BA9', secoes: ['Aulas'], inicial: false, publicado: false, ordem: 3, quiz_n: 5, obrig_perfis: [], obrig_equipes: [], obrig_pessoas: [] }];
   DB.treino_materiais = [
@@ -181,6 +187,10 @@ function rpc(nome, b) {
     case 'emergencia_tem_chave': return false;
     case 'notificacoes_lidas': return null;
     case 'definir_multa_atraso': return null;
+    case 'minhas_areas': return tab('acessos_area').filter((x) => x.perfil_id === UID);
+    case 'pedir_acesso': { if (!b.p_motivo || b.p_motivo.length < 3) return { __erro: 'Escreva o motivo do pedido.' }; if (tab('acessos_pedidos').some((x) => x.perfil_id === UID && x.area === b.p_area && x.status === 'pendente')) return { __erro: 'Você já tem um pedido aguardando a diretoria para esta área.' }; tab('acessos_pedidos').push({ id: Date.now(), perfil_id: UID, area: b.p_area, motivo: b.p_motivo, status: 'pendente', criado_em: new Date().toISOString() }); return null; }
+    case 'acesso_definir': { DB.acessos_area = tab('acessos_area').filter((x) => !(x.perfil_id === b.p_perfil && x.area === b.p_area)); if (b.p_modo) DB.acessos_area.push({ perfil_id: b.p_perfil, area: b.p_area, modo: b.p_modo, ate: b.p_ate, em: new Date().toISOString() }); tab('acessos_log').unshift({ id: Date.now(), perfil_id: b.p_perfil, area: b.p_area, acao: b.p_modo || 'padrao', ate: b.p_ate, em: new Date().toISOString() }); const x = tab('acessos_pedidos').find((y) => y.id === b.p_pedido); if (x) x.status = 'liberado'; return null; }
+    case 'acesso_recusar': { const x = tab('acessos_pedidos').find((y) => y.id === b.p_pedido); if (x) Object.assign(x, { status: 'recusado', resposta: b.p_resposta }); tab('acessos_log').unshift({ id: Date.now(), perfil_id: x?.perfil_id, area: x?.area, acao: 'recusado', em: new Date().toISOString() }); return null; }
     case 'decidir_advertencia_atraso': { const x = tab('ponto_atrasos').find((y) => y.id === b.p_id); if (!b.p_aplicar && !b.p_motivo) return { __erro: 'Diga o motivo da justificativa.' }; if (x) Object.assign(x, { status: b.p_aplicar ? 'enviada' : 'justificada', motivo: b.p_motivo || null }); return null; }
     case 'decidir_multa_atraso': { const x = tab('ponto_atrasos').find((y) => y.id === b.p_id); if (x) Object.assign(x, { status: b.p_aprovar ? 'aprovada' : 'justificada', valor: b.p_aprovar ? b.p_valor : x.valor, motivo: b.p_motivo }); return null; }
     case 'ti_pessoas': return tab('agentes').filter((a) => a.ativo && ['agente', 'closer'].includes(a.papel)).map((a) => ({ id: a.id, nome: a.nome, papel: a.papel, equipe: (tab('equipes').find((e) => e.id === (a.equipe_id || a.escopo_equipe_id)) || {}).nome || '' }));

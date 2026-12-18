@@ -2,6 +2,7 @@
    Chamados: qualquer pessoa abre (computador, headset, internet, discador, sistema, acesso); o T.I. e o STO assumem e resolvem.
    Acessos e contas (T.I.): link de primeiro acesso, link de nova senha e ativar/desativar contas. Contas do STO e da diretoria
    ficam fora (só o STO mexe nelas). Nomes: sempre o nome no sistema. */
+import { liberada } from './acessos_dir.js';
 import { sb } from '../sb.js';
 import { $, esc, fdy, toast, modal, closeM, lembrar } from '../ui.js';
 
@@ -34,7 +35,8 @@ function controlesStatus() {
 }
 
 export async function paginaChamados(ctx) {
-  ATENDE = ['ti', 'admin', 'financeiro'].includes(ctx.perfil.perfil);
+  // atende: T.I. e financeiro; STO, suporte e heads só se a diretoria liberou "Chamados (atender)"
+  ATENDE = ['ti', 'financeiro'].includes(ctx.perfil.perfil) || liberada(ctx, 'chamados');
   TODOS = ATENDE;
   const [{ data, error }, st] = await Promise.all([sb.from('chamados').select('*').order('criado_em', { ascending: false }).limit(500), sb.from('configuracoes').select('valor').eq('chave', 'ti_status').limit(1)]);
   TIS = st.data?.[0]?.valor || null;

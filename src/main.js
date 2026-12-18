@@ -4,6 +4,7 @@ import { paginaTreinamento, acoesTreinamento, telaApresentacao } from './paginas
 import { paginaClass, acoesClass, posClass } from './paginas/vora_class.js';
 import { paginaChamados, paginaTiAcessos, acoesChamados } from './paginas/chamados.js';
 import { paginaSeguranca, acoesSeguranca } from './paginas/seguranca.js';
+import { paginaPedirAcesso, paginaAcessosDir, acoesAcessosDir, rotasEfetivas, carregarAjustes, esquecerAjustes, areaDaRota, pedirArea, CONTROLADOS } from './paginas/acessos_dir.js';
 import { paginaOcorrenciasTi, acoesOcorrenciasTi } from './paginas/ocorrencias_ti.js';
 import { paginaBoletos, acoesBoletos } from './paginas/boletos.js';
 import { paginaSac, acoesSac } from './paginas/sac.js';
@@ -82,14 +83,14 @@ const ROTAS = [
   ['eu', 'Meu perfil', 'lid'], ['minhaequipe', 'Equipe', 'lid'], ['minhaprod', 'Minha produtividade', 'prod'], ['resultados', 'Dashboard', 'star'], ['financeiro', 'Financeiro', 'rel'], ['head', 'Meu perfil', 'lid'], ['caixa', 'Caixa', 'rel'], ['folha', 'Folha', 'check'], ['confirmacao', 'Confirmação salarial', 'check'], ['promocoes', 'Promoções', 'star'], ['pote', 'Pote de ouro', 'star'], ['painel', 'Resumo', 'painel'], ['produtividade', 'Produtividade', 'prod'],
   ['importacoes', 'Importações', 'imp'], ['feedbacks', 'Feedbacks', 'fb'], ['habilidades', 'Habilidades', 'hab'],
   ['ligacoes', 'Ligações', 'audio'], ['tarefas', 'Tarefas', 'check'], ['meusfeedbacks', 'Feedbacks', 'fb'], ['minhasocorrencias', 'Ocorrências', 'qual'], ['qualidade', 'Qualidade e auditorias', 'qual'], ['recrutamento', 'Recrutamento e treinamento', 'lid'], ['treinamento', 'Treinamento', 'hab'], ['class', 'Vora Class', 'hab'], ['documentos', 'Documentos', 'rel'], ['funcionarios', 'Funcionários', 'lid'], ['agente', 'Agentes', 'lid'], ['inventario', 'Inventário', 'box'], ['ponto', 'Meu ponto', 'clock'], ['pontogestao', 'Ponto', 'clock'],
-  ['relatorios', 'Relatórios', 'rel'], ['configuracoes', 'Configurações', 'cfg'], ['chamados', 'Chamados', 'cfg'], ['tiacessos', 'Acessos e contas', 'lid'], ['seguranca', 'Segurança', 'cfg'], ['ocorti', 'Ocorrências', 'qual'], ['sac', 'SAC', 'fb'], ['boletos', 'Boletos e negados', 'check'],
+  ['relatorios', 'Relatórios', 'rel'], ['configuracoes', 'Configurações', 'cfg'], ['chamados', 'Chamados', 'cfg'], ['tiacessos', 'Acessos e contas', 'lid'], ['seguranca', 'Segurança', 'cfg'], ['acessosdir', 'Acessos', 'lid'], ['pediracesso', 'Pedir acesso', 'lid'], ['ocorti', 'Ocorrências', 'qual'], ['sac', 'SAC', 'fb'], ['boletos', 'Boletos e negados', 'check'],
 ];
 const GRUPOS = [
   ['Ponto', ['ponto', 'pontogestao']],
   ['Resultado', ['eu', 'minhaequipe', 'minhaprod', 'boletos', 'sac', 'resultados', 'pote', 'head', 'painel', 'produtividade']],
   ['Financeiro', ['financeiro', 'caixa', 'folha', 'confirmacao']],
   ['Pessoas', ['feedbacks', 'eu', 'agente', 'tarefas', 'meusfeedbacks', 'minhasocorrencias', 'ligacoes', 'habilidades', 'qualidade', 'recrutamento', 'treinamento', 'class', 'funcionarios']],
-  ['Gestão', ['promocoes', 'documentos', 'inventario', 'importacoes', 'relatorios', 'configuracoes', 'tiacessos', 'chamados', 'seguranca']],
+  ['Gestão', ['promocoes', 'documentos', 'inventario', 'importacoes', 'relatorios', 'configuracoes', 'tiacessos', 'chamados', 'seguranca', 'pediracesso']],
 ];
 // setor financeiro: Promoções fica no bloco Financeiro
 const GRUPOS_FIN = GRUPOS.map(([g, l]) => [g, g === 'Financeiro' ? [...l, 'promocoes'] : l.filter((h) => h !== 'promocoes')]);
@@ -104,7 +105,7 @@ const GRUPOS_GESTAO = [
   ['Desenvolvimento', ['feedbacks', 'qualidade', 'habilidades', 'class']],
   ['Pessoas', ['eu', 'agente', 'funcionarios', 'recrutamento']],
   ['Financeiro', ['financeiro', 'caixa', 'folha', 'confirmacao', 'promocoes']],
-  ['Organização', ['tarefas', 'inventario', 'chamados', 'configuracoes', 'tiacessos', 'seguranca']],
+  ['Organização', ['tarefas', 'inventario', 'chamados', 'configuracoes', 'tiacessos', 'seguranca', 'acessosdir', 'pediracesso']],
 ];
 // telas que viraram abas de outra: some do menu quando a principal está liberada e ganha a faixa de abas no topo
 const FAMILIAS = [
@@ -124,7 +125,8 @@ const grupoFechado = (g) => { try { return localStorage.getItem('sto.menu.' + g)
 
 const AUTO = { tela: Date.now(), rodando: false };   // atualização automática (fim do arquivo)
 export const ctx = { sessao: null, perfil: null, escopo: null, rota: 'login', col: localStorage.getItem('sto.col') === '1' };
-const pode = (r) => !!ctx.perfil && PERFIS[ctx.perfil.perfil]?.rotas.includes(r);
+// rotas do perfil, com os ajustes da diretoria (áreas liberadas ou retiradas)
+const pode = (r) => !!ctx.perfil && rotasEfetivas(ctx.perfil.perfil, ctx.ajustes).includes(r);
 
 /* ---------------- telas de acesso ---------------- */
 const authWrap = (f) => `<div class="auth"><div class="ah">${LOGO(22)}<span>Acesso restrito</span></div><div class="am">${f}</div><div class="af"><span>VORA Group · uso interno</span></div></div>`;
@@ -221,6 +223,8 @@ async function pagina(r) {
   if (r === 'sac') return paginaSac(ctx);
   if (r === 'tiacessos') return paginaTiAcessos(ctx);
   if (r === 'seguranca') return paginaSeguranca(ctx);
+  if (r === 'pediracesso') return paginaPedirAcesso(ctx);
+  if (r === 'acessosdir') return paginaAcessosDir(ctx);
   if (r === 'ocorti') return paginaOcorrenciasTi(ctx);
   if (r === 'documentos') return paginaDocumentos(ctx);
   if (r === 'meusfeedbacks') return paginaMeusFeedbacks(ctx);
@@ -309,8 +313,12 @@ export async function render() {
   ctx.pontoAtivo = await pontoAtivo().catch(() => false);
   await carregarTitulos().catch(() => {});
   const pb = await proximaBatida(ctx).catch(() => null);
+  await carregarAjustes(ctx).catch(() => (ctx.ajustes = []));
   const rotaIni = !rota && pb?.prox && pode('ponto') ? 'ponto' : rota;
-  ctx.rota = pode(rotaIni) ? rotaIni : (PERFIS[ctx.perfil?.perfil]?.rotas[0] || 'resultados');
+  // área sensível sem acesso: vai para Pedir acesso com a área marcada
+  const bloq = !pode(rotaIni) && CONTROLADOS.includes(ctx.perfil.perfil) && areaDaRota(rotaIni);
+  if (bloq) pedirArea(bloq);
+  ctx.rota = pode(rotaIni) ? rotaIni : bloq ? 'pediracesso' : (PERFIS[ctx.perfil?.perfil]?.rotas[0] || 'resultados');
   if (ctx.perfil && rota !== ctx.rota) history.replaceState(null, '', '#' + ctx.rota);
   const mesma = anterior === ctx.rota;
   const y = window.scrollY, ym = document.querySelector('.main')?.scrollTop || 0;
@@ -394,7 +402,7 @@ document.addEventListener('click', async (e) => {
     location.hash = 'admissao?t=' + tk; return;
   }
   if (t.id === 'sair' && demoAtivo()) return sairDemo();
-  if (t.id === 'sair') { esquecerTelas(); await sb.auth.signOut(); ctx.perfil = null; location.hash = 'login'; render(); return; }
+  if (t.id === 'sair') { esquecerTelas(); await sb.auth.signOut(); esquecerAjustes(); ctx.perfil = null; location.hash = 'login'; render(); return; }
   if (t.id === 'colbtn') { ctx.col = !ctx.col; localStorage.setItem('sto.col', ctx.col ? '1' : '0'); document.querySelector('.shell')?.classList.toggle('col', ctx.col); return; }
   if (t.id === 'mopen') { $('#side')?.classList.toggle('open'); return; }
   if (t.dataset.ngrupo) {
@@ -435,7 +443,7 @@ document.addEventListener('click', async (e) => {
   acoesEvolucao(e, render);
   acoesFolha(e, ctx, render);
   acoesCaixa(e, ctx, render); acoesSeguranca(e, ctx, render); acoesOcorrenciasTi(e, ctx, render);
-  acoesPagamento(e, ctx, render);
+  acoesPagamento(e, ctx, render); acoesAcessosDir(e, ctx, render);
 });
 document.addEventListener('change', (e) => { acoesSeguranca(e, ctx, render); acoesTreinamento(e, ctx, render); acoesClass(e, ctx, render); acoesDocumentos(e, ctx, render); acoesCaixa(e, ctx, render); acoesLigacoes(e, ctx, render); acoesHead(e, ctx, render); acoesEu(e, ctx, render); acoesTarefas(e, ctx, render); acoesFinanceiro(e, ctx, render); acoesPromocoes(e, ctx, render); acoesPote(e, ctx, render); acoesRecrutamento(e, ctx, render); acoesFuncionarios(e, ctx, render); acoesFolha(e, ctx, render); acoesProdutividade(e, ctx, render); acoesResultados(e, ctx, render); acoesResumo(e, ctx, render); acoesHabilidades(e, ctx, render); acoesAgente(e, ctx, render); acoesRelatorios(e, ctx, render); acoesInventario(e, ctx, render); acoesMeuPonto(e, ctx, render); acoesPonto(e, ctx, render); });
 // fecha a janela só com clique de verdade no fundo: arrastar para selecionar texto e soltar fora não fecha

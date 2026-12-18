@@ -6,8 +6,10 @@ import { $, esc, toast, modal, closeM, fdt, lembrar } from '../ui.js';
 
 let TEM = false;
 const UI = lembrar('seguranca', { aba: 'emerg', conv: null, q: '', tipo: '', quem: '' }, ['aba', 'tipo', 'quem']);
-const abas = () => `<div class="itabs"><a href="#seguranca" data-sgaba="emerg" class="${UI.aba === 'emerg' ? 'on' : ''}">Emergência</a><a href="#seguranca" data-sgaba="conv" class="${UI.aba === 'conv' ? 'on' : ''}">Conversas</a></div>`;
+const abas = () => G_DIR === false ? '' : `<div class="itabs"><a href="#seguranca" data-sgaba="emerg" class="${UI.aba === 'emerg' ? 'on' : ''}">Emergência</a><a href="#seguranca" data-sgaba="conv" class="${UI.aba === 'conv' ? 'on' : ''}">Conversas</a></div>`;
+let G_DIR = true;
 export async function paginaSeguranca(ctx) {
+  G_DIR = ctx.perfil.perfil === 'diretoria'; if (!G_DIR) UI.aba = 'conv';   // liberado pela diretoria: só a consulta de conversas
   if (UI.aba === 'conv') return `<div class="top"><div><h1>Segurança</h1><div class="sub">Consulta de conversas do chat.</div></div></div>${abas()}${await paginaConversas()}`;
   const { data } = await sb.rpc('emergencia_tem_chave'); TEM = data === true;
   return `<div class="top"><div><h1>Segurança</h1><div class="sub">Chave de segurança e botão de emergência da diretoria.</div></div></div>${abas()}
