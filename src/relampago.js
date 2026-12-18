@@ -6,7 +6,7 @@ import { sb } from './sb.js';
 import { esc, toast, today } from './ui.js';
 import { aviso } from './avisos.js';
 
-const RELOGIO = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2h4"/><path d="M12 2v3"/><circle cx="12" cy="14" r="8"/><path d="M12 14l3-3"/><path d="M18.5 6.5l1.5-1.5"/></svg>';
+const RELOGIO = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2h6"/><path d="M12 2v3"/><circle cx="12" cy="14" r="8"/><path d="M12 14V9.5"/><circle cx="12" cy="14" r="0.6" fill="currentColor"/></svg>';
 const brl = (v) => 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
 let CTX = null, A = null, desvio = 0, tick = null, tPoll = null, pronto = false, EQS = null, fimVisto = null;
 
