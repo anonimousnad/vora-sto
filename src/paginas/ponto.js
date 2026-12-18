@@ -388,11 +388,12 @@ function abaAlertas(alertas) {
 }
 
 function abaCorrecoes() {
+  // o suporte decide também os próprios pedidos (fica registrado quem decidiu); os demais, nunca o próprio
   const { SOL, P } = G, nome = (id) => P.find((p) => p.id === id)?.nome || '—', eu = G.ctx.perfil.id, podeDir = G.ctx.perfil.perfil === 'diretoria';
   const pend = SOL.filter((s) => s.status === 'pendente'), hist = SOL.filter((s) => s.status !== 'pendente').slice(0, 40);
   const item = (s) => `<div class="li"><div class="tx"><b class="sm">${esc(nome(s.perfil_id))} · ${curta(s.dia)} · ${esc(nomeTipo(s.tipo))} para ${String(s.hora).slice(0, 5)}</b>
     ${s.status !== 'pendente' ? ` <span class="tag ${s.status === 'aprovada' ? 'ok' : 'co'}">${s.status}</span>` : ''}<div class="sm mut">${esc(s.motivo)}${s.resposta ? ` · resposta: ${esc(s.resposta)}` : ''}${s.decidido_nome ? ` · ${esc(s.decidido_nome)}` : ''}</div></div>
-    ${s.status === 'pendente' && (G.ajusta || podeDir) ? (s.perfil_id === eu ? '<span class="sm mut">outra pessoa decide</span>' : `<div class="ac row" style="gap:6px"><button class="btn s" data-pgdec="${s.id}|1">Aprovar</button><button class="btn s" data-pgdec="${s.id}|0">Recusar</button></div>`) : ''}</div>`;
+    ${s.status === 'pendente' && (G.ajusta || podeDir) ? (s.perfil_id === eu && G.ctx.perfil.perfil !== 'suporte' ? '<span class="sm mut">outra pessoa decide</span>' : `<div class="ac row" style="gap:6px"><button class="btn s" data-pgdec="${s.id}|1">Aprovar</button><button class="btn s" data-pgdec="${s.id}|0">Recusar</button></div>`) : ''}</div>`;
   return `<div class="card mb"><h2>Aguardando decisão</h2>${pend.length ? `<div class="list">${pend.map(item).join('')}</div>` : '<div class="empty">Nenhum pedido pendente.</div>'}</div>
     <div class="card"><h2>Decididos</h2>${hist.length ? `<div class="list">${hist.map(item).join('')}</div>` : '<p class="sm mut">Nenhum ainda.</p>'}</div>`;
 }
