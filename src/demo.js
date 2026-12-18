@@ -183,6 +183,15 @@ function rpc(nome, b) {
     case 'decidir_multa_atraso': { const x = tab('ponto_atrasos').find((y) => y.id === b.p_id); if (x) Object.assign(x, { status: b.p_aprovar ? 'aprovada' : 'justificada', valor: b.p_aprovar ? b.p_valor : x.valor, motivo: b.p_motivo }); return null; }
     case 'ti_pessoas': return tab('agentes').filter((a) => a.ativo && ['agente', 'closer'].includes(a.papel)).map((a) => ({ id: a.id, nome: a.nome, papel: a.papel, equipe: (tab('equipes').find((e) => e.id === (a.equipe_id || a.escopo_equipe_id)) || {}).nome || '' }));
     case 'emergencia_definir_chave': return null;
+    // cronômetro relâmpago da demonstração: fica no navegador, para valer em todos os perfis da demonstração
+    case 'relampago_ativo': { let r = null; try { r = JSON.parse(localStorage.getItem('sto.demo.relampago') || 'null'); } catch { /* ok */ } return r && Date.parse(r.fim) > Date.now() ? [{ ...r, agora: new Date().toISOString() }] : []; }
+    case 'relampago_soltar': { if (!['admin', 'suporte'].includes(p)) return { __erro: 'Só o STO e o suporte soltam o cronômetro.' };
+      let r = null; try { r = JSON.parse(localStorage.getItem('sto.demo.relampago') || 'null'); } catch { /* ok */ }
+      if (r && Date.parse(r.fim) > Date.now()) return { __erro: 'Já tem um cronômetro rodando. Encerre o atual antes de soltar outro.' };
+      const eq = b.p_equipes?.[0]; r = { id: crypto.randomUUID(), ini: new Date().toISOString(), fim: new Date(Date.now() + b.p_minutos * 6e4).toISOString(), valor: b.p_valor, equipes: eq ? (tab('equipes').find((e) => e.id === eq)?.nome || null) : null, por: 'Demonstração' };
+      localStorage.setItem('sto.demo.relampago', JSON.stringify(r)); return r.id; }
+    case 'relampago_encerrar': { try { const r = JSON.parse(localStorage.getItem('sto.demo.relampago') || 'null'); if (r) { r.fim = new Date().toISOString(); localStorage.setItem('sto.demo.relampago', JSON.stringify(r)); } } catch { /* ok */ } return null; }
+    case 'relampago_apurar': return 0;
     case 'tarefas_gerar': { const hoje = new Date().toLocaleDateString('sv'), d = new Date(hoje + 'T12:00'), dow = d.getDay() || 7, ult = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); let n = 0;
       for (const m of tab('tarefas').filter((x) => x.recorrencia && !x.recorrencia.pausada)) {
         const bate = m.recorrencia.tipo === 'mensal' ? m.recorrencia.dias.some((x) => Math.min(+x, ult) === d.getDate()) : m.recorrencia.dias.map(Number).includes(dow);

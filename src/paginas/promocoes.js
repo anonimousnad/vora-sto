@@ -11,7 +11,7 @@ const COMO = ['Confirmado na call', 'Confirmado por WhatsApp', 'Confirmado na li
 const STAT = { andamento: ['em andamento', 'ln'], carencia: ['em carência', 'yl'], validacao: ['a validar', 'co'], revisao: ['conta saiu', 'co'], validada: ['validada', 'ok'], recusada: ['recusada', 'ln'], cancelada: ['cancelada', 'ln'] };
 /* minutos da janela da Primeira do dia (padrão: segunda 150, terça a sexta 120, sábado 90) */
 const minJ = (p, d) => p.parametros?.minutos?.[d] ?? ({ 1: 150, 6: 90 }[d] || 120);
-const TIPO = { alto: 'Perfil alto ou altíssimo', rei: 'Rei da semana', imparavel: 'Agente imparável', ultima: 'Última do dia', primeira: 'Primeira do dia', faixas: 'Faixa de contas no período', pote: 'Pote de ouro', percentual: 'Percentual sobre o valor das contas', goal: 'Bônus a cada N contas', duplas: 'Duplas', manual: 'Regra livre (lançamento manual)' };
+const TIPO = { relampago: 'Cronômetro relâmpago', alto: 'Perfil alto ou altíssimo', rei: 'Rei da semana', imparavel: 'Agente imparável', ultima: 'Última do dia', primeira: 'Primeira do dia', faixas: 'Faixa de contas no período', pote: 'Pote de ouro', percentual: 'Percentual sobre o valor das contas', goal: 'Bônus a cada N contas', duplas: 'Duplas', manual: 'Regra livre (lançamento manual)' };
 const PERIODO = ['faixas', 'percentual', 'goal', 'duplas', 'manual'];
 let R = [], PROMOS = [], EQS = [], CAN = {}, PESS = { agentes: [], closers: [], heads: [] };
 
@@ -21,6 +21,7 @@ export async function paginaPromocoes(ctx) {
   const hoje = today(); UI.mes ||= hoje.slice(0, 7);
   const meses = [...Array(6)].map((_, i) => { const d = new Date(+hoje.slice(0, 4), +hoje.slice(5, 7) - 1 - i, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; });
   await sb.rpc('gerar_promocoes', { p_mes: `${UI.mes}-01` });
+  await sb.rpc('relampago_apurar').then(() => {}, () => {});   // cronômetros relâmpago: ganhadores pelas contas da planilha
   const seg = (d) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x.toISOString().slice(0, 10); };
   const esta = seg(hoje);
   const [rg, pr, ag, ld, eq, pa] = await Promise.all([
@@ -73,7 +74,7 @@ export async function paginaPromocoes(ctx) {
         + (p.pessoas?.length ? ` · só ${p.pessoas.map((id) => (PESS[p.alvo] || []).find((x) => x.id === id)?.nome).filter(Boolean).join(', ')}` : '')
         + (p.contas_de?.length ? ` · contando só contas de ${p.contas_de.map((id) => PESS.agentes.find((x) => x.id === id)?.nome).filter(Boolean).join(', ')}` : '');
     corpo = `<div class="card">${CAN.cria ? '<div class="row mb"><span class="sp"></span><button class="btn p s" id="pnova">Nova campanha do mês</button></div>' : ''}
-      ${PROMOS.map((p) => `<div class="prow"><div class="prt"><b>${esc(p.nome)}</b>${p.ativo ? '' : ' <span class="tag ln">encerrada</span>'}<span class="sm">${esc(desc(p))}</span>
+      ${PROMOS.filter((p) => p.tipo !== 'relampago').map((p) => `<div class="prow"><div class="prt"><b>${esc(p.nome)}</b>${p.ativo ? '' : ' <span class="tag ln">encerrada</span>'}<span class="sm">${esc(desc(p))}</span>
         <span class="sm mut">${p.inicio || p.fim ? `${p.inicio ? fdy(p.inicio) : '…'} a ${p.fim ? fdy(p.fim) : 'sem fim'}` : 'contínua'} · ${p.equipes ? p.equipes.map((e) => esc(EQS.find((x) => x.id === e)?.nome || e)).join(', ') : 'todas as equipes'}${['imparavel', 'ultima', 'primeira', 'rei', 'pote', ...PERIODO].includes(p.tipo) && p.tipo !== 'manual' ? ' · 3 dias úteis de carência' : ''}</span></div>
         ${CAN.cria ? `<div class="pra">${p.tipo === 'manual' && p.ativo ? `<button class="btn s p" data-plan="${p.id}">Lançar ganhador</button>` : ''}<button class="btn s" data-pedit="${p.id}">Editar</button>${p.ativo ? `<button class="btn s" data-pfim="${p.id}">Encerrar</button>` : ''}</div>` : ''}</div>`).join('')}</div>`;
   } else {

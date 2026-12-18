@@ -1,0 +1,122 @@
+/* Cronômetro relâmpago: o STO ou o suporte solta (relógio flutuante na tela deles) e a contagem aparece para todos,
+   em destaque para agentes e closers. Quem colocar uma conta com horário dentro do cronômetro ganha o prêmio
+   (a apuração é no banco, pela data e hora da conta na planilha; o ganhador entra em Promoções → A validar). */
+import { sb } from './sb.js';
+import { esc, toast } from './ui.js';
+
+const RELOGIO = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2h5M12 2v3"/></svg>';
+const brl = (v) => 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+let CTX = null, A = null, desvio = 0, tick = null, tPoll = null, pronto = false, EQS = null, fimVisto = null;
+
+const solta = () => ['admin', 'suporte'].includes(CTX?.perfil?.perfil);
+const agora = () => Date.now() + desvio;
+const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return `${h ? h + ':' + String(m).padStart(2, '0') : m}:${String(s % 60).padStart(2, '0')}`; };
+
+export function iniciarRelampago(ctx) {
+  CTX = ctx;
+  if (!ctx?.perfil || ctx.perfil.perfil === 'candidato') return;
+  if (pronto) return; pronto = true;
+  if (solta()) botao();
+  buscar();
+  tPoll = setInterval(buscar, 15000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) buscar(); });
+}
+
+async function buscar() {
+  const { data, error } = await sb.rpc('relampago_ativo');
+  if (error) return;
+  const x = Array.isArray(data) ? data[0] : data;
+  if (x?.agora) desvio = new Date(x.agora).getTime() - Date.now();
+  const antes = A; A = x?.id ? { ...x, fimMs: new Date(x.fim).getTime() } : null;
+  if (A && (!antes || antes.id !== A.id)) { somInicio(); }
+  if (!A && antes && agora() >= antes.fimMs - 2000) esgotou(antes);
+  desenhar();
+  clearInterval(tick); if (A) tick = setInterval(passo, 250);
+}
+function passo() {
+  if (!A) return clearInterval(tick);
+  const r = A.fimMs - agora();
+  document.querySelectorAll('[data-relt]').forEach((e) => { e.textContent = mmss(r); });
+  document.getElementById('relamp')?.classList.toggle('fim', r <= 60000);
+  if (r <= 0) { const v = A; A = null; clearInterval(tick); esgotou(v); desenhar(); }
+}
+function esgotou(v) {
+  if (fimVisto === v.id) return; fimVisto = v.id;
+  const b = document.createElement('div'); b.id = 'relampfim'; b.className = 'relamp acabou';
+  b.innerHTML = `<span class="relico">${RELOGIO}</span><div><b>Tempo esgotado!</b><small>Quem colocou conta no cronômetro ganha ${brl(v.valor)}. A apuração sai em Promoções.</small></div>`;
+  document.getElementById('relampfim')?.remove(); document.body.appendChild(b);
+  setTimeout(() => b.remove(), 8000);
+}
+
+function desenhar() {
+  let el = document.getElementById('relamp');
+  if (!A) { el?.remove(); atualizarBotao(); return; }
+  const destaque = ['agente', 'closer'].includes(CTX.perfil.perfil);
+  if (!el) { el = document.createElement('div'); el.id = 'relamp'; document.body.appendChild(el); }
+  el.className = 'relamp' + (destaque ? ' grande' : '');
+  el.innerHTML = `<span class="relico">${RELOGIO}</span>
+    <div class="relt"><small>Cronômetro relâmpago${A.equipes ? ' · ' + esc(A.equipes) : ''}</small><b data-relt>${mmss(A.fimMs - agora())}</b></div>
+    <div class="reltx">Coloque uma conta antes de zerar e ganhe <b>${brl(A.valor)}</b></div>
+    ${solta() ? '<button class="relx" data-relenc title="Encerrar o cronômetro agora">Encerrar</button>' : ''}`;
+  el.querySelector('[data-relenc]')?.addEventListener('click', encerrar);
+  atualizarBotao();
+}
+
+/* ---------- relógio flutuante (STO e suporte) ---------- */
+function botao() {
+  if (document.getElementById('relbtn')) return;
+  const b = document.createElement('button'); b.id = 'relbtn'; b.className = 'relbtn'; b.title = 'Soltar cronômetro relâmpago';
+  b.innerHTML = RELOGIO + '<span data-relt></span>';
+  b.addEventListener('click', () => (A ? encerrar() : painel()));
+  document.body.appendChild(b); atualizarBotao();
+}
+function atualizarBotao() {
+  const b = document.getElementById('relbtn'); if (!b) return;
+  b.classList.toggle('on', !!A); b.title = A ? 'Cronômetro rodando: clique para encerrar' : 'Soltar cronômetro relâmpago';
+  if (!A) b.querySelector('[data-relt]').textContent = '';
+}
+async function painel() {
+  document.getElementById('relpop')?.remove();
+  if (!EQS) { const { data } = await sb.from('equipes').select('id, nome').order('ordem'); EQS = data || []; }
+  const p = document.createElement('div'); p.id = 'relpop'; p.className = 'relpop form';
+  p.innerHTML = `<div class="relph"><b>Cronômetro relâmpago</b><button class="relpx" data-relfecha aria-label="Fechar">×</button></div>
+    <p class="sm mut" style="margin:0 0 10px">Aparece na tela de todos agora. Quem colocar conta antes de zerar ganha o prêmio.</p>
+    <div class="lbl">Tempo</div><div class="relmin">${[5, 10, 15, 20, 30, 45, 60].map((m, i) => `<button type="button" data-relm="${m}" class="${i === 2 ? 'on' : ''}">${m} min</button>`).join('')}</div>
+    <label class="f" style="margin-top:8px">Outro tempo (minutos)<input id="relmx" type="number" min="1" max="480" placeholder="Ex.: 25"></label>
+    <div class="fr"><label class="f">Prêmio (R$)<input id="relv" inputmode="decimal" value="50"></label>
+    <label class="f">Equipes<select id="releq"><option value="">Todas</option>${EQS.map((e) => `<option value="${esc(e.id)}">${esc(e.nome)}</option>`).join('')}</select></label></div>
+    <div class="err" id="relerr"></div>
+    <button class="btn p" data-relgo style="width:100%;margin-top:6px">Soltar agora</button>`;
+  document.body.appendChild(p);
+  p.addEventListener('click', async (e) => {
+    const t = e.target.closest('button'); if (!t) return;
+    if (t.dataset.relfecha !== undefined) return p.remove();
+    if (t.dataset.relm) { p.querySelectorAll('[data-relm]').forEach((x) => x.classList.toggle('on', x === t)); p.querySelector('#relmx').value = ''; return; }
+    if (t.dataset.relgo !== undefined) {
+      const min = +p.querySelector('#relmx').value || +p.querySelector('[data-relm].on')?.dataset.relm || 0;
+      const val = +String(p.querySelector('#relv').value).replace(/\./g, '').replace(',', '.');
+      const eq = p.querySelector('#releq').value;
+      if (!min || min < 1 || min > 480) return (p.querySelector('#relerr').textContent = 'Escolha um tempo entre 1 e 480 minutos.');
+      if (!val || val <= 0) return (p.querySelector('#relerr').textContent = 'Informe o prêmio.');
+      t.disabled = true;
+      const { error } = await sb.rpc('relampago_soltar', { p_minutos: min, p_valor: val, p_equipes: eq ? [eq] : null });
+      if (error) { t.disabled = false; return (p.querySelector('#relerr').textContent = error.message); }
+      p.remove(); toast(`Cronômetro solto: ${min} min, ${brl(val)}.`); buscar();
+    }
+  });
+}
+async function encerrar() {
+  if (!A) return;
+  if (!confirm('Encerrar o cronômetro agora? As contas colocadas até este momento continuam valendo.')) return;
+  const { error } = await sb.rpc('relampago_encerrar', { p_id: A.id });
+  if (error) return toast(error.message);
+  const v = A; A = null; esgotou(v); desenhar(); toast('Cronômetro encerrado.');
+}
+
+function somInicio() {
+  try {
+    const ac = (somInicio.ac ||= new (window.AudioContext || window.webkitAudioContext)()); ac.resume?.();
+    const t0 = ac.currentTime;
+    [[660, 0], [880, 0.12], [1175, 0.24]].forEach(([f, d]) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t0 + d); g.gain.exponentialRampToValueAtTime(0.18, t0 + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.25); o.connect(g).connect(ac.destination); o.start(t0 + d); o.stop(t0 + d + 0.27); });
+  } catch { /* sem som */ }
+}

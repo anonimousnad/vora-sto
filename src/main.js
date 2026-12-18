@@ -40,6 +40,7 @@ function ligarNovaSenha(ctx) {
 }
 import { iniciarTour, tourPendente } from './tour.js';
 import { senhaVazada, AVISO_VAZADA } from './senha.js';
+import { iniciarRelampago } from './relampago.js';
 import { pendenciasMes, faixaPendencias, avisarPendencias, formDiasUteis } from './mesconfig.js';
 import { paginaAcessos, acoesAcessos } from './paginas/acessos.js';
 import { paginaCadastro, acoesCadastro } from './paginas/cadastro.js';
@@ -196,6 +197,7 @@ const emConstrucao = (nome) => `<div class="top"><div><h1>${esc(nome)}</h1></div
 
 async function pagina(r) {
   // chat: janela flutuante, fora do menu (na demonstração sempre; no sistema, para quem está liberado)
+  if (ctx.perfil) iniciarRelampago(ctx);   // cronômetro relâmpago: contagem para todos; relógio para soltar no STO e no suporte
   if (ctx.perfil && demoAtivo()) { if (['admin', 'lider', 'ti', 'suporte', 'financeiro'].includes(ctx.perfil.perfil)) iniciarChat(ctx); }   // chat só para STO, heads, T.I., suporte e financeiro
   else if (ctx.perfil && ctx.chatOk === undefined) { ctx.chatOk = false; sb.rpc('chat_pode').then(({ data }) => { ctx.chatOk = !!data; if (ctx.chatOk) iniciarChat(ctx); }); }
   else if (ctx.chatOk) iniciarChat(ctx);

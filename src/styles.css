@@ -1449,3 +1449,26 @@ details.km .kmm .km-perigo{color:var(--co,#e5533c)}
 .trepl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 0;border-bottom:1px solid var(--ln)}.trepl:last-child{border-bottom:0}
 .trepl.pz{opacity:.6}.trepl .sp{flex:1}
 .f.fcol{display:flex;flex-direction:column;align-items:stretch;gap:6px}
+/* cronômetro relâmpago */
+.relamp{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:46;display:flex;align-items:center;gap:14px;padding:10px 16px;border-radius:16px;background:#1C1C24;color:#F4F1EC;border:2px solid #FF5A3C;box-shadow:0 10px 30px rgba(0,0,0,.35);animation:relin .35s ease-out;max-width:calc(100vw - 24px)}
+.relamp .relico{color:#FF5A3C;display:flex;animation:relgira 2s ease-in-out infinite}
+.relamp .relt{display:flex;flex-direction:column;line-height:1.1}.relamp .relt small{font-size:11.5px;color:#B8B5AE;text-transform:uppercase;letter-spacing:.06em}
+.relamp .relt b{font-family:Sora,Inter,sans-serif;font-size:26px;font-variant-numeric:tabular-nums;color:#fff}
+.relamp .reltx{font-size:13.5px;max-width:260px}.relamp .reltx b{color:#FF8A5B}
+.relamp.grande{top:18px;padding:14px 24px;gap:18px;border-width:3px}.relamp.grande .relico svg{width:34px;height:34px}
+.relamp.grande .relt b{font-size:46px}.relamp.grande .reltx{font-size:16px;max-width:300px}
+.relamp.fim{animation:relpulsa 1s infinite}.relamp.fim .relt b{color:#FF5A3C}
+.relamp.acabou{border-color:#6B6A75;animation:relin .35s ease-out}.relamp.acabou small{display:block;color:#B8B5AE;font-size:12.5px}
+.relx{border:1px solid #4A4955;background:none;color:#F4F1EC;border-radius:9px;padding:6px 10px;font:inherit;font-size:12.5px;cursor:pointer}.relx:hover{border-color:#FF5A3C}
+.relbtn{position:fixed;right:24px;bottom:92px;z-index:44;height:52px;min-width:52px;padding:0 14px;border-radius:26px;border:2px solid #FF5A3C;background:#1C1C24;color:#FF5A3C;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;box-shadow:0 6px 16px rgba(0,0,0,.3);font:600 15px Sora,Inter,sans-serif;font-variant-numeric:tabular-nums}
+.relbtn:hover{background:#2A2A35}.relbtn:not(.on){width:52px;padding:0}.relbtn.on{background:#FF5A3C;color:#fff}
+.relpop{position:fixed;right:24px;bottom:156px;z-index:47;width:330px;max-width:calc(100vw - 32px);background:var(--sf);border:1px solid var(--ln);border-radius:16px;padding:14px 16px;box-shadow:0 14px 34px rgba(0,0,0,.25);animation:relin .2s ease-out}
+.relph{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}.relph b{font-size:15.5px}
+.relpx{border:0;background:none;font-size:22px;line-height:1;cursor:pointer;color:var(--mut)}
+.relmin{display:flex;flex-wrap:wrap;gap:6px}.relmin button{padding:7px 10px;border:1px solid var(--ln);border-radius:9px;background:var(--bg);font:inherit;font-size:13px;cursor:pointer;color:inherit}
+.relmin button.on{background:#FF5A3C;border-color:#FF5A3C;color:#fff}
+@keyframes relin{from{opacity:0;transform:translate(-50%,-10px)}to{opacity:1;transform:translate(-50%,0)}}
+.relpop{animation-name:relpopin}@keyframes relpopin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes relpulsa{0%,100%{box-shadow:0 0 0 0 rgba(255,90,60,.6)}50%{box-shadow:0 0 0 12px rgba(255,90,60,0)}}
+@keyframes relgira{0%,100%{transform:rotate(0)}10%{transform:rotate(-14deg)}20%{transform:rotate(14deg)}30%{transform:rotate(0)}}
+@media(max-width:720px){.relamp{flex-wrap:wrap;justify-content:center;text-align:center}.relamp.grande .relt b{font-size:38px}}
