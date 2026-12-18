@@ -1451,7 +1451,7 @@ details.km .kmm .km-perigo{color:var(--co,#e5533c)}
 .f.fcol{display:flex;flex-direction:column;align-items:stretch;gap:6px}
 /* cronômetro relâmpago */
 .relamp{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:46;display:flex;align-items:center;gap:14px;padding:10px 16px;border-radius:16px;background:#1C1C24;color:#F4F1EC;border:2px solid #FF5A3C;box-shadow:0 10px 30px rgba(0,0,0,.35);animation:relin .35s ease-out;max-width:calc(100vw - 24px)}
-.relamp .relico{color:#FF5A3C;display:flex;animation:relgira 2s ease-in-out infinite}
+.relamp .relico{color:#FF5A3C;display:flex}
 .relamp .relt{display:flex;flex-direction:column;line-height:1.1}.relamp .relt small{font-size:11.5px;color:#B8B5AE;text-transform:uppercase;letter-spacing:.06em}
 .relamp .relt b{font-family:Sora,Inter,sans-serif;font-size:26px;font-variant-numeric:tabular-nums;color:#fff}
 .relamp .reltx{font-size:13.5px;max-width:260px}.relamp .reltx b{color:#FF8A5B}
@@ -1470,5 +1470,5 @@ details.km .kmm .km-perigo{color:var(--co,#e5533c)}
 @keyframes relin{from{opacity:0;transform:translate(-50%,-10px)}to{opacity:1;transform:translate(-50%,0)}}
 .relpop{animation-name:relpopin}@keyframes relpopin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes relpulsa{0%,100%{box-shadow:0 0 0 0 rgba(255,90,60,.6)}50%{box-shadow:0 0 0 12px rgba(255,90,60,0)}}
-@keyframes relgira{0%,100%{transform:rotate(0)}10%{transform:rotate(-14deg)}20%{transform:rotate(14deg)}30%{transform:rotate(0)}}
 @media(max-width:720px){.relamp{flex-wrap:wrap;justify-content:center;text-align:center}.relamp.grande .relt b{font-size:38px}}
+.relbtn svg{flex:none;display:block}
