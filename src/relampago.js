@@ -1,8 +1,10 @@
-/* Cronômetro relâmpago: o STO ou o suporte solta (relógio flutuante na tela deles) e a contagem aparece para todos,
-   em destaque para agentes e closers. Quem colocar uma conta com horário dentro do cronômetro ganha o prêmio
-   (a apuração é no banco, pela data e hora da conta na planilha; o ganhador entra em Promoções → A validar). */
+/* Cronômetro relâmpago: o STO ou o suporte solta (relógio flutuante na tela deles; padrão 40 min) e a contagem aparece
+   para todos, em destaque para agentes e closers. Quem colocar uma conta com horário dentro do cronômetro ganha o prêmio
+   (a apuração é no banco, pela data e hora da conta na planilha; o ganhador entra em Promoções → A validar)
+   e recebe um aviso na tela quando o prêmio aparece. */
 import { sb } from './sb.js';
-import { esc, toast } from './ui.js';
+import { esc, toast, today } from './ui.js';
+import { aviso } from './avisos.js';
 
 const RELOGIO = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2h5M12 2v3"/></svg>';
 const brl = (v) => 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
@@ -35,6 +37,25 @@ async function buscar() {
   if (!A && antes && agora() >= antes.fimMs - 2000) esgotou(antes);
   desenhar();
   clearInterval(tick); if (A) tick = setInterval(passo, 250);
+  premios();
+}
+
+/* aviso na tela para quem bateu o cronômetro (agente ou closer), uma vez por prêmio */
+let ultPremio = 0;
+async function premios() {
+  const ag = CTX.perfil.agente_id;
+  if (!ag || !['agente', 'closer'].includes(CTX.perfil.perfil) || Date.now() - ultPremio < 55000) return;
+  ultPremio = Date.now();
+  const d = new Date(today() + 'T12:00:00'); d.setDate(d.getDate() - 3);
+  const { data } = await sb.from('promo_registros').select('id, valor, detalhe, status, promocoes!inner(tipo)')
+    .eq('promocoes.tipo', 'relampago').eq('agente_id', ag).gte('referencia', d.toISOString().slice(0, 10)).not('status', 'in', '(recusada,cancelada)')
+    .then((r) => r, () => ({ data: [] }));
+  let vistos = []; try { vistos = JSON.parse(localStorage.getItem('sto.relampago.premios') || '[]'); } catch { /* ok */ }
+  const novos = (data || []).filter((r) => !vistos.includes(r.id));
+  if (!novos.length) return;
+  for (const r of novos) aviso('Você bateu o cronômetro relâmpago!', `Ganhou ${brl(r.valor)}. ${r.detalhe || ''} Entra no salário depois de validado.`, 'eu', 'venda');
+  somInicio();
+  try { localStorage.setItem('sto.relampago.premios', JSON.stringify([...vistos, ...novos.map((r) => r.id)].slice(-50))); } catch { /* ok */ }
 }
 function passo() {
   if (!A) return clearInterval(tick);
@@ -46,7 +67,7 @@ function passo() {
 function esgotou(v) {
   if (fimVisto === v.id) return; fimVisto = v.id;
   const b = document.createElement('div'); b.id = 'relampfim'; b.className = 'relamp acabou';
-  b.innerHTML = `<span class="relico">${RELOGIO}</span><div><b>Tempo esgotado!</b><small>Quem colocou conta no cronômetro ganha ${brl(v.valor)}. A apuração sai em Promoções.</small></div>`;
+  b.innerHTML = `<span class="relico">${RELOGIO}</span><div><b>Tempo esgotado!</b><small>Cronômetro encerrado.</small></div>`;
   document.getElementById('relampfim')?.remove(); document.body.appendChild(b);
   setTimeout(() => b.remove(), 8000);
 }
@@ -59,7 +80,6 @@ function desenhar() {
   el.className = 'relamp' + (destaque ? ' grande' : '');
   el.innerHTML = `<span class="relico">${RELOGIO}</span>
     <div class="relt"><small>Cronômetro relâmpago${A.equipes ? ' · ' + esc(A.equipes) : ''}</small><b data-relt>${mmss(A.fimMs - agora())}</b></div>
-    <div class="reltx">Coloque uma conta antes de zerar e ganhe <b>${brl(A.valor)}</b></div>
     ${solta() ? '<button class="relx" data-relenc title="Encerrar o cronômetro agora">Encerrar</button>' : ''}`;
   el.querySelector('[data-relenc]')?.addEventListener('click', encerrar);
   atualizarBotao();
@@ -84,7 +104,7 @@ async function painel() {
   const p = document.createElement('div'); p.id = 'relpop'; p.className = 'relpop form';
   p.innerHTML = `<div class="relph"><b>Cronômetro relâmpago</b><button class="relpx" data-relfecha aria-label="Fechar">×</button></div>
     <p class="sm mut" style="margin:0 0 10px">Aparece na tela de todos agora. Quem colocar conta antes de zerar ganha o prêmio.</p>
-    <div class="lbl">Tempo</div><div class="relmin">${[5, 10, 15, 20, 30, 45, 60].map((m, i) => `<button type="button" data-relm="${m}" class="${i === 2 ? 'on' : ''}">${m} min</button>`).join('')}</div>
+    <div class="lbl">Tempo</div><div class="relmin">${[10, 20, 30, 40, 50, 60].map((m) => `<button type="button" data-relm="${m}" class="${m === 40 ? 'on' : ''}">${m} min</button>`).join('')}</div>
     <label class="f" style="margin-top:8px">Outro tempo (minutos)<input id="relmx" type="number" min="1" max="480" placeholder="Ex.: 25"></label>
     <div class="fr"><label class="f">Prêmio (R$)<input id="relv" inputmode="decimal" value="50"></label>
     <label class="f">Equipes<select id="releq"><option value="">Todas</option>${EQS.map((e) => `<option value="${esc(e.id)}">${esc(e.nome)}</option>`).join('')}</select></label></div>
