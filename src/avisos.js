@@ -102,7 +102,7 @@ async function solicitacoesCaixa(p) {
 async function notificacoesMinhas() {
   const { data } = await sb.from('notificacoes').select('id, titulo, texto, rota').is('lida_em', null).order('criado_em').limit(10).then((r) => r, () => ({ data: [] }));
   if (!data?.length) return;
-  for (const n of data) aviso(n.titulo, n.texto || '', n.rota || '', 'urg');
+  for (const n of data) aviso(n.titulo, n.texto || '', n.rota || '', /ranking da semana|pódio/i.test(n.titulo) ? 'venda' : 'urg');   // pódio: aviso de conquista
   await sb.rpc('notificacoes_lidas', { p_ids: data.map((n) => n.id) }).then(() => {}, () => {});
 }
 async function contasAVencer(p) {
