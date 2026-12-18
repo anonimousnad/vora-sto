@@ -279,7 +279,7 @@ export async function avisoPote(ctx) {
   somDinheiro();
 }
 
-/* ---- Chamados (T.I., financeiro e STO): som e aviso quando chega chamado, e alarme repetido enquanto houver
+/* ---- Chamados (T.I. e financeiro): som e aviso quando chega chamado, e alarme repetido enquanto houver
    chamado urgente sem resolver. Confere a cada 30 s, mesmo com a aba em segundo plano. ---- */
 const CH = { ids: null, ultimoAlarme: 0 };
 function somChamado(forte) {
@@ -302,7 +302,8 @@ function somChamado(forte) {
   } catch { /* sem áudio */ }
 }
 export async function vigiarChamados(ctx, render) {
-  const p = ctx.perfil; if (!p || !['ti', 'financeiro', 'admin'].includes(p.perfil)) return;
+  // só quem atende chamados recebe o aviso (T.I. e financeiro); o STO não tem Chamados no menu
+  const p = ctx.perfil; if (!p || !['ti', 'financeiro'].includes(p.perfil)) return;
   const { data, error } = await sb.from('chamados').select('id, titulo, categoria, nivel, prioridade, aberto_nome, status').in('status', ['aberto', 'andamento']).then((r) => r, () => ({ error: true }));
   if (error || !data) return;
   const nivel = (c) => c.nivel || (c.prioridade === 'Urgente' ? 'agente' : 'normal');
