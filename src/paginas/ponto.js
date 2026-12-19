@@ -240,7 +240,8 @@ export async function paginaMeuPonto(ctx) {
   } catch { /* sem acumulado */ }
   const domingo = dow(hoje) === 0;
   const naoTirou = (k) => opc && k.startsWith('pausa') && !hojeB[k] && (pulou || !!hojeB.saida);
-  const slots = tiposDoDia(hoje).map(([k, n]) => { const b = hojeB[k]; return `<div class="pps ${b ? 'ok' : k === prox ? 'nx' : ''}"${naoTirou(k) ? ' style="opacity:.55"' : ''}><span class="sm mut">${n}</span><b>${b ? hSP(b.hora) : cfg[k]}</b><small>${b ? (b.origem !== 'batida' ? 'corrigida' : 'registrada') : naoTirou(k) ? 'não tirou' : k === prox ? (opc && k.startsWith('pausa') ? 'próxima · opcional' : 'próxima') : opc && k.startsWith('pausa') ? 'opcional' : 'prevista'}</small></div>`; }).join('');
+  const hd = horariosDoDia(hoje, cfg);
+  const slots = tiposDoDia(hoje).map(([k, n]) => { const b = hojeB[k]; return `<div class="pps ${b ? 'ok' : k === prox ? 'nx' : ''}"${naoTirou(k) ? ' style="opacity:.55"' : ''}><span class="sm mut">${n}</span><b>${b ? hSP(b.hora) : hd[k]}</b><small>${b ? (b.origem !== 'batida' ? 'corrigida' : 'registrada') : naoTirou(k) ? 'não tirou' : k === prox ? (opc && k.startsWith('pausa') ? 'próxima · opcional' : 'próxima') : opc && k.startsWith('pausa') ? 'opcional' : 'prevista'}</small></div>`; }).join('');
   const botao = domingo ? '<p class="mut">Domingo não tem expediente.</p>' : !prox ? '<p><span class="tag ok">Todas as batidas de hoje registradas</span></p>'
     : `<button class="btn p" id="ppbater" style="font-size:20px;padding:16px 28px;min-width:16em">Bater ponto · ${esc(nomeTipo(prox))}</button>
        ${opc && prox === 'pausa_saida' ? '<div style="margin-top:10px"><button class="btn" id="pppausa">Pular pausa de 10 min</button></div>' : ''}
@@ -760,6 +761,12 @@ export async function proximaBatida(ctx) {
   return { prox: ordem[ult + 1] || null, feitas: Object.keys(B).length, total: ordem.length, B };
 }
 const hm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+/* horários previstos do dia: no sábado 9h–14h, almoço de 30 min às 12h */
+function horariosDoDia(dia, cfg) {
+  if (dow(dia) !== 6) return cfg;
+  const ent = minStr(cfg.entrada_sabado || '09:00'), alm = cfg.almoco_sabado_min ?? 30;
+  return { ...cfg, entrada: hm(ent), almoco_saida: hm(ent + 180), almoco_volta: hm(ent + 180 + alm), saida: cfg.saida_sabado || hm(ent + (cfg.jornada_sabado_min ?? 270) + alm) };
+}
 /* horário previsto da próxima batida (minutos do dia). Voltas contam a partir da saída real. */
 function previstoMin(pb, cfg) {
   const sab = dow(today()) === 6, real = (t) => (pb.B?.[t] ? minTs(pb.B[t].hora) : null);
