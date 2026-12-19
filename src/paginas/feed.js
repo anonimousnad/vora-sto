@@ -24,7 +24,7 @@ export async function paginaFeed(ctx) {
   const ordem = [...L].sort((a, b) => (vencido(a) - vencido(b)) || (b.fixado - a.fixado) || b.criado_em.localeCompare(a.criado_em));
   const card = (a) => `<article class="card feedc ${a.importante ? 'imp' : ''} ${vencido(a) ? 'venc' : ''}">
       <header class="row" style="gap:10px"><span class="av">${esc(iniciais(a.autor_nome))}</span><div style="flex:1;min-width:0"><b class="sm">${esc(a.autor_nome || '—')}</b> <span class="sm mut">· ${esc(a.autor_rotulo || '')}</span><div class="sm mut">${quando(a.criado_em)}${a.editado_em ? ' · editado' : ''}${a.ate ? ` · ${vencido(a) ? 'venceu' : 'vale até'} ${a.ate.split('-').reverse().slice(0, 2).join('/')}` : ''}</div></div>
-        ${a.fixado ? '<span class="tag">📌 fixado</span>' : ''}${a.importante ? '<span class="tag co">importante</span>' : ''}
+        ${a.fixado ? '<span class="tag fpin"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.8V4h6v6.8l3 3.2H6z"/></svg>fixado</span>' : ''}${a.importante ? '<span class="tag co">importante</span>' : ''}
         ${pub && (a.criado_por === eu || mod) ? `<button class="btn s" data-feded="${a.id}">Editar</button><button class="btn s" data-fedel="${a.id}">Apagar</button>` : ''}</header>
       <h2 class="feedt">${esc(a.titulo)}</h2><div class="feedx">${corpo(a.texto)}</div></article>`;
   return `<div class="top"><div><h1>Feed de avisos</h1><div class="sub">Comunicados para toda a equipe.</div></div>${pub ? '<button class="btn p" id="fednovo">Novo aviso</button>' : ''}</div>

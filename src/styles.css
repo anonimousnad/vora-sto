@@ -1512,3 +1512,4 @@ details.km .kmm .km-perigo{color:var(--co,#e5533c)}
 .feedt{margin:12px 0 6px;font-size:17px}
 .feedx{line-height:1.55;overflow-wrap:anywhere}
 .feedx a{color:var(--cot)}
+.tag.fpin{display:inline-flex;align-items:center;gap:4px}
