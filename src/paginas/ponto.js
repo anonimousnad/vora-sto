@@ -12,7 +12,7 @@ import { curta } from '../datas.js';
 
 export const TIPOS = [['entrada', 'Entrada'], ['almoco_saida', 'Saída para almoço'], ['almoco_volta', 'Volta do almoço'], ['pausa_saida', 'Saída para pausa'], ['pausa_volta', 'Volta da pausa'], ['saida', 'Saída']];
 const CURTO = { entrada: 'Entrada', almoco_saida: 'Almoço', almoco_volta: 'Volta', pausa_saida: 'Pausa', pausa_volta: 'Volta', saida: 'Saída' };
-const PADRAO = { entrada: '10:00', almoco_saida: '13:00', almoco_volta: '14:00', pausa_saida: '17:00', pausa_volta: '17:10', saida: '19:00', almoco_min: 60, pausa_min: 10, jornada_min: 480, jornada_sabado_min: 270, tolerancia_atrasos: 2, tolerancia_pausas: 2, tolerancia_pausa_min: 2 };
+const PADRAO = { entrada: '10:00', almoco_saida: '13:00', almoco_volta: '14:00', pausa_saida: '17:00', pausa_volta: '17:10', saida: '19:00', almoco_min: 60, pausa_min: 10, jornada_min: 480, jornada_sabado_min: 270, entrada_sabado: '09:00', saida_sabado: '14:00', almoco_sabado_min: 30, tolerancia_atrasos: 2, tolerancia_pausas: 2, tolerancia_pausa_min: 2 };
 const JUST = ['Atestado', 'Férias', 'Folga', 'Feriado', 'Afastamento', 'Falta justificada', 'Falta'];
 // sábado tem horário reduzido: sem pausa (4 batidas) e jornada própria (padrão 9h às 14h com 30 min de almoço = 4h30)
 export const tiposDoDia = (dia) => (dow(dia) === 6 ? TIPOS.filter(([k]) => !k.startsWith('pausa')) : TIPOS);
@@ -99,13 +99,15 @@ export function analisarDia(dia, B, just, expediente, cfg, hoje = today(), perfi
   if (!nb) return expediente || dia === hoje ? { st: dia === hoje ? 'Sem batida' : '—', cls: '', nb } : null;
   const m = (t) => (B[t] ? minTs(B[t].hora) : null);
   const ent = m('entrada'), as = m('almoco_saida'), av = m('almoco_volta'), ps = m('pausa_saida'), pv = m('pausa_volta'), sa = m('saida');
-  const atraso = ent != null ? Math.max(0, ent - minStr(cfg.entrada)) : 0;
+  // sábado: 9h às 14h com 30 min de almoço, sem pausa
+  const sab = dow(dia) === 6, almDia = sab ? (cfg.almoco_sabado_min ?? 30) : cfg.almoco_min;
+  const atraso = ent != null ? Math.max(0, ent - minStr(sab ? cfg.entrada_sabado || '09:00' : cfg.entrada)) : 0;
   const alm = as != null && av != null ? av - as : null, pau = ps != null && pv != null ? pv - ps : null;
   const folga = cfg.tolerancia_pausa_min ?? 2, est = (v) => (v > folga ? v : 0);   // até 2 min a mais não conta como estouro
-  const estAlm = alm != null ? est(alm - cfg.almoco_min) : 0, estPau = pau != null ? est(pau - cfg.pausa_min) : 0;
+  const estAlm = alm != null ? est(alm - almDia) : 0, estPau = pau != null ? est(pau - cfg.pausa_min) : 0;
   const req = obrigatorias(dia, perfil).length, incompleto = nb < req && dia < hoje;
   let trab = null, saldo = null;
-  if (ent != null && sa != null) { trab = sa - ent - (alm ?? cfg.almoco_min) - Math.max(0, (pau ?? cfg.pausa_min) - cfg.pausa_min); saldo = trab - jornadaDo(dia, cfg); }
+  if (ent != null && sa != null) { trab = sa - ent - (alm ?? almDia) - Math.max(0, (pau ?? cfg.pausa_min) - cfg.pausa_min); saldo = trab - jornadaDo(dia, cfg); }
   const st = incompleto ? 'Incompleto' : atraso ? 'Atraso' : estAlm || estPau ? 'Estourou' : nb < req ? 'Em andamento' : 'Completo';
   return { st, cls: incompleto || atraso ? 'co' : estAlm || estPau ? 'yl' : nb < req ? '' : 'ok', nb, atraso, estAlm, estPau, incompleto, trab, saldo };
 }
@@ -243,7 +245,7 @@ export async function paginaMeuPonto(ctx) {
     : `<button class="btn p" id="ppbater" style="font-size:20px;padding:16px 28px;min-width:16em">Bater ponto · ${esc(nomeTipo(prox))}</button>
        ${opc && prox === 'pausa_saida' ? '<div style="margin-top:10px"><button class="btn" id="pppausa">Pular pausa de 10 min</button></div>' : ''}
        ${restantes.length > 1 ? '<div style="margin-top:10px"><button class="lnk sm" id="pppulei">Pulei uma batida</button></div>' : ''}`;
-  const top = `<div class="top"><div><h1>Meu ponto</h1><div class="sub">Expediente ${cfg.entrada}–${cfg.saida} · almoço ${cfg.almoco_saida}–${cfg.almoco_volta} · pausa ${cfg.pausa_saida}–${cfg.pausa_volta} · segunda a sábado</div></div></div>`;
+  const top = `<div class="top"><div><h1>Meu ponto</h1><div class="sub">Expediente ${cfg.entrada}–${cfg.saida} · almoço ${cfg.almoco_saida}–${cfg.almoco_volta} · pausa ${cfg.pausa_saida}–${cfg.pausa_volta} · sábado ${cfg.entrada_sabado || '09:00'}–${cfg.saida_sabado || '14:00'} com ${cfg.almoco_sabado_min ?? 30} min de almoço</div></div></div>`;
   const hojeCard = `<div class="card mb" style="text-align:center"><div class="sm mut">${new Date(hoje + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', year: '2-digit' })}</div>
     <div id="prel" style="font-size:44px;font-weight:700;letter-spacing:1px;margin:4px 0 14px;font-variant-numeric:tabular-nums">${agoraSrv().toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo' })}</div>
     <div class="ppslots">${slots}</div><div style="margin-top:18px">${botao}</div>
@@ -762,7 +764,7 @@ const hm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m %
 function previstoMin(pb, cfg) {
   const sab = dow(today()) === 6, real = (t) => (pb.B?.[t] ? minTs(pb.B[t].hora) : null);
   const ent = minStr((sab ? cfg.entrada_sabado : cfg.entrada) || cfg.entrada || '10:00');
-  const almMin = sab ? 30 : cfg.almoco_min;
+  const almMin = sab ? (cfg.almoco_sabado_min ?? 30) : cfg.almoco_min;
   switch (pb.prox) {
     case 'entrada': return ent;
     case 'almoco_saida': return sab ? ent + 180 : minStr(cfg.almoco_saida);
