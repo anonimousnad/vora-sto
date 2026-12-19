@@ -35,7 +35,7 @@ export const PERFIS = {
   suporte: { nome: 'Suporte', rotas: ['painel', 'ponto', 'pontogestao', 'resultados', 'boletos', 'sac', 'promocoes', 'qualidade', 'tarefas', 'recrutamento', 'funcionarios', 'inventario', 'documentos', 'chamados', 'feed'] },
   candidato: { nome: 'Candidato em treinamento', rotas: ['treinamento'] },
   ti: { nome: 'T.I.', rotas: ['chamados', 'tiacessos', 'inventario', 'ocorti', 'tarefas', 'documentos', 'feed'] },
-  closer: { nome: 'Closer', rotas: ['resultados', 'ranking', 'head', 'painel', 'produtividade', 'boletos', 'sac', 'feedbacks', 'habilidades', 'agente', 'equipes', 'tarefas', 'recrutamento', 'minhasocorrencias', 'ponto', 'documentos', 'class', 'chamados', 'feed'] },
+  closer: { nome: 'Closer', rotas: ['resultados', 'minhaequipe', 'ranking', 'head', 'painel', 'produtividade', 'boletos', 'sac', 'feedbacks', 'habilidades', 'agente', 'equipes', 'tarefas', 'recrutamento', 'minhasocorrencias', 'ponto', 'documentos', 'class', 'chamados', 'feed'] },
 };
 
 /* O Supabase devolve no máximo 1000 linhas por consulta: tudo() busca em páginas e junta.
