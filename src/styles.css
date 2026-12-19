@@ -1513,3 +1513,10 @@ details.km .kmm .km-perigo{color:var(--co,#e5533c)}
 .feedx{line-height:1.55;overflow-wrap:anywhere}
 .feedx a{color:var(--cot)}
 .tag.fpin{display:inline-flex;align-items:center;gap:4px}
+.fdft{display:flex;align-items:center;gap:10px;margin-top:14px;padding-top:10px;border-top:1px solid var(--ln)}
+.fdft .btn svg{vertical-align:-3px}
+.fdr{display:inline-flex;align-items:center;gap:5px;background:none;border:0;padding:4px 6px;border-radius:8px;color:var(--mut);font:inherit;font-size:13px;cursor:pointer}
+.fdr:hover:not(:disabled){background:var(--sf2)}
+.fdr:disabled{cursor:default}
+.fdr.on{color:var(--co)}
+.fdr.ok{color:var(--ok);cursor:default}

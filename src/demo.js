@@ -24,7 +24,8 @@ async function base() {
   gerarPonto(p);
   // controle de acessos: perfis fictícios e um pedido aguardando (para a tela da diretoria)
   DB.acessos_area = []; DB.acessos_log = []; DB.acessos_pedidos = [];
-  DB.feed_avisos = [{ id: 'fa1', titulo: 'Confraternização de fim de ano', texto: 'Sexta, 20/12, depois do expediente. Confirmem presença com o head da equipe.', importante: false, fixado: true, ate: null, criado_por: 'x1', autor_nome: 'Suporte Exemplo', autor_rotulo: 'Suporte', criado_em: new Date(Date.now() - 864e5).toISOString() },
+  DB.feed_reacoes = [];
+  DB.feed_avisos = [{ id: 'fa1', pede_confirmacao: true, titulo: 'Confraternização de fim de ano', texto: 'Sexta, 20/12, depois do expediente. Confirmem presença com o head da equipe.', importante: false, fixado: true, ate: null, criado_por: 'x1', autor_nome: 'Suporte Exemplo', autor_rotulo: 'Suporte', criado_em: new Date(Date.now() - 864e5).toISOString() },
     { id: 'fa2', titulo: 'Novo horário de sábado', texto: 'A partir deste sábado a entrada é às 9h.', importante: true, fixado: false, ate: null, criado_por: 'x2', autor_nome: 'STO Exemplo', autor_rotulo: 'STO', criado_em: new Date(Date.now() - 2 * 36e5).toISOString() }];
   if (p === 'diretoria') {
     DB.perfis.push({ id: 'pa1', nome: 'STO Exemplo', perfil: 'admin', ativo: true }, { id: 'pa2', nome: 'Suporte Exemplo', perfil: 'suporte', ativo: true }, { id: 'pa3', nome: 'Head Exemplo', perfil: 'lider', ativo: true });
@@ -189,6 +190,10 @@ function rpc(nome, b) {
     case 'emergencia_tem_chave': return false;
     case 'notificacoes_lidas': return null;
     case 'definir_multa_atraso': return null;
+    case 'feed_reagir': { const R = tab('feed_reacoes'); let r = R.find((x) => x.aviso_id === b.p_aviso && x.perfil_id === UID); if (!r) R.push(r = { aviso_id: b.p_aviso, perfil_id: UID, curtiu: false, confirmou_em: null }); if (b.p_curtir != null) r.curtiu = b.p_curtir; if (b.p_confirmar) r.confirmou_em ||= new Date().toISOString(); return null; }
+    case 'feed_numeros': return tab('feed_avisos').map((a) => ({ aviso_id: a.id, curtidas: tab('feed_reacoes').filter((r) => r.aviso_id === a.id && r.curtiu).length + (a.id === 'fa1' ? 7 : 0), confirmados: ['admin', 'suporte', 'lider', 'diretoria'].includes(p) ? 18 + tab('feed_reacoes').filter((r) => r.aviso_id === a.id && r.confirmou_em).length : null, publico: ['admin', 'suporte', 'lider', 'diretoria'].includes(p) ? 25 : null }));
+    case 'feed_quem': return [{ nome: 'Ana Exemplo', funcao: 'Agente', confirmou_em: new Date(Date.now() - 36e5).toISOString(), curtiu: true }, { nome: 'Bruno Exemplo', funcao: 'Closer', confirmou_em: null, curtiu: false }, { nome: 'Carla Exemplo', funcao: 'Head', confirmou_em: null, curtiu: true }];
+    case 'feed_lembrar': return 2;
     case 'minhas_areas': return tab('acessos_area').filter((x) => x.perfil_id === UID);
     case 'pedir_acesso': { if (!b.p_motivo || b.p_motivo.length < 3) return { __erro: 'Escreva o motivo do pedido.' }; if (tab('acessos_pedidos').some((x) => x.perfil_id === UID && x.area === b.p_area && x.status === 'pendente')) return { __erro: 'Você já tem um pedido aguardando a diretoria para esta área.' }; tab('acessos_pedidos').push({ id: Date.now(), perfil_id: UID, area: b.p_area, motivo: b.p_motivo, status: 'pendente', criado_em: new Date().toISOString() }); return null; }
     case 'acesso_definir': { DB.acessos_area = tab('acessos_area').filter((x) => !(x.perfil_id === b.p_perfil && x.area === b.p_area)); if (b.p_modo) DB.acessos_area.push({ perfil_id: b.p_perfil, area: b.p_area, modo: b.p_modo, ate: b.p_ate, em: new Date().toISOString() }); tab('acessos_log').unshift({ id: Date.now(), perfil_id: b.p_perfil, area: b.p_area, acao: b.p_modo || 'padrao', ate: b.p_ate, em: new Date().toISOString() }); const x = tab('acessos_pedidos').find((y) => y.id === b.p_pedido); if (x) x.status = 'liberado'; return null; }
