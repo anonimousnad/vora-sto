@@ -379,7 +379,7 @@ export async function paginaPendencias() {
   const optAg = `<optgroup label="Agentes">${agentes().map((a) => `<option value="${a.id}">${esc(a.nome)}</option>`).join('')}</optgroup><optgroup label="Closers">${closers().map((a) => `<option value="${a.id}">${esc(a.nome)}</option>`).join('')}</optgroup>`;
   const it = [];
   for (const p of vin) it.push({ tp: 'Ramal em análise', h: `<b>Ramal ${esc(p.ramal)}</b> aparece como "${esc(p.usr)}" em ${p.n} ligações de ${fdy(p.date)}. ${p.cand ? `Atribuir este ramal a ${esc(AG(p.cand)?.nome || '')}?` : `Esse nome não está cadastrado. Cadastrar como nome alternativo de ${esc(AG(p.titular)?.nome || '')}?`}`, ac: `<button class="btn s p" data-apr="${esc(JSON.stringify(p))}">${p.cand ? 'Atribuir' : 'Cadastrar nome'}</button><button class="btn s" data-rej="${esc(p.k)}" data-dt="${p.date}">Justificar</button>` });
-  for (const u of Object.values(unk)) it.push({ tp: 'Ramal em análise', h: `<b>Ramal ${esc(u.ramal)}</b> não está cadastrado: ${u.n} ligações em ${u.datas.map(fdy).join(', ')}${u.usr.size ? ` · Usuário no CSV: ${esc([...u.usr].join(', '))}` : ''}. Atribua a um agente ou closer, ou justifique.`, ac: `<select data-atr="${esc(u.ramal)}" data-desde="${u.datas[0]}" data-datas="${u.datas.join(',')}" aria-label="Atribuir ramal"><option value="">Atribuir a…</option>${optAg}</select><button class="btn s" data-jus="${esc(u.ramal)}" data-datas="${u.datas.join(',')}">Justificar</button>` });
+  for (const u of Object.values(unk)) it.push({ tp: 'Ramal em análise', h: `<b>Ramal ${esc(u.ramal)}</b> não está cadastrado: ${u.n} ligações em ${u.datas.map(fdy).join(', ')}${u.usr.size ? ` · Usuário no CSV: ${esc([...u.usr].join(', '))}` : ''}. Atribua a um agente ou closer, ou justifique.`, ac: `<select data-atr="${esc(u.ramal)}" data-desde="${u.datas[0]}" data-datas="${u.datas.join(',')}" aria-label="Atribuir ramal"><option value="">Atribuir a…</option>${optAg}</select><button class="btn s" data-jram="${esc(u.ramal)}" data-datas="${u.datas.join(',')}">Justificar</button>` });
   // agrupa por data: se ninguém trabalhou, pergunta uma vez; senão, um motivo para todos ou um por um
   const porData = {}; for (const x of semReg) (porData[x.d] ??= []).push(x.a);
   const comDado = {}; for (const x of pd) comDado[x.data] = (comDado[x.data] || 0) + 1;
@@ -488,8 +488,8 @@ export async function acoesProdutividade(e, ctx, render) {
       toast(p.cand ? `Ramal ${p.ramal} atribuído a ${AG(p.cand)?.nome}. Indicadores recalculados.` : `"${p.usr}" cadastrado como nome alternativo de ${AG(p.titular)?.nome}.`);
       return render();
     }
-    if (b.dataset.rej || b.dataset.jus) {
-      const ramal = b.dataset.jus, chave = b.dataset.rej, datas = (b.dataset.datas || b.dataset.dt || '').split(',').filter(Boolean);
+    if (b.dataset.rej || b.dataset.jram) {
+      const ramal = b.dataset.jram, chave = b.dataset.rej, datas = (b.dataset.datas || b.dataset.dt || '').split(',').filter(Boolean);
       modal(`<h2>${ramal ? 'Justificar ramal ' + esc(ramal) : 'Justificar'}</h2>${ramal ? '<p class="sm mut">As ligações deste ramal ficam fora da produtividade, com o motivo registrado.</p>' : ''}<form class="form" id="fj"><label class="f">Motivo<input type="text" id="jm" required></label><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
       $('#fj').addEventListener('submit', async (ev) => {
         ev.preventDefault(); const motivo = $('#jm').value.trim();
