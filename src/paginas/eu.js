@@ -5,7 +5,7 @@ import { cardEvolucao } from '../evolucao.js';
 import { sb } from '../sb.js';
 import { vigentes, comissoesExtras, planoAgente, rotuloFaixa } from '../calculo.js';
 import { blocoPagamento } from './pagamento.js';
-import { pote } from './pote.js';
+import { pote, escalaPote } from './pote.js';
 import { $, esc, ini, hm, MES, today, fd, fdy, toast, modal, closeM, lembrar } from '../ui.js';
 import { cardDatasOuro } from '../datasouro.js';
 
@@ -208,7 +208,7 @@ async function minhaEquipe(hoje) {
     <div class="mst"><div><small>Contas</small><b>${E.contas}</b></div><div><small>Faturamento</small><b>${brl0(E.faturamento)}</b></div><div><small>Ticket médio</small><b>${E.ticket != null ? brl0(E.ticket) : '—'}</b></div></div></div>` : '';
   let cPo = '';
   if (P) {
-    const min = +P.parametros.minimo || 50, eqs = P.equipes || [], meu = eqs.find((e) => e.id === P.minha_equipe), esc2 = Math.max(min * 1.6, ...eqs.map((e) => +e.pontos * 1.15));
+    const min = +P.parametros.minimo || 50, eqs = P.equipes || [], meu = eqs.find((e) => e.id === P.minha_equipe), esc2 = escalaPote(min, eqs);
     cPo = `<div class="card mpo"><div class="row"><h2 style="margin:0">Pote de ouro</h2><span class="sp"></span><span class="tag yl">esta semana</span></div>
       <div class="row" style="gap:14px;align-items:center">${pote(meu ? +meu.pontos / esc2 : 0, min / esc2, 'ag')}
       <div><div class="pcv" style="font-size:28px">${brl0(P.cofre)}</div><div class="sm mut">no cofre</div>

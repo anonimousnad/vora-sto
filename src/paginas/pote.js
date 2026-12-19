@@ -12,8 +12,10 @@ const segunda = (iso) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.ge
 const soma = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
 
 /* pote desenhado em SVG; nivel de 0 a 1; linha do mínimo opcional */
+// escala dos potes: o mínimo fica no meio e a equipe líder com folga até a borda
+export const escalaPote = (min, eqs) => Math.max(min * 2, ...eqs.map((e) => +e.pontos * 1.4));
 export function pote(nivel, minimo, id, grande) {
-  const topo = 46, fundo = 150, h = (fundo - topo) * Math.max(0, Math.min(1, nivel)), y = fundo - h;
+  const topo = 46, fundo = 150, h = (fundo - topo) * Math.max(0, Math.min(0.86, nivel)), y = fundo - h;   // nunca enche até a borda (não transborda)
   const ym = minimo != null ? fundo - (fundo - topo) * Math.min(1, minimo) : null;
   return `<svg viewBox="0 0 180 170" class="pote${grande ? ' g' : ''}" aria-hidden="true">
     <defs><clipPath id="pc${id}"><path d="M30 46 Q22 60 22 92 Q22 150 90 152 Q158 150 158 92 Q158 60 150 46 Z"/></clipPath>
@@ -36,7 +38,7 @@ export async function paginaPote() {
   if (error) return `${top}<div class="card">Não foi possível carregar: ${esc(error.message)}</div>`;
   if (!P) return `${top}<div class="card"><div class="empty">A promoção do pote de ouro não está cadastrada.</div></div>`;
   const par = P.parametros, eqs = P.equipes || [], min = +par.minimo || 50, aberta = P.fim >= hoje;
-  const escala = Math.max(min * 1.6, ...eqs.map((e) => +e.pontos * 1.15));
+  const escala = escalaPote(min, eqs);
   const lider = eqs[0], venc = P.vencedor;
   const quem = (x) => `<span>${x ? `<b>${esc(x.nome)}</b> <span class="mut">${x.pontos} conta${+x.pontos === 1 ? '' : 's'}</span>` : '<span class="mut">—</span>'}</span>`;
   const cofreMax = Math.max(1000, +P.cofre * 1.25);
