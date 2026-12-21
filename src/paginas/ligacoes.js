@@ -2,6 +2,7 @@
    navegação · lista enxuta com busca · detalhe da ligação escolhida (player, ações, observação e transcrição).
    Não é feedback: o áudio de feedback fica no próprio card.
    Na biblioteca, a ligação é a linha sem destinatário (para = null); enviar cria as linhas dos destinatários e ela continua lá. */
+import { consertarWav } from '../wavfix.js';
 import { sb } from '../sb.js';
 import { $, esc, fdt, fdy, toast, modal, closeM, lembrar } from '../ui.js';
 
@@ -34,7 +35,7 @@ document.addEventListener('loadedmetadata', (e) => { if (e.target.matches?.('aud
 const avisoAu = (a, txt) => { let d = a.parentElement.querySelector('.laud'); if (!txt) return d?.remove(); if (!d) { d = Object.assign(document.createElement('div'), { className: 'laud sm mut' }); a.after(d); } d.textContent = txt; };
 document.addEventListener('loadstart', (e) => { if (e.target.matches?.('audio[data-au]') && e.target.getAttribute('src')) avisoAu(e.target, 'Carregando o áudio…'); }, true);
 ['loadedmetadata', 'canplay'].forEach((ev) => document.addEventListener(ev, (e) => { if (e.target.matches?.('audio[data-au]')) avisoAu(e.target, ''); }, true));
-document.addEventListener('error', (e) => { if (e.target.matches?.('audio[data-au]') && e.target.getAttribute('src')) avisoAu(e.target, 'Não foi possível tocar este áudio no navegador. Use Baixar para ouvir no computador.'); }, true);
+document.addEventListener('error', (e) => { const a = e.target; if (a.matches?.('audio[data-au]') && a.getAttribute('src') && !/\.wav/i.test(a.getAttribute('src')) && !a.src.startsWith('blob:')) avisoAu(a, 'Não foi possível tocar este áudio no navegador. Use Baixar para ouvir no computador.'); }, true);
 
 /* envio com vários áudios (lote): vira um item só na lista, com o título do envio e os áudios dentro */
 function agrupar(lista) {
@@ -226,10 +227,36 @@ async function urlDe(x, baixar) {
   if (!baixar) URLS[x.arquivo] = data.signedUrl;
   return data.signedUrl;
 }
-async function tocar(x) {
+const BLOBS = {};
+async function tocar(x, tent = 0) {
   if (x.grupo) { for (const y of x.itens) await tocar(y); return; }
-  const a = document.querySelector(`audio[data-au="${x.chave}"]`); if (!a || a.getAttribute('src')) return;
-  const u = await urlDe(x); if (u) a.src = u;
+  const a = document.querySelector(`audio[data-au="${x.chave}"]`);
+  if (!a) { if (tent < 15) setTimeout(() => tocar(x, tent + 1), 200); return; }   // a tela ainda está montando
+  if (a.getAttribute('src')) return;
+  if (BLOBS[x.arquivo]) { a.src = BLOBS[x.arquivo]; return; }
+  const u = await urlDe(x); if (!u) return;
+  // .wav de telefonia: se o navegador não abrir em alguns segundos, baixa e corrige o arquivo aqui mesmo
+  if (/\.wav$/i.test(x.arquivo)) {
+    let ok = false; const pronto = () => { ok = true; };
+    a.addEventListener('loadedmetadata', pronto, { once: true });
+    const tentar = () => { if (!ok && !a.dataset.conserto) { a.dataset.conserto = '1'; consertar(a, x, u); } };
+    a.addEventListener('error', tentar, { once: true });
+    setTimeout(tentar, 6000);
+  }
+  a.src = u;
+}
+async function consertar(a, x, u) {
+  avisoAu(a, 'Preparando o áudio…');
+  try {
+    const r = await fetch(u); if (!r.ok) throw new Error('HTTP ' + r.status);
+    const total = +r.headers.get('content-length') || 0, rd = r.body.getReader(), partes = []; let n = 0;
+    for (;;) { const { done, value } = await rd.read(); if (done) break; partes.push(value); n += value.length; if (total) avisoAu(a, `Preparando o áudio… ${Math.round((n / total) * 100)}%`); }
+    const buf = await new Blob(partes).arrayBuffer();
+    const blob = consertarWav(buf);
+    if (!blob) return avisoAu(a, 'Este áudio está num formato que o navegador não toca. Use Baixar para ouvir no computador.');
+    const bu = URL.createObjectURL(blob); BLOBS[x.arquivo] = bu;
+    const t = a.currentTime || 0; a.src = bu; a.currentTime = t; avisoAu(a, '');
+  } catch (er) { avisoAu(a, 'Não foi possível carregar o áudio: ' + er.message); }
 }
 function filtrar() {
   const q = UI.q.trim().toLowerCase(); let n = 0;
