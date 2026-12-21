@@ -1522,3 +1522,8 @@ details.km .kmm .km-perigo{color:var(--co,#e5533c)}
 .fdr.ok{color:var(--ok);cursor:default}
 .rkdesl td:nth-child(2){color:var(--cot);font-weight:600}
 .laud{margin-top:6px}
+
+/* metas por equipe (Resultados): a classe .mrow também é usada no chat; aqui volta o layout de barras */
+.mb2>.mrow{display:grid;grid-template-columns:8.5em minmax(0,1fr) 7.5em;gap:12px;align-items:center;font-size:13.5px;width:auto;padding:0;border-radius:0;cursor:default;background:none}
+.mb2>.mrow:hover{background:none}
+@media(max-width:600px){.mb2>.mrow{grid-template-columns:6.5em minmax(0,1fr) 6em}}
