@@ -34,13 +34,14 @@ const AG = (id) => D.agentes.find((a) => a.id === id);
 const ER = (id) => D.erros.find((e) => e.id === id);
 const titulo = (o) => adm(o) ? (o.motivo || 'Ocorrência administrativa') : (ER(o.erro_id)?.curto || 'Erro');
 const EQ = (id) => D.equipes.find((e) => e.id === id);
-const quem = (x) => !x || x === 'sto' ? 'STO' : x === 'ti' ? 'T.I.' : D.liderancas.find((l) => l.id === x)?.nome || 'Head';
+const quem = (x) => !x || x === 'sto' ? 'STO' : x === 'ti' ? 'T.I.' : x === 'suporte' ? 'Suporte' : D.liderancas.find((l) => l.id === x)?.nome || 'Head';
 // recorrência: posição da ocorrência no mês do agente (qualquer erro)
 const nMes = (o) => { const mes = o.data_auditoria.slice(0, 7); return D.ocorr.filter((x) => x.agente_id === o.agente_id && x.data_auditoria.slice(0, 7) === mes && (x.data_auditoria < o.data_auditoria || (x.data_auditoria === o.data_auditoria && x.criado_em <= o.criado_em))).length; };
 const CRIA = ['admin', 'suporte', 'diretoria', 'lider'];
 const podeEditar = (ctx, o) => ['admin', 'suporte', 'diretoria'].includes(ctx.perfil.perfil) || (ctx.perfil.perfil === 'lider' && o.criado_por === ctx.perfil.id);
 const brl0 = (v) => 'R$ ' + (+v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
-const podeConfirmar = (ctx, o) => ctx.perfil.perfil === 'admin' || (ctx.perfil.perfil === 'lider' && o.aplicacao_responsavel === ctx.perfil.lideranca_id);
+// atraso (origem ponto): suporte aplica; head aplica a advertência da equipe dele
+const podeConfirmar = (ctx, o) => ctx.perfil.perfil === 'admin' || (ctx.perfil.perfil === 'lider' && o.aplicacao_responsavel === ctx.perfil.lideranca_id) || (ctx.perfil.perfil === 'suporte' && o.origem === 'ponto');
 
 export async function paginaQualidade(ctx) {
   try { await carregar(); } catch (e) { return `<div class="card">Não foi possível carregar a qualidade: ${esc(e.message)}</div>`; }
