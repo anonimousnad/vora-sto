@@ -6,6 +6,7 @@ import { sb } from '../sb.js';
 import { vigentes, comissoesExtras, planoAgente, rotuloFaixa } from '../calculo.js';
 import { blocoPagamento } from './pagamento.js';
 import { pote, escalaPote } from './pote.js';
+import { placarPromos } from '../placar.js';
 import { $, esc, ini, hm, MES, today, fd, fdy, toast, modal, closeM, lembrar } from '../ui.js';
 import { cardDatasOuro } from '../datasouro.js';
 
@@ -167,13 +168,13 @@ export function acoesEu(e, ctx, render) {
 }
 
 /* resumo simples da equipe e do pote de ouro para o agente */
-export async function paginaMinhaEquipe() {
+export async function paginaMinhaEquipe(ctx) {
   const hoje = today(); UI.mes ||= hoje.slice(0, 7);
-  const [corpo, ranking] = await Promise.all([minhaEquipe(hoje), rankingSemana()]);
+  const [corpo, ranking, placar] = await Promise.all([minhaEquipe(hoje), rankingSemana(), placarPromos(ctx)]);
   // datas de ouro do mês (todas as contas da empresa): em que dias entraram os leads que mais viraram contas
   const { data: CR } = await sb.from('resultados_contas').select('criacao, faturamento').eq('mes', `${UI.mes}-01`).not('criacao', 'is', null).limit(5000);
   const ouro = cardDatasOuro(CR || [], { sub: `${MES[+UI.mes.slice(5) - 1].toLowerCase()} de ${UI.mes.slice(0, 4)}`, classe: 'mb' });
-  return `<div class="top"><div><h1>Equipe</h1><div class="sub">Ranking da semana, resultado da sua equipe no mês e o pote de ouro da semana.</div></div></div>${ranking}${ouro}${corpo || '<div class="card"><div class="empty">Sem resultado da equipe ainda neste mês.</div></div>'}`;
+  return `<div class="top"><div><h1>Equipe</h1><div class="sub">Ranking da semana, resultado da sua equipe no mês e o pote de ouro da semana.</div></div></div>${ranking}${placar}${ouro}${corpo || '<div class="card"><div class="empty">Sem resultado da equipe ainda neste mês.</div></div>'}`;
 }
 
 // ranking da semana (todos os agentes): pódio e a posição de quem está vendo

@@ -1527,3 +1527,14 @@ details.km .kmm .km-perigo{color:var(--co,#e5533c)}
 .mb2>.mrow{display:grid;grid-template-columns:8.5em minmax(0,1fr) 7.5em;gap:12px;align-items:center;font-size:13.5px;width:auto;padding:0;border-radius:0;cursor:default;background:none}
 .mb2>.mrow:hover{background:none}
 @media(max-width:600px){.mb2>.mrow{grid-template-columns:6.5em minmax(0,1fr) 6em}}
+
+/* Placar das promoções */
+.placar .plin{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 6px;border-top:1px solid var(--ln)}
+.placar .plin:first-of-type{border-top:0}
+.placar .plin.eu{background:var(--co2);border-radius:8px;border-top-color:transparent}
+.placar .plp{font-variant-numeric:tabular-nums;color:var(--mut)}
+.placar .plv{text-align:right;white-space:nowrap}
+.placar .plv>b{font-size:17px}.placar .plv small{color:var(--mut)}
+.placar .plbar{height:6px;border-radius:99px;background:var(--sf2);margin-top:6px;overflow:hidden;max-width:260px}
+.placar .plbar i{display:block;height:100%;background:var(--co);border-radius:99px}
+.placarw{margin-bottom:6px}

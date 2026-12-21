@@ -1,6 +1,7 @@
 /* Resumo do dia: produtividade por equipe, faixas, discagens por hora, closers e pontos de atenção (alertas) */
 import { rei as titRei, tituloPromo } from '../titulo.js';
 import { sb, tudo } from '../sb.js';
+import { placarPromos } from '../placar.js';
 import { afastados } from '../ausentes.js';
 import { $, esc, hm, fd, fdy, WDL, dow, addD, nf, today, pl, ic, MES, lembrar } from '../ui.js';
 
@@ -214,7 +215,9 @@ export async function paginaResumo(ctx) {
   const nomesFx = (k) => ags.filter((a) => M[d]?.[a.id] && faixa(M[d][a.id].tempo) === k).map((a) => esc(a.nome)).join(', ') || '—';
   const f0 = fx(ags);
   const perCtl = `<div class="pc"><button class="btn s" data-rd="-1" aria-label="Dia anterior">${ic('chev', 16)}</button><input type="date" id="rdia" value="${d}" aria-label="Data"><button class="btn s" data-rd="1" aria-label="Próximo dia"><span style="display:inline-flex;transform:rotate(180deg)">${ic('chev', 16)}</span></button></div>`;
+  const placar = ['admin', 'lider', 'diretoria'].includes(perfil) ? await placarPromos(ctx, { lim: 3 }).catch(() => '') : '';
   return `<div class="top"><div><h1>Resumo</h1><div class="sub">${WDL[dow(d)][0].toUpperCase() + WDL[dow(d)].slice(1)}, ${fdy(d)}</div></div><div class="ctrls">${perCtl}</div></div>
+  ${placar ? `<div class="placarw"><div class="sm mut" style="margin:0 0 6px">Promoções em andamento</div>${placar}</div>` : ''}
   ${minhas}
   ${contasDia}
   <div class="grid g2 mb rsm2">${projecao}${pertoCard || poteCard ? `<div style="display:flex;flex-direction:column;gap:14px;min-width:0">${(pertoCard + poteCard).replace(/class="card mb"/g, 'class="card"')}</div>` : ''}</div>
