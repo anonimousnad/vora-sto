@@ -48,7 +48,8 @@ export async function paginaRanking(ctx) {
     if (l.contas !== ant) { pos = i + 1; ant = l.contas; }
     const eqn = [...l.eqs.keys()].map((e) => EQ.get(e) || '').filter(Boolean).join(', ');
     const papel = AG.get(l.id)?.papel === 'closer' ? ' <span class="tag">closer</span>' : '';
-    return `<tr class="${l.contas ? '' : 'mut'}"><td class="n"><b>${l.contas ? pos + 'º' : '—'}</b></td><td>${esc(l.nome)}${papel}</td>${fixo ? '' : `<td>${esc(eqn)}</td>`}<td class="n"><b>${l.contas}</b></td><td class="n">${l.contas ? brl(l.fat) : '—'}</td><td class="n">${l.contas ? Math.round((l.aux / l.contas) * 100) + '%' : '—'}</td></tr>`;
+    const desl = AG.get(l.id)?.ativo === false;   // desligado: nome em vermelho
+    return `<tr class="${l.contas ? '' : 'mut'} ${desl ? 'rkdesl' : ''}"><td class="n"><b>${l.contas ? pos + 'º' : '—'}</b></td><td>${esc(l.nome)}${papel}${desl ? ' <span class="tag co">desligado</span>' : ''}</td>${fixo ? '' : `<td>${esc(eqn)}</td>`}<td class="n"><b>${l.contas}</b></td><td class="n">${l.contas ? brl(l.fat) : '—'}</td><td class="n">${l.contas ? Math.round((l.aux / l.contas) * 100) + '%' : '—'}</td></tr>`;
   }).join('');
   const ref = UI.ref || today();
   const ctrl = `<div class="ctrls"><div class="seg" id="rkseg">${[['sem', 'Semana'], ['mes', 'Mês'], ['per', 'Período']].map(([k, n]) => `<button data-rk="${k}" class="${UI.tp === k ? 'on' : ''}">${n}</button>`).join('')}</div>
@@ -58,7 +59,7 @@ export async function paginaRanking(ctx) {
     <div class="kpis mb"><div class="kpi"><div class="l">Contas no período</div><div class="v">${nf(tot)}</div></div><div class="kpi"><div class="l">Faturamento</div><div class="v">${brl(totF)}</div></div><div class="kpi"><div class="l">Agentes com conta</div><div class="v">${comConta}</div></div></div>
     <div class="card"><div class="scroll"><table class="t"><thead><tr><th class="n">#</th><th>Agente</th>${fixo ? '' : '<th>Equipe</th>'}<th class="n">Contas</th><th class="n">Faturamento</th><th class="n" title="Contas com closer auxiliando">Com closer</th></tr></thead>
     <tbody>${corpo || `<tr><td colspan="${fixo ? 5 : 6}" class="mut">Nenhuma conta no período.</td></tr>`}</tbody></table></div>
-    <p class="sm mut" style="margin:10px 0 0">Conta pela data da planilha. Empate na quantidade divide a posição. Agentes ativos sem conta aparecem no fim.</p></div>`;
+    <p class="sm mut" style="margin:10px 0 0">Conta pela data da planilha. Empate na quantidade divide a posição. Agentes ativos sem conta aparecem no fim. Em vermelho: desligados.</p></div>`;
 }
 
 export function acoesRanking(e, ctx, render) {
