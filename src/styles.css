@@ -1521,3 +1521,4 @@ details.km .kmm .km-perigo{color:var(--co,#e5533c)}
 .fdr.on{color:var(--co)}
 .fdr.ok{color:var(--ok);cursor:default}
 .rkdesl td:nth-child(2){color:var(--cot);font-weight:600}
+.laud{margin-top:6px}

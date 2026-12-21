@@ -30,6 +30,11 @@ export async function contarNaoOuvidas(ctx) {
 }
 
 document.addEventListener('loadedmetadata', (e) => { if (e.target.matches?.('audio[data-au]')) e.target.playbackRate = vel(); }, true);
+// aviso enquanto o áudio carrega (arquivos .wav grandes podem levar alguns segundos) e se não der para tocar
+const avisoAu = (a, txt) => { let d = a.parentElement.querySelector('.laud'); if (!txt) return d?.remove(); if (!d) { d = Object.assign(document.createElement('div'), { className: 'laud sm mut' }); a.after(d); } d.textContent = txt; };
+document.addEventListener('loadstart', (e) => { if (e.target.matches?.('audio[data-au]') && e.target.getAttribute('src')) avisoAu(e.target, 'Carregando o áudio…'); }, true);
+['loadedmetadata', 'canplay'].forEach((ev) => document.addEventListener(ev, (e) => { if (e.target.matches?.('audio[data-au]')) avisoAu(e.target, ''); }, true));
+document.addEventListener('error', (e) => { if (e.target.matches?.('audio[data-au]') && e.target.getAttribute('src')) avisoAu(e.target, 'Não foi possível tocar este áudio no navegador. Use Baixar para ouvir no computador.'); }, true);
 
 /* envio com vários áudios (lote): vira um item só na lista, com o título do envio e os áudios dentro */
 function agrupar(lista) {
