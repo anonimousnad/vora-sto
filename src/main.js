@@ -663,3 +663,7 @@ window.addEventListener('unhandledrejection', (ev) => {
   if (/dynamically imported module|Importing a module script failed|error loading dynamically/i.test(msg) && recarregarNovaVersao()) return;
   app.innerHTML = `<div style="max-width:520px;margin:12vh auto;padding:24px;font-family:sans-serif"><h2>Não foi possível carregar o sistema</h2><p style="color:#666">${msg}</p><button onclick="location.reload()" style="padding:10px 18px;border-radius:8px;border:0;background:#FF5A3C;color:#fff;font-weight:600">Recarregar</button></div>`;
 });
+window.addEventListener('error', (ev) => {
+  const app = document.getElementById('app'); if (!app || app.textContent.trim() || !ev.message) return;
+  app.innerHTML = `<div style="max-width:520px;margin:12vh auto;padding:24px;font-family:sans-serif"><h2>Não foi possível carregar o sistema</h2><p style="color:#666">${String(ev.message).replace(/[<>&]/g, '')} (${String(ev.filename || '').split('/').pop()}:${ev.lineno || ''})</p><button onclick="location.reload()" style="padding:10px 18px;border-radius:8px;border:0;background:#FF5A3C;color:#fff;font-weight:600">Recarregar</button></div>`;
+});
