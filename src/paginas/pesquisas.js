@@ -1,5 +1,5 @@
-/* Pesquisas anônimas: o agente responde; closer, head, STO e diretoria veem os resultados (cada um no seu recorte).
-   A resposta não leva nome nem horário — quem pode ver o quê é decidido no banco (pesquisa_resultados). */
+/* Pesquisas: o agente responde; closer, head, STO e diretoria veem os resultados (cada um no seu recorte).
+   Quem pode ver o quê é decidido no banco (pesquisa_resultados): o closer não vê nomes; o head vê os da equipe dele. */
 import { sb } from '../sb.js';
 import { $, esc, n1, toast, lembrar, ic } from '../ui.js';
 
@@ -21,9 +21,9 @@ export async function paginaPesquisas(ctx) {
 
   if (pf === 'agente') {
     const p = L.find((x) => x.id === UI.abrir && !x.respondi);
-    if (p) return top('As respostas são anônimas.') + formulario(p);
+    if (p) return top('') + formulario(p);
     const vista = L.find((x) => x.id === UI.ver && x.respondi);
-    if (vista) return top('Pesquisa respondida.') + minhas(vista);
+    if (vista) return top('Pesquisa respondida.') + await minhas(vista);
     const resp = L.filter((x) => x.respondi), abertas = L.filter((x) => !x.respondi);
     return `<div class="top"><div><h1>Pesquisas respondidas</h1><div class="sub">As pesquisas abertas aparecem no Feed.</div></div><a class="btn" href="#feed">‹ Feed</a></div>`
       + (abertas.length ? `<div class="card mb"><div class="sm"><b>${abertas.length} pesquisa${abertas.length > 1 ? 's' : ''} para responder</b> · ${abertas.map((x) => `<button class="lk" data-pqabrir="${x.id}">${esc(x.titulo)}</button>`).join(', ')}</div></div>` : '')
@@ -32,7 +32,7 @@ export async function paginaPesquisas(ctx) {
   }
 
   const p = L.find((x) => x.id === UI.ver);
-  if (p) return top('Respostas anônimas, em ordem aleatória.') + await resultados(p);
+  if (p) return top(pf === 'lider' ? 'Respostas da sua equipe.' : 'Respostas em ordem aleatória.') + await resultados(p);
   if (!L.length) return top('Pesquisas respondidas pelos agentes.') + '<div class="card"><div class="empty">Nenhuma pesquisa criada.</div></div>';
   return top('Pesquisas respondidas pelos agentes.') + L.map((x) => `<div class="card mb"><div class="row" style="align-items:center;gap:12px;flex-wrap:wrap"><div style="flex:1;min-width:14em"><h2 style="margin:0">${esc(x.titulo)} ${x.aberta ? '<span class="tag ok">aberta</span>' : '<span class="tag">fechada</span>'}</h2>
     <div class="sm mut">${x.respostas} de ${x.publico} agentes responderam</div></div>
@@ -73,13 +73,16 @@ function lerForm(f) {
   return R;
 }
 
-function minhas(p) {
-  let M = null; try { M = JSON.parse(localStorage.getItem('sto.pq.minhas.' + p.id) || 'null'); } catch { /* segue */ }
-  const cl = Object.fromEntries((p.closers || []).map((c) => [c.id, c.nome]));
+async function minhas(p) {
+  const { data } = await sb.rpc('pesquisa_minhas_respostas', { p_id: p.id }).then((r) => r, () => ({ data: [] }));
+  const M = data || [];
   let num = 0;
+  const linha = (rs) => {
+    const porCl = new Map(); for (const r of rs) { const k = r.closer || ''; if (!porCl.has(k)) porCl.set(k, []); porCl.get(k).push(r); }
+    return [...porCl].map(([cl, xs]) => `<div class="pqres">${cl ? `<span class="sm mut">Sobre ${esc(cl)}:</span> ` : ''}${xs.filter((r) => r.i && r.i !== '_obs').map((r) => `${esc(r.i)} <b class="pqnota">${r.n}</b>`).join(' ')}${xs.filter((r) => !r.i && r.n != null).map((r) => `<b class="pqnota">${r.n}</b>`).join('')}${xs.filter((r) => r.t).map((r) => esc(r.t)).join(' ')}</div>`).join('');
+  };
   return `<div class="mb"><button class="btn s" data-pqvoltar>‹ Pesquisas respondidas</button></div><div class="card pqf"><h2 style="margin-top:0">${esc(p.titulo)}</h2>
-    <p class="sm mut">${M ? 'Suas respostas ficam guardadas só neste aparelho; o sistema não sabe quem respondeu o quê.' : 'A pesquisa é anônima: o sistema não guarda quem respondeu o quê. Suas respostas só aparecem aqui no aparelho em que você respondeu.'}</p>
-    ${p.perguntas.map((q) => `<div class="pqq"><div class="pqtit">${++num}. ${esc(q.txt)}</div>${M ? Object.entries(M).filter(([k]) => k.split('|')[0] === q.k).map(([k, v]) => `<div class="pqres">${k.includes('|') ? `<span class="sm mut">Sobre ${esc(cl[k.split('|')[1]] || 'o closer')}:</span> ` : ''}${v.notas ? Object.entries(v.notas).map(([it, n]) => `${esc(it)} <b class="pqnota">${n}</b>`).join(' ') + (v.t ? '<br>' : '') : ''}${v.n != null && v.n !== '' ? `<b class="pqnota">${esc(v.n)}</b>` : ''}${esc(v.t || '')}</div>`).join('') : ''}</div>`).join('')}</div>`;
+    ${p.perguntas.map((q) => `<div class="pqq"><div class="pqtit">${++num}. ${esc(q.txt)}</div>${linha(M.filter((r) => r.k === q.k))}</div>`).join('')}</div>`;
 }
 
 async function resultados(p) {
@@ -94,12 +97,14 @@ async function resultados(p) {
   const lista = (perg) => (perg || []).map((x) => {
     const q = Q[x.k]; if (!q) return ''; const rs = x.respostas || [], tp = q.tipo || 'aberta';
     let corpo = '';
-    if (tp === 'aberta') corpo = rs.map((r) => `<div class="pqres">${esc(r.t || '')}</div>`).join('');
-    else if (tp === 'nota') { const m = med(rs.map((r) => r.n).filter((n) => n != null)); corpo = `<div class="pqmed"><b>${m == null ? '—' : n1(m)}</b><span class="sm mut">média de ${rs.length} resposta${rs.length === 1 ? '' : 's'} (0 a 10)</span></div>${rs.filter((r) => r.t).map((r) => `<div class="pqres"><b class="pqnota">${r.n}</b>${esc(r.t)}</div>`).join('')}`; }
-    else if (tp === 'opcao') { const cnt = q.opcoes.map((o) => [o, rs.filter((r) => r.t === o).length]); const mx = Math.max(1, ...cnt.map(([, n]) => n)); corpo = cnt.map(([o, n]) => barra(n, mx, o)).join(''); }
+    const quem = (r) => (r.quem ? `<span class="pqquem">${esc(r.quem)}</span>` : '');
+    if (tp === 'aberta') corpo = rs.map((r) => `<div class="pqres">${quem(r)}${esc(r.t || '')}</div>`).join('');
+    else if (tp === 'nota') { const m = med(rs.map((r) => r.n).filter((n) => n != null)); corpo = `<div class="pqmed"><b>${m == null ? '—' : n1(m)}</b><span class="sm mut">média de ${rs.length} resposta${rs.length === 1 ? '' : 's'} (0 a 10)</span></div>${rs.filter((r) => r.t || r.quem).map((r) => `<div class="pqres">${quem(r)}<b class="pqnota">${r.n}</b>${esc(r.t || '')}</div>`).join('')}`; }
+    else if (tp === 'opcao') { const cnt = q.opcoes.map((o) => [o, rs.filter((r) => r.t === o).length]); const mx = Math.max(1, ...cnt.map(([, n]) => n)); corpo = cnt.map(([o, n]) => barra(n, mx, o)).join('') + (rs.some((r) => r.quem) ? `<div class="sm mut" style="margin-top:6px">${q.opcoes.map((o) => { const ns = rs.filter((r) => r.t === o).map((r) => r.quem); return ns.length ? `<b>${esc(o)}:</b> ${ns.map(esc).join(', ')}` : ''; }).filter(Boolean).join(' · ')}</div>` : ''); }
     else if (tp === 'notas') {
       corpo = `<div class="pqnts">${q.itens.map((it) => { const m = med(rs.filter((r) => r.i === it).map((r) => r.n)); return `<div class="pqbar"><span class="pqbn">${esc(it)}</span><span class="pqbt"><i style="width:${m == null ? 0 : m * 10}%"></i></span><b>${m == null ? '—' : n1(m)}</b></div>`; }).join('')}</div>
-        ${rs.filter((r) => r.i === '_obs' && r.t).map((r) => `<div class="pqres">${esc(r.t)}</div>`).join('')}`;
+        ${rs.some((r) => r.quem) ? (() => { const ps = [...new Set(rs.map((r) => r.quem))]; return `<div class="scroll" style="margin-top:8px"><table class="t"><thead><tr><th>Agente</th>${q.itens.map((it) => `<th class="n">${esc(it)}</th>`).join('')}</tr></thead><tbody>${ps.map((nm) => `<tr><td>${esc(nm)}</td>${q.itens.map((it) => `<td class="n">${rs.find((r) => r.quem === nm && r.i === it)?.n ?? '—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`; })() : ''}
+        ${rs.filter((r) => r.i === '_obs' && r.t).map((r) => `<div class="pqres">${quem(r)}${esc(r.t)}</div>`).join('')}`;
     }
     return `<div class="pqr"><div class="pqtit">${q.num}. ${esc(q.txt)}</div>${corpo || '<p class="sm mut">Sem respostas.</p>'}</div>`;
   }).join('');
@@ -137,7 +142,6 @@ export function acoesPesquisas(e, ctx, render) {
     sb.rpc('responder_pesquisa', { p_id: id, p_resp: lista }).then(({ error }) => {
       b.disabled = false;
       if (error) { $('#pqe').textContent = error.message; return; }
-      try { localStorage.setItem('sto.pq.minhas.' + id, JSON.stringify(R)); } catch { /* segue */ }
       limparRasc(id); UI.abrir = null; toast('Respostas enviadas. Obrigado!'); location.hash = 'feed';
     });
     return;

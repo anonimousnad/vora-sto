@@ -46,7 +46,7 @@ export async function paginaFeed(ctx) {
   // pesquisas: ficam no feed enquanto estão abertas; as respondidas (agente) e os resultados ficam em "Pesquisas"
   const PQ = pq.data || [], ehAg = ctx.perfil.perfil === 'agente';
   const pesqCards = PQ.filter((x) => x.aberta && (!ehAg || !x.respondi)).map((x) => `<article class="card feedc imp pqfeed">
-      <header class="row" style="gap:10px;align-items:center"><span class="av">${svg(CHECK)}</span><div style="flex:1"><b class="sm">Pesquisa</b> <span class="sm mut">· ${ehAg ? 'anônima · todas as perguntas são obrigatórias' : `${x.respostas} de ${x.publico} agentes responderam`}</span></div></header>
+      <header class="row" style="gap:10px;align-items:center"><span class="av">${svg(CHECK)}</span><div style="flex:1"><b class="sm">Pesquisa</b> <span class="sm mut">· ${ehAg ? 'todas as perguntas são obrigatórias' : `${x.respostas} de ${x.publico} agentes responderam`}</span></div></header>
       <h2 class="feedt">${esc(x.titulo)}</h2><div class="feedx">${corpo(x.intro || '')}</div>
       <footer class="fdft"><span class="sp"></span><a class="btn p s" href="#pesquisas" data-pqir="${x.id}|${ehAg ? 'abrir' : 'ver'}">${ehAg ? 'Responder' : 'Ver resultados'}</a></footer></article>`).join('');
   const nResp = PQ.filter((x) => x.respondi).length;

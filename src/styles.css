@@ -1587,3 +1587,4 @@ details.km .kmm .km-perigo{color:var(--co,#e5533c)}
 .pqbn{font-size:14px}.pqbt{height:10px;border-radius:6px;background:var(--ln);overflow:hidden}.pqbt i{display:block;height:100%;background:var(--co)}
 .pqbar b{text-align:right;font-variant-numeric:tabular-nums}
 .pqmed{display:flex;align-items:baseline;gap:10px}.pqmed b{font-size:26px}
+.pqquem{display:block;font-size:12px;font-weight:600;color:var(--mut);margin-bottom:2px}
