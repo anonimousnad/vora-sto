@@ -1,5 +1,6 @@
 /* Perfil do agente: resultado do mês, salário (regra única dos agentes, a definir pela administração),
    calculadora e os últimos feedbacks já aplicados. O agente vê só o próprio; a administração escolhe o agente para conferir. */
+import { reiRegra, reiMin } from '../reiregra.js';
 import { tituloPromo } from '../titulo.js';
 import { atualizarPromocoes } from '../promogera.js';
 import { cardEvolucao } from '../evolucao.js';
@@ -183,19 +184,20 @@ async function rankingSemana() {
   const { data, error } = await sb.rpc('ranking_semana_ver').then((r) => r, () => ({ error: true }));
   if (error) return '';
   const L = data || [], eu = L.find((x) => x.eu), sem = L[0] ? `${fd(L[0].ini)} a ${fd(L[0].fim)}` : '';
+  const MINR = reiMin(await reiRegra(), L[0]?.ini ? String(L[0].ini).slice(0, 10) : '');
   const ct = (n) => `${n} ${n === 1 ? 'conta' : 'contas'}`;
   if (!L.length) return `<div class="card mb"><h2>Ranking da semana</h2><p class="sm mut" style="margin:0">Ainda não entrou conta nesta semana. O ranking começa com a primeira conta.</p></div>`;
-  const deg = (x, k) => x ? `<div class="rkd rk${k} ${x.eu ? 'eu' : ''}">${k === 1 && x.contas >= 4 ? '<span class="rkrei">Rei da semana</span>' : ''}<span class="rkn">${k}º</span><b>${esc(x.nome)}${x.eu ? ' (você)' : ''}</b><small>${esc(x.equipe || '')}</small><span class="rkc">${ct(x.contas)}</span><i></i></div>` : '<div class="rkd vazio"></div>';
+  const deg = (x, k) => x ? `<div class="rkd rk${k} ${x.eu ? 'eu' : ''}">${k === 1 && x.contas >= MINR ? '<span class="rkrei">Rei da semana</span>' : ''}<span class="rkn">${k}º</span><b>${esc(x.nome)}${x.eu ? ' (você)' : ''}</b><small>${esc(x.equipe || '')}</small><span class="rkc">${ct(x.contas)}</span><i></i></div>` : '<div class="rkd vazio"></div>';
   let msg = '';
   if (eu) {
     const alvo = eu.pos > 3 ? L[2] : eu.pos > 1 ? L[0] : null;
-    msg = eu.pos === 1 ? `Você está em <b>1º lugar</b> com ${ct(eu.contas)}${eu.contas < 4 ? `. Com 4 contas você vira o Rei da semana.` : '. Segure a posição até domingo.'}`
+    msg = eu.pos === 1 ? `Você está em <b>1º lugar</b> com ${ct(eu.contas)}${eu.contas < MINR ? `. Com ${MINR} contas você vira o Rei da semana.` : '. Segure a posição até domingo.'}`
       : `Você está em <b>${eu.pos}º lugar</b> com ${ct(eu.contas)}. ${alvo.contas - eu.contas === 0 ? `Empatado em contas com o ${eu.pos > 3 ? '3º' : '1º'}: uma conta a mais e você passa.` : `Faltam ${ct(alvo.contas - eu.contas + 1)} para passar o ${eu.pos > 3 ? '3º lugar e entrar no pódio' : '1º lugar'}.`}`;
   }
   return `<div class="card mb"><div class="row" style="justify-content:space-between;align-items:baseline"><h2>Ranking da semana</h2><span class="sm mut">${sem}</span></div>
     <div class="rkp">${deg(L[1], 2)}${deg(L[0], 1)}${deg(L[2], 3)}</div>
     ${msg ? `<p class="rkmsg">${msg}</p>` : '<p class="rkmsg">Você ainda não tem conta nesta semana. Uma conta já coloca você no ranking.</p>'}
-    <p class="sm mut" style="margin:10px 0 0">Semana de segunda a domingo. Empate em contas desempata pelo faturamento. Rei da semana: 1º lugar com pelo menos 4 contas.</p></div>`;
+    <p class="sm mut" style="margin:10px 0 0">Semana de segunda a domingo. Empate em contas desempata pelo faturamento. Rei da semana: 1º lugar com pelo menos ${MINR} contas.</p></div>`;
 }
 
 async function minhaEquipe(hoje) {

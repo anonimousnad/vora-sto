@@ -3,7 +3,7 @@
    e mudam os valores das promoções. */
 import { atualizarPromocoes } from '../promogera.js';
 import { sb } from '../sb.js';
-import { $, esc, MES, today, toast, modal, closeM, fdy, lembrar } from '../ui.js';
+import { $, esc, MES, today, toast, modal, closeM, fdy, fd, addD, lembrar } from '../ui.js';
 
 const UI = lembrar('promocoes', { mes: null, aba: 'validar', quem: '' }, ['mes', 'aba', 'quem']);
 const brl0 = (v) => 'R$ ' + Math.round(+v || 0).toLocaleString('pt-BR');
@@ -66,7 +66,7 @@ export async function paginaPromocoes(ctx) {
   let corpo = '';
   if (UI.aba === 'promos') {
     const desc = (p) => p.tipo === 'alto' ? `${brl0(p.parametros.valor)} por cliente; validação manual`
-      : p.tipo === 'rei' ? `a partir de ${p.parametros.minimo} contas na semana (seg a dom); quem fechar mais ganha ${brl0(p.parametros.valor)}; empate pelo faturamento`
+      : p.tipo === 'rei' ? `a partir de ${p.parametros.minimo} contas na semana (seg a dom); quem fechar mais ganha ${brl0(p.parametros.valor)}; empate pelo faturamento${Object.entries(p.parametros.semanas || {}).filter(([w]) => w >= addD(today(), -13)).map(([w, x]) => ` · semana de ${fd(w)}: a partir de ${x.minimo} contas, ${(x.faixas || []).map((f) => `${f.min}+ = ${brl0(f.valor)}`).join(', ')}`).join('')}`
       : p.tipo === 'imparavel' ? `dias seguidos com conta na semana: 2 dias ${brl0(p.parametros.dois)}, 3 ou mais ${brl0(p.parametros.tres)}`
       : p.tipo === 'primeira' ? `primeira conta do escritório na janela do dia (início do expediente + ${[['1', 'seg'], ['2', 'ter–sex'], ['6', 'sáb']].map(([k, n]) => `${n} ${minJ(p, k)} min`).join(', ')}): ${brl0(p.parametros.valor)}`
       : p.tipo === 'ultima' ? `última conta do dia depois das ${p.parametros.apos}: ${brl0(p.parametros.valor)}`
