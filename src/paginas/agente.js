@@ -179,6 +179,13 @@ export async function paginaAgente(ctx) {
       <div class="tot"><span>Total</span><b>${brl2(X.total)}</b></div></div>
       ${X.promoParcial ? `<p class="sm mut" style="margin-bottom:0">Em validação, fora do total: ${X.promos.filter((p) => p.status !== 'validada').map((p) => `${esc(p.nome)} (${brl2(p.valor)})`).join(', ')}.</p>` : ''}</div>`;
     else if (!corpo) corpo = '<div class="card"><div class="empty">Sem cálculo para este agente no mês.</div></div>';
+    // promoções da folha semanal (pagas na semana, fora do salário): perfil alto, imparável, rei, pote, duplas…
+    const { data: SW } = await sb.from('promo_registros').select('*, promocoes(nome, pagamento)').eq('agente_id', a.id).eq('mes_pagamento', `${mes}-01`).then((r) => r, () => ({ data: [] }));
+    const sem = (SW || []).filter((r) => r.promocoes?.pagamento === 'semanal' && !['recusada', 'cancelada'].includes(r.status));
+    const ating = (r) => { const ks = Object.keys(r.contas || {}).filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort(); const s0 = String(r.referencia || ''); return ks.length ? ks[ks.length - 1] : (s0.includes('..') ? s0.split('..')[1] : s0).slice(0, 10); };
+    const stS = (r) => r.pago_em ? '<span class="tag ok">pago</span>' : +r.valor_pago > 0 ? `<span class="tag yl">pago ${brl2(r.valor_pago)} · falta ${brl2(+r.valor - +r.valor_pago)}</span>` : r.status === 'validada' ? '<span class="tag ln">a pagar</span>' : `<span class="tag yl">${r.status === 'carencia' ? 'em carência' : r.status === 'validacao' ? 'em validação' : esc(r.status)}</span>`;
+    if (sem.length) corpo += `<div class="card" style="margin-top:12px"><h2>Folha semanal · ${brl2(sem.reduce((t, r) => t + +r.valor, 0))}</h2><p class="sm mut" style="margin-top:0">Promoções pagas na semana, fora do salário.</p>
+      ${sem.sort((x, y) => ating(x).localeCompare(ating(y))).map((r) => `<div class="prow"><div class="prt"><b>${esc(r.promocoes?.nome || 'Promoção')}</b><span class="sm mut">atingida em ${fdy(ating(r))} · ${esc(r.detalhe || '')}</span></div><div class="prv"><b>${brl2(r.valor)}</b>${stS(r)}</div></div>`).join('')}</div>`;
   }
 
   const meses = [...Array(6)].map((_, i) => { const d = new Date(+hoje.slice(0, 4), +hoje.slice(5, 7) - 1 - i, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; });
