@@ -2,6 +2,8 @@
 import { sb } from '../sb.js';
 import { $, esc, toast, modal, closeM } from '../ui.js';
 
+// estes perfis não precisam confirmar a leitura
+const SEM_CONF = ['diretoria', 'financeiro', 'ti', 'lider'];
 const PUBLICA = ['admin', 'suporte', 'lider', 'diretoria'];
 let L = [], MEU = new Map(), NUM = new Map();
 const svg = (d, fill) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="${fill || 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -36,7 +38,7 @@ export async function paginaFeed(ctx) {
   const rodape = (a) => {
     const m = MEU.get(a.id) || {}, n = NUM.get(a.id) || {}, meu = a.criado_por === eu;
     const curtir = `<button class="fdr ${m.curtiu ? 'on' : ''}" data-fedcur="${a.id}" ${meu ? 'disabled' : ''} title="${m.curtiu ? 'Descurtir' : 'Curtir'}">${svg(CORACAO, m.curtiu ? 'currentColor' : '')}<span>${n.curtidas || ''}</span></button>`;
-    const conf = !a.pede_confirmacao || meu ? '' : m.confirmou_em ? `<span class="fdr ok">${svg(CHECK)}Leitura confirmada</span>` : `<button class="btn s p" data-fedconf="${a.id}">${svg(CHECK)} Confirmar leitura</button>`;
+    const conf = !a.pede_confirmacao || meu || SEM_CONF.includes(ctx.perfil.perfil) ? '' : m.confirmou_em ? `<span class="fdr ok">${svg(CHECK)}Leitura confirmada</span>` : `<button class="btn s p" data-fedconf="${a.id}">${svg(CHECK)} Confirmar leitura</button>`;
     const quem = pub && n.publico != null ? `<button class="lnk sm" data-fedquem="${a.id}">${a.pede_confirmacao ? `${n.confirmados} de ${n.publico} confirmaram` : 'Ver quem curtiu'}</button>` : '';
     return `<footer class="fdft">${curtir}${conf}<span class="sp"></span>${quem}</footer>`;
   };
