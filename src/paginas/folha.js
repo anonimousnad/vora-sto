@@ -35,21 +35,24 @@ const somaD = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.g
 const dm = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 // data do fato de cada registro: "a..b" → b; "aaaa-mm-dd" ou "aaaa-mm-dd#k" → a data
 const dataRef = (r) => { const s = String(r.referencia || ''); return s.includes('..') ? s.split('..')[1].slice(0, 10) : s.slice(0, 10); };
+// data em que a promoção foi atingida: o último dia com conta que entrou nela (ou a data da referência)
+export const atingida = (r) => { const ks = Object.keys(r.contas || {}).filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort(); return ks.length ? ks[ks.length - 1] : dataRef(r); };
+const falta = (r) => Math.max(0, Math.round((+r.valor - (+r.valor_pago || 0)) * 100) / 100);
 const STATP = { andamento: ['em andamento', 'ln'], carencia: ['em carência', 'yl'], validacao: ['em validação', 'yl'], revisao: ['em revisão', 'co'], validada: ['validada', 'ok'] };
 let SEM = [];
 
 async function folhaSemanal(ctx, abas) {
   // 'pend' = tudo o que foi validado e ainda não foi pago, de qualquer semana (padrão)
-  const hoje = today(); UI.sem ||= 'pend'; const pend = UI.sem === 'pend';
+  const hoje = today(); UI.sem ||= 'mes'; const pend = UI.sem === 'pend', mesTodo = UI.sem === 'mes';
   await Promise.all([0, -1].map((k) => { const d = new Date(+hoje.slice(0, 4), +hoje.slice(5, 7) - 1 + k, 1); return sb.rpc('gerar_promocoes', { p_mes: d.toLocaleDateString('sv') }).then(() => {}, () => {}); }));
   const semanas = [...Array(10)].map((_, i) => somaD(segDe(hoje), -7 * i));
   const pagar = ['financeiro', 'diretoria'].includes(ctx.perfil.perfil);
-  const base = pend ? hoje : UI.sem;
+  const base = pend || mesTodo ? hoje : UI.sem;
   const meses = [-1, 0, 1].map((k) => { const d = new Date(+base.slice(0, 4), +base.slice(5, 7) - 1 + k, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`; });
   const [pr, ag, ld, po] = await Promise.all([
-    pend ? sb.from('promo_registros').select('*, promocoes(nome, tipo, pagamento)').eq('status', 'validada').is('pago_em', null) : sb.from('promo_registros').select('*, promocoes(nome, tipo, pagamento)').in('mes_pagamento', meses),
+    pend ? sb.from('promo_registros').select('*, promocoes(nome, tipo, pagamento)').in('status', ['validada', 'carencia']).is('pago_em', null) : sb.from('promo_registros').select('*, promocoes(nome, tipo, pagamento)').in('mes_pagamento', meses),
     sb.from('agentes').select('id, nome, papel, equipe_id'), sb.from('liderancas').select('id, nome, equipe_id'),
-    !pend && UI.sem <= somaD(hoje, -7) ? sb.rpc('pote_semana', { p_seg: UI.sem }) : Promise.resolve({ data: null }),
+    !pend && !mesTodo && UI.sem <= somaD(hoje, -7) ? sb.rpc('pote_semana', { p_seg: UI.sem }) : Promise.resolve({ data: null }),
   ]);
   if (pr.error) return `<div class="card">Não foi possível carregar: ${esc(pr.error.message)}</div>`;
   // resumo do mês vigente: saída de cada semana (seg a dom) que cai no mês
@@ -66,25 +69,27 @@ async function folhaSemanal(ctx, abas) {
     <div class="scroll"><table class="t" style="margin-top:8px"><thead><tr><th>Semana</th><th class="n">Validado</th><th class="n">Pago</th><th class="n">A pagar</th><th class="n">Em validação</th></tr></thead><tbody>
     ${linhaV.map((x) => `<tr class="clk" data-fsver="${x.s}"><td>${dm(x.s)} a ${dm(somaD(x.s, 6))}${x.s === segDe(hoje) ? ' <span class="tag ln">esta semana</span>' : ''}</td><td class="n">${brl(x.val)}</td><td class="n">${brl(x.pago)}</td><td class="n">${x.apagar ? `<b>${brl(x.apagar)}</b>` : brl(0)}</td><td class="n mut">${brl(x.emval)}</td></tr>`).join('')}
     <tr style="border-top:2px solid var(--ln)"><td><b>Total do mês</b></td><td class="n"><b>${brl(totV('val'))}</b></td><td class="n"><b>${brl(totV('pago'))}</b></td><td class="n"><b>${brl(totV('apagar'))}</b></td><td class="n mut">${brl(totV('emval'))}</td></tr></tbody></table></div></div>`;
-  SEM = (pr.data || []).filter((r) => r.promocoes?.pagamento === 'semanal' && !['recusada', 'cancelada'].includes(r.status) && (pend || segDe(dataRef(r)) === UI.sem));
+  SEM = (pr.data || []).filter((r) => r.promocoes?.pagamento === 'semanal' && !['recusada', 'cancelada'].includes(r.status) && (pend || (mesTodo ? atingida(r) >= iniV : segDe(dataRef(r)) === UI.sem)));
   const quem = (r) => (r.agente_id ? (ag.data || []).find((a) => a.id === r.agente_id) : null) || (r.lideranca_id ? { ...(ld.data || []).find((l) => l.id === r.lideranca_id), papel: 'head' } : null) || { nome: '—' };
   const grupos = {}; for (const r of SEM) { const q = quem(r), k = r.benef; (grupos[k] ??= { q, itens: [] }).itens.push(r); }
   const G = Object.values(grupos).sort((a, b) => a.q.nome.localeCompare(b.q.nome));
   const soma = (L, f) => L.filter(f).reduce((s, r) => s + +r.valor, 0);
-  const val = (r) => r.status === 'validada', pago = (r) => !!r.pago_em;
+  const val = (r) => r.status === 'validada', pago = (r) => !!r.pago_em, liberada = (r) => ['validada', 'carencia'].includes(r.status);
   const kpi = (l, v, n, cls = '') => `<div class="kpi ${cls}"><div class="l">${l}</div><div class="v">${v}</div>${n ? `<div class="n">${n}</div>` : ''}</div>`;
   const P = po.data, venc = P?.vencedor, happy = venc && P.happy_hour != null ? +P.happy_hour : null;
   const top = `<div class="top"><div><h1>Folha</h1><div class="sub">Promoções semanais: pagas na semana, fora da folha de salário.</div></div>
-    <div class="ctrls">${abas}<select id="fosem" aria-label="Semana"><option value="pend" ${pend ? 'selected' : ''}>Tudo a pagar (todas as semanas)</option>${semanas.map((s) => `<option value="${s}" ${s === UI.sem ? 'selected' : ''}>${dm(s)} a ${dm(somaD(s, 6))}${s === segDe(hoje) ? ' (esta semana)' : ''}</option>`).join('')}</select></div></div>`;
-  const lista = G.length ? G.map(({ q, itens }) => { const aPagar = itens.filter((r) => val(r) && !pago(r)), pagos = itens.filter(pago);
+    <div class="ctrls">${abas}<select id="fosem" aria-label="Semana"><option value="mes" ${mesTodo ? 'selected' : ''}>${MES[+mesV.slice(5) - 1]} inteiro (pagas, a pagar e em carência)</option><option value="pend" ${pend ? 'selected' : ''}>Só o que falta pagar (todas as semanas)</option>${semanas.map((s) => `<option value="${s}" ${s === UI.sem ? 'selected' : ''}>${dm(s)} a ${dm(somaD(s, 6))}${s === segDe(hoje) ? ' (esta semana)' : ''}</option>`).join('')}</select></div></div>`;
+  const lista = G.length ? G.map(({ q, itens }) => { const aPagar = itens.filter((r) => liberada(r) && falta(r) > 0), pagoV = itens.reduce((s, r) => s + (+r.valor_pago || 0), 0);
     return `<div class="card mb"><div class="row" style="gap:8px;flex-wrap:wrap"><h2 style="margin:0">${esc(q.nome)}</h2><span class="sm mut">${q.papel === 'closer' ? 'Closer' : q.papel === 'head' ? 'Head' : 'Agente'}</span><span class="sp"></span>
-      <span class="sm">a pagar <b>${brl(soma(aPagar, () => true))}</b>${pagos.length ? ` · pago ${brl(soma(pagos, () => true))}` : ''}</span>
-      ${pagar && aPagar.length ? `<button class="btn s p" data-fspaga="${aPagar.map((r) => r.id).join(',')}">Marcar como pago</button>` : ''}${pagar && pagos.length ? `<button class="btn s" data-fsdesf="${pagos.map((r) => r.id).join(',')}">Desfazer pago</button>` : ''}</div>
-      ${itens.sort((a, b) => dataRef(a).localeCompare(dataRef(b))).map((r) => `<div class="prow"><div class="prt"><b>${esc(tituloPromo(r.promocoes?.nome, r.agente_id))}</b><span class="sm mut">${esc(r.detalhe || '')}${pend ? ` · semana de ${dm(segDe(dataRef(r)))} a ${dm(somaD(segDe(dataRef(r)), 6))}` : ''}</span></div>
-        <div class="prv"><b>${brl(r.valor)}</b>${pago(r) ? `<span class="tag ok">pago ${dm(new Date(r.pago_em).toLocaleDateString('sv'))}</span>` : `<span class="tag ${STATP[r.status]?.[1] || 'ln'}">${STATP[r.status]?.[0] || r.status}</span>`}</div></div>`).join('')}</div>`; }).join('')
+      <span class="sm">a pagar <b>${brl(aPagar.reduce((s, r) => s + falta(r), 0))}</b>${pagoV ? ` · pago ${brl(pagoV)}` : ''}</span></div>
+      ${itens.sort((a, b) => atingida(a).localeCompare(atingida(b))).map((r) => { const f = falta(r), parcial = +r.valor_pago > 0 && f > 0;
+        return `<div class="prow"><div class="prt"><b>${esc(tituloPromo(r.promocoes?.nome, r.agente_id))}</b><span class="sm">atingida em ${dm(atingida(r))}${r.status === 'carencia' && r.libera_em ? ` · carência até ${dm(r.libera_em)}` : ''}</span><span class="sm mut">${esc(r.detalhe || '')}</span>
+          ${parcial ? `<span class="sm"><b>pago ${brl(r.valor_pago)}</b> · falta <b>${brl(f)}</b></span>` : ''}</div>
+        <div class="prv"><b>${brl(r.valor)}</b>${pago(r) ? `<span class="tag ok">pago ${dm(new Date(r.pago_em).toLocaleDateString('sv'))}</span>` : parcial ? '<span class="tag yl">pago em parte</span>' : `<span class="tag ${STATP[r.status]?.[1] || 'ln'}">${STATP[r.status]?.[0] || r.status}</span>`}
+          ${pagar && liberada(r) && f > 0 ? `<button class="btn s p" data-fspaga1="${r.id}">Pagar</button>` : ''}${pagar && +r.valor_pago > 0 ? `<button class="btn s" data-fsdesf1="${r.id}" title="Desfazer o pagamento">Desfazer</button>` : ''}</div></div>`; }).join('')}</div>`; }).join('')
     : '<div class="card mb"><div class="empty">Nenhuma promoção semanal nesta semana.</div></div>';
   return `${top}${resumoMes}<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">
-      ${kpi('A pagar', brl(soma(SEM, (r) => val(r) && !pago(r))), 'validadas e ainda não pagas', 'hl')}${kpi('Já pago', brl(soma(SEM, pago)))}${kpi('Em validação', brl(soma(SEM, (r) => !val(r))), 'entram quando forem validadas')}
+      ${kpi('A pagar', brl(SEM.filter(liberada).reduce((s, r) => s + falta(r), 0)), 'validadas e em carência, ainda não pagas', 'hl')}${kpi('Já pago', brl(SEM.reduce((s, r) => s + (+r.valor_pago || 0), 0)))}${kpi('Em validação', brl(soma(SEM, (r) => !liberada(r))), 'entram quando forem validadas')}
       ${happy != null ? kpi('Happy hour do pote', brl(happy), `${esc(venc.nome)} · fora das pessoas`) : ''}</div>${lista}
     <p class="sm mut">Entram aqui as promoções marcadas como "folha semanal" (agente imparável, perfil alto/altíssimo, pote de ouro, rei da semana e campanhas diárias de closers). A semana é a do fato (a conta, o dia ou a semana da promoção).</p>`;
 }
@@ -267,6 +272,36 @@ export async function acoesFolha(e, ctx, render) {
   if (e.type === 'change' && e.target.id === 'fomesE') { UI.mesE = e.target.value; return render(); }
   if (e.type === 'click' && e.target.closest('[data-fsver]')) { UI.sem = e.target.closest('[data-fsver]').dataset.fsver; return render(); }
   if (e.type === 'click' && e.target.closest('[data-fovis]')) { UI.vis = e.target.closest('[data-fovis]').dataset.fovis; return render(); }
+  if (e.type === 'click' && e.target.closest('[data-fsdesf1]')) {
+    const id = e.target.closest('[data-fsdesf1]').dataset.fsdesf1;
+    if (!confirm('Desfazer o pagamento desta promoção? Todos os valores pagos dela voltam para "a pagar".')) return;
+    const { error } = await sb.rpc('desfazer_pagto_promo', { p_id: id }); if (error) return toast(error.message);
+    toast('Pagamento desfeito.'); return render();
+  }
+  if (e.type === 'click' && e.target.closest('[data-fspaga1]')) {
+    const r = SEM.find((x) => x.id === e.target.closest('[data-fspaga1]').dataset.fspaga1); if (!r) return;
+    const f = falta(r);
+    modal(`<h2>Pagar promoção</h2><p class="sm" style="margin-top:0"><b>${esc(tituloPromo(r.promocoes?.nome, r.agente_id))}</b> · atingida em ${dm(atingida(r))}<br><span class="mut">${esc(r.detalhe || '')}</span></p>
+      <p class="sm">Valor da promoção ${brl(r.valor)}${+r.valor_pago ? ` · já pago ${brl(r.valor_pago)}` : ''} · <b>falta ${brl(f)}</b></p>
+      <form class="form" id="fsp1"><div class="segm" id="fsp1m"><button type="button" class="on" data-fspm="int">Integral (${brl(f)})</button><button type="button" data-fspm="par">Parcial</button></div>
+        <label class="f" id="fsp1vl" hidden>Valor pago agora (R$)<input id="fsp1v" inputmode="decimal" placeholder="0,00"></label>
+        <label class="f">Data do pagamento<input id="fsp1d" required value="${curta(today())}" ${DTA}></label>
+        <label class="f">Observação (opcional)<input id="fsp1o" maxlength="200"></label>
+        <div class="err" id="fsp1e"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Confirmar pagamento</button></div></form>`);
+    let modo = 'int';
+    document.querySelectorAll('[data-fspm]').forEach((b) => b.addEventListener('click', () => { modo = b.dataset.fspm; document.querySelectorAll('[data-fspm]').forEach((x) => x.classList.toggle('on', x === b)); $('#fsp1vl').hidden = modo !== 'par'; if (modo === 'par') $('#fsp1v').focus(); }));
+    $('#fsp1').addEventListener('submit', async (ev) => {
+      ev.preventDefault(); const d = lerData($('#fsp1d').value); if (!d) return ($('#fsp1e').textContent = 'Confira a data (dd/mm/aa).');
+      if (d > today()) return ($('#fsp1e').textContent = 'A data não pode ser no futuro.');
+      let v = null;
+      if (modo === 'par') { v = +String($('#fsp1v').value).replace(/\./g, '').replace(',', '.'); if (!(v > 0)) return ($('#fsp1e').textContent = 'Informe o valor pago agora.'); if (v >= f) return ($('#fsp1e').textContent = 'Para pagar tudo, use Integral.'); }
+      const b = ev.submitter; if (b) b.disabled = true;
+      const { error } = await sb.rpc('pagar_promo', { p_id: r.id, p_valor: v, p_data: d, p_obs: $('#fsp1o').value.trim() || null });
+      if (error) { if (b) b.disabled = false; return ($('#fsp1e').textContent = error.message); }
+      closeM(); toast(v ? `Pago ${brl(v)} · falta ${brl(f - v)}.` : 'Promoção paga.'); render();
+    });
+    return;
+  }
   if (e.type === 'click' && e.target.closest('[data-fspaga],[data-fsdesf]')) {
     const b = e.target.closest('[data-fspaga],[data-fsdesf]'), paga = !!b.dataset.fspaga, ids = (b.dataset.fspaga || b.dataset.fsdesf).split(',');
     if (!paga) {

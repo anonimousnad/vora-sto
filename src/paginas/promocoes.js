@@ -35,7 +35,9 @@ export async function paginaPromocoes(ctx) {
   PROMOS = (pr.data || []).filter((x) => x.tipo !== 'pote' || CAN.pote); R = (rg.data || []).filter((r) => PROMOS.some((x) => x.id === r.promocao_id)); EQS = eq.data || []; PESS = { agentes: (ag.data || []).filter((a) => a.papel === 'agente'), closers: (ag.data || []).filter((a) => a.papel === 'closer'), heads: ld.data || [] };
   const quem = (r) => (r.agente_id ? (ag.data || []).find((a) => a.id === r.agente_id)?.nome : (ld.data || []).find((l) => l.id === r.lideranca_id)?.nome + ' (head)') || '';
   const promo = (r) => PROMOS.find((p) => p.id === r.promocao_id) || {};
-  const quando = (r) => (/^\d{4}-\d{2}-\d{2}(#\d+)?$/.test(r.referencia) ? (promo(r).tipo === 'alto' ? fdy(r.referencia.slice(0, 10)) : null) : null) || (/^\d{4}-\d{2}-\d{2}$/.test(r.referencia) ? (['rei', 'imparavel', 'pote'].includes(promo(r).tipo) ? 'semana de ' + fdy(r.referencia) : fdy(r.referencia)) : r.referencia.replace('#bonus', '').split('..').map(fdy).join(' a ') + (r.referencia.endsWith('#bonus') ? ' · bônus' : ''));
+  // descrição: a data em que a promoção foi atingida (último dia com conta que entrou nela), não a semana
+  const atingidaEm = (r) => { const ks = Object.keys(r.contas || {}).filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort(); const s0 = String(r.referencia || ''); return ks.length ? ks[ks.length - 1] : (s0.includes('..') ? s0.split('..')[1] : s0).slice(0, 10); };
+  const quando = (r) => 'atingida em ' + fdy(atingidaEm(r)) + (String(r.referencia).endsWith('#bonus') ? ' · bônus' : '');
   const ok = (j) => (j && j.semana ? j : null);
   const vePote = ['diretoria', 'suporte'].includes(pf);
   const poteCard = vePote ? poteResumo(ok(pa.data)) : '';

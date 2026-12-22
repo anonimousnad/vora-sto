@@ -290,6 +290,8 @@ function rpc(nome, b) {
       }
       return b.p_ids.length;
     }
+    case 'pagar_promo': { const r = tab('promo_registros').find((x) => x.id === b.p_id); if (!r) return { __erro: 'Promoção não encontrada.' }; const f = +r.valor - (+r.valor_pago || 0), v = b.p_valor ?? f; if (v > f + 0.001) return { __erro: 'O valor é maior do que falta pagar.' }; r.valor_pago = (+r.valor_pago || 0) + v; if (r.valor_pago >= +r.valor) r.pago_em = (b.p_data || new Date().toISOString().slice(0, 10)) + 'T15:00:00Z'; return null; }
+    case 'desfazer_pagto_promo': { const r = tab('promo_registros').find((x) => x.id === b.p_id); if (r) Object.assign(r, { valor_pago: 0, pago_em: null }); return null; }
     case 'marcar_promos_pagas': { let n = 0; tab('promo_registros').forEach((r) => { if (b.p_ids.includes(r.id) && (!b.p_pago || r.status === 'validada')) { r.pago_em = b.p_pago ? (b.p_data ? b.p_data + 'T15:00:00Z' : new Date().toISOString()) : null; n++; } }); return n; }
     case 'definir_regra_closer': { const a = tab('agentes').find((x) => x.id === b.p_closer); if (a) { a.meta_agentes = b.p_agentes?.length ? b.p_agentes : null; a.fat_auxilios = !!b.p_fat_auxilios; a.meta_por_agente = b.p_meta_por_agente ?? null; a.pct_base = b.p_pct_base ?? null; a.pct_meta = b.p_pct_meta ?? null; } return null; }
     case 'contas_para_ficha': return [{ id: 'c-sto', nome: 'Demonstração STO', perfil: 'admin', funcao: 'STO', ligada_a: null }, { id: 'c-dir', nome: 'Demonstração Diretoria', perfil: 'diretoria', funcao: 'Diretoria', ligada_a: null }, { id: 'c-hd', nome: 'Lara', perfil: 'lider', funcao: 'Head', ligada_a: null }];
