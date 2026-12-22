@@ -40,7 +40,7 @@ const dataRef = (r) => { const s = String(r.referencia || ''); return s.includes
 export const atingida = (r) => { const ks = Object.keys(r.contas || {}).filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort(); return ks.length ? ks[ks.length - 1] : dataRef(r); };
 const falta = (r) => Math.max(0, Math.round((+r.valor - (+r.valor_pago || 0)) * 100) / 100);
 const STATP = { andamento: ['em andamento', 'ln'], carencia: ['em carência', 'yl'], validacao: ['em validação', 'yl'], revisao: ['em revisão', 'co'], validada: ['validada', 'ok'] };
-let SEM = [];
+let SEM = [], PM = {};   // PM: pago a mais em aberto por agente (sai da próxima promoção; o resto, do salário)
 
 async function folhaSemanal(ctx, abas) {
   // 'pend' = tudo o que foi validado e ainda não foi pago, de qualquer semana (padrão)
@@ -56,6 +56,8 @@ async function folhaSemanal(ctx, abas) {
     !pend && !mesTodo && UI.sem <= somaD(hoje, -7) ? sb.rpc('pote_semana', { p_seg: UI.sem }) : Promise.resolve({ data: null }),
   ]);
   if (pr.error) return `<div class="card">Não foi possível carregar: ${esc(pr.error.message)}</div>`;
+  const { data: PMA } = await sb.rpc('pago_mais_aberto', { p_mes: null }).then((r) => r, () => ({ data: [] }));
+  PM = {}; for (const x of PMA || []) PM[x.agente_id] = Math.round(((PM[x.agente_id] || 0) + +x.saldo) * 100) / 100;
   // resumo do mês vigente: saída de cada semana (seg a dom) que cai no mês
   const mesV = hoje.slice(0, 7), iniV = `${mesV}-01`, fimV = new Date(+mesV.slice(0, 4), +mesV.slice(5, 7), 0).toLocaleDateString('sv');
   const mesesV = [-1, 0, 1].map((k) => { const d = new Date(+mesV.slice(0, 4), +mesV.slice(5, 7) - 1 + k, 1); return d.toLocaleDateString('sv'); });
@@ -82,12 +84,12 @@ async function folhaSemanal(ctx, abas) {
     <div class="ctrls">${abas}<select id="fosem" aria-label="Semana"><option value="mes" ${mesTodo ? 'selected' : ''}>${MES[+mesV.slice(5) - 1]} inteiro (pagas, a pagar e em carência)</option><option value="pend" ${pend ? 'selected' : ''}>Só o que falta pagar (todas as semanas)</option>${semanas.map((s) => `<option value="${s}" ${s === UI.sem ? 'selected' : ''}>${dm(s)} a ${dm(somaD(s, 6))}${s === segDe(hoje) ? ' (esta semana)' : ''}</option>`).join('')}</select></div></div>`;
   const lista = G.length ? G.map(({ q, itens }) => { const aPagar = itens.filter((r) => liberada(r) && falta(r) > 0), pagoV = itens.reduce((s, r) => s + (+r.valor_pago || 0), 0);
     return `<div class="card mb"><div class="row" style="gap:8px;flex-wrap:wrap"><h2 style="margin:0">${esc(q.nome)}</h2><span class="sm mut">${q.papel === 'closer' ? 'Closer' : q.papel === 'head' ? 'Head' : 'Agente'}</span><span class="sp"></span>
-      <span class="sm">a pagar <b>${brl(aPagar.reduce((s, r) => s + falta(r), 0))}</b>${pagoV ? ` · pago ${brl(pagoV)}` : ''}</span></div>
+      <span class="sm">a pagar <b>${brl(aPagar.reduce((s, r) => s + falta(r), 0))}</b>${pagoV ? ` · pago ${brl(pagoV)}` : ''}${PM[itens[0]?.agente_id] ? ` · <b class="neg">pago a mais ${brl(PM[itens[0].agente_id])}</b> <span class="mut">(sai da próxima promoção; se não houver, do salário)</span>` : ''}</span></div>
       ${itens.sort((a, b) => atingida(a).localeCompare(atingida(b))).map((r) => { const f = falta(r), parcial = +r.valor_pago > 0 && f > 0;
         return `<div class="prow"><div class="prt"><b>${esc(tituloPromo(r.promocoes?.nome, r.agente_id))}</b><span class="sm">atingida em ${dm(atingida(r))}${r.status === 'carencia' && r.libera_em ? ` · carência até ${dm(r.libera_em)}` : ''}</span><span class="sm mut">${esc(r.detalhe || '')}</span>
-          ${parcial ? `<span class="sm"><b>pago ${brl(r.valor_pago)}</b> · falta <b>${brl(f)}</b></span>` : ''}</div>
+          ${parcial ? `<span class="sm"><b>pago ${brl(r.valor_pago)}</b> · falta <b>${brl(f)}</b></span>` : ''}${+r.valor_pago > +r.valor ? `<span class="sm"><b>pago ${brl(r.valor_pago)}</b> · <b class="neg">${brl(r.valor_pago - r.valor)} a mais</b></span>` : ''}</div>
         <div class="prv"><b>${brl(r.valor)}</b>${pago(r) ? `<span class="tag ok">pago ${dm(new Date(r.pago_em).toLocaleDateString('sv'))}</span>` : parcial ? '<span class="tag yl">pago em parte</span>' : `<span class="tag ${STATP[r.status]?.[1] || 'ln'}">${STATP[r.status]?.[0] || r.status}</span>`}
-          ${pagar && liberada(r) && f > 0 ? `<button class="btn s p" data-fspaga1="${r.id}">Pagar</button>` : ''}${pagar && +r.valor_pago > 0 ? `<button class="btn s" data-fsdesf1="${r.id}" title="Desfazer o pagamento">Desfazer</button>` : ''}</div></div>`; }).join('')}</div>`; }).join('')
+          ${pagar && liberada(r) && f > 0 ? `<button class="btn s p" data-fspaga1="${r.id}">Pagar</button>` : ''}${pagar && +r.valor_pago > 0 ? `<button class="btn s" data-fscorr1="${r.id}" title="Corrigir o valor que foi pago">Corrigir</button><button class="btn s" data-fsdesf1="${r.id}" title="Desfazer o pagamento">Desfazer</button>` : ''}</div></div>`; }).join('')}</div>`; }).join('')
     : '<div class="card mb"><div class="empty">Nenhuma promoção semanal nesta semana.</div></div>';
   return `${top}${resumoMes}<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">
       ${kpi('A pagar', brl(SEM.filter(liberada).reduce((s, r) => s + falta(r), 0)), 'validadas e em carência, ainda não pagas', 'hl')}${kpi('Já pago', brl(SEM.reduce((s, r) => s + (+r.valor_pago || 0), 0)))}${kpi('Em validação', brl(soma(SEM, (r) => !liberada(r))), 'entram quando forem validadas')}
@@ -279,11 +281,32 @@ export async function acoesFolha(e, ctx, render) {
     const { error } = await sb.rpc('desfazer_pagto_promo', { p_id: id }); if (error) return toast(error.message);
     toast('Pagamento desfeito.'); return render();
   }
+  if (e.type === 'click' && e.target.closest('[data-fscorr1]')) {
+    const r = SEM.find((x) => x.id === e.target.closest('[data-fscorr1]').dataset.fscorr1); if (!r) return;
+    modal(`<h2>Corrigir valor pago</h2><p class="sm" style="margin-top:0"><b>${esc(tituloPromo(r.promocoes?.nome, r.agente_id))}</b> · atingida em ${dm(atingida(r))}<br><span class="mut">${esc(r.detalhe || '')}</span></p>
+      <p class="sm">Valor da promoção ${brl(r.valor)} · consta como pago <b>${brl(r.valor_pago)}</b></p>
+      <form class="form" id="fsc1"><label class="f">Valor que foi pago de fato (R$)<input id="fsc1v" inputmode="decimal" required value="${String(+r.valor_pago).replace('.', ',')}"></label>
+        <label class="f">Data do pagamento<input id="fsc1d" required value="${curta(r.pago_em ? new Date(r.pago_em).toLocaleDateString('sv') : today())}" ${DTA}></label>
+        <label class="f">Observação (opcional)<input id="fsc1o" maxlength="200"></label>
+        <p class="sm mut" style="margin:0">Se o valor pago for maior que o da promoção, a diferença é descontada da próxima promoção desta pessoa; se não houver nenhuma até a folha do mês, sai do salário.</p>
+        <div class="err" id="fsc1e"></div><div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Salvar</button></div></form>`);
+    $('#fsc1').addEventListener('submit', async (ev) => {
+      ev.preventDefault(); const d = lerData($('#fsc1d').value); if (!d) return ($('#fsc1e').textContent = 'Confira a data (dd/mm/aa).');
+      if (d > today()) return ($('#fsc1e').textContent = 'A data não pode ser no futuro.');
+      const v = +String($('#fsc1v').value).replace(/\./g, '').replace(',', '.'); if (!(v > 0)) return ($('#fsc1e').textContent = 'Informe o valor pago. Para tirar o pagamento, use Desfazer.');
+      const b = ev.submitter; if (b) b.disabled = true;
+      const { error } = await sb.rpc('corrigir_pagto_promo', { p_id: r.id, p_total: v, p_data: d, p_obs: $('#fsc1o').value.trim() || null });
+      if (error) { if (b) b.disabled = false; return ($('#fsc1e').textContent = error.message); }
+      closeM(); toast(v > +r.valor ? `Corrigido: ${brl(v - r.valor)} a mais, descontado da próxima promoção (ou do salário).` : 'Valor pago corrigido.'); render();
+    });
+    return;
+  }
   if (e.type === 'click' && e.target.closest('[data-fspaga1]')) {
     const r = SEM.find((x) => x.id === e.target.closest('[data-fspaga1]').dataset.fspaga1); if (!r) return;
-    const f = falta(r);
+    const f0 = falta(r), comp = Math.min(PM[r.agente_id] || 0, f0), f = Math.round((f0 - comp) * 100) / 100;
     modal(`<h2>Pagar promoção</h2><p class="sm" style="margin-top:0"><b>${esc(tituloPromo(r.promocoes?.nome, r.agente_id))}</b> · atingida em ${dm(atingida(r))}<br><span class="mut">${esc(r.detalhe || '')}</span></p>
-      <p class="sm">Valor da promoção ${brl(r.valor)}${+r.valor_pago ? ` · já pago ${brl(r.valor_pago)}` : ''} · <b>falta ${brl(f)}</b></p>
+      <p class="sm">Valor da promoção ${brl(r.valor)}${+r.valor_pago ? ` · já pago ${brl(r.valor_pago)}` : ''} · <b>falta ${brl(f0)}</b></p>
+      ${comp ? `<p class="sm" style="background:var(--yl-bg,#fff6db);padding:8px 10px;border-radius:8px">Desconto de pagamento a mais em promoção anterior: <b>− ${brl(comp)}</b>. ${f > 0 ? `Pagar agora <b>${brl(f)}</b>.` : 'Nada a pagar em dinheiro: o desconto cobre esta promoção.'}</p>` : ''}
       <form class="form" id="fsp1"><div class="segm" id="fsp1m"><button type="button" class="on" data-fspm="int">Integral (${brl(f)})</button><button type="button" data-fspm="par">Parcial</button></div>
         <label class="f" id="fsp1vl" hidden>Valor pago agora (R$)<input id="fsp1v" inputmode="decimal" placeholder="0,00"></label>
         <label class="f">Data do pagamento<input id="fsp1d" required value="${curta(today())}" ${DTA}></label>
@@ -296,10 +319,11 @@ export async function acoesFolha(e, ctx, render) {
       if (d > today()) return ($('#fsp1e').textContent = 'A data não pode ser no futuro.');
       let v = null;
       if (modo === 'par') { v = +String($('#fsp1v').value).replace(/\./g, '').replace(',', '.'); if (!(v > 0)) return ($('#fsp1e').textContent = 'Informe o valor pago agora.'); if (v >= f) return ($('#fsp1e').textContent = 'Para pagar tudo, use Integral.'); }
+      if (modo === 'int' && f <= 0) v = 0;
       const b = ev.submitter; if (b) b.disabled = true;
       const { error } = await sb.rpc('pagar_promo', { p_id: r.id, p_valor: v, p_data: d, p_obs: $('#fsp1o').value.trim() || null });
       if (error) { if (b) b.disabled = false; return ($('#fsp1e').textContent = error.message); }
-      closeM(); toast(v ? `Pago ${brl(v)} · falta ${brl(f - v)}.` : 'Promoção paga.'); render();
+      closeM(); toast(v ? `Pago ${brl(v)} · falta ${brl(f - v)}.` : comp ? `Promoção quitada${f > 0 ? ` · ${brl(comp)} descontados do pago a mais` : ' com o desconto do pago a mais'}.` : 'Promoção paga.'); render();
     });
     return;
   }

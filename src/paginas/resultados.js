@@ -5,7 +5,7 @@ import { leadsPorAgente } from './leads.js';
 import { $, esc, fd, fdy, MES, dow, addD, nf, n1, today, ic, lembrar } from '../ui.js';
 import { cardDatasOuro } from '../datasouro.js';
 
-const UI = lembrar('resultados', { tab: 'des', mes: null, eq: '', ag: '' }, ['tab', 'mes', 'eq', 'ag']);
+const UI = lembrar('resultados', { tab: 'des', mes: null, eq: '', ag: '', de: '', ate: '' }, ['tab', 'mes', 'eq', 'ag', 'de', 'ate']);
 let D = null;   // dados carregados
 
 const N = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
@@ -40,7 +40,7 @@ async function carregar(mes) {
   const cfg = Object.fromEntries(cf.data.map((x) => [x.chave, x.valor]));
   const agentes = ag.data.map((a) => ({ ...a, nomesN: [N(a.nome), ...(a.agente_nomes || []).map((x) => N(x.nome))] }));
   const res = Object.fromEntries(rr.data.map((x) => [x.chave, x.valor]));
-  return { equipes: eq.data, agentes, cfg, rows: rc, res, cp: cp.data, LI };
+  return { equipes: eq.data, agentes, cfg, rows: rc, res, cp: cp.data, LI, LD: ld.data || [] };
 }
 
 async function mesesDisponiveis() {
@@ -90,10 +90,13 @@ export function desenharPotencial() {
 }
 
 /* ---------------- cálculos ---------------- */
-function calcular(mes) {
-  const { equipes, agentes, cfg, rows, res, cp, LI } = D;
+function calcular(mes, per = null) {
+  const { equipes, agentes, cfg, rows, res, cp } = D;
   const EQ = (id) => equipes.find((e) => e.id === id);
-  const doMes = rows.filter((r) => mesIso(r.mes) === mes);
+  // período (conversão de leads): só as contas e os leads entre as duas datas
+  const noPer = (d) => !per || (d && d >= per.de && d <= per.ate);
+  const doMes = rows.filter((r) => mesIso(r.mes) === mes && noPer(r.data));
+  const LI = per ? (D.LD.length ? (() => { const m = {}; for (const x of D.LD) if (noPer(String(x.data).slice(0, 10))) m[x.agente_id] = (m[x.agente_id] || 0) + x.qtd; return m; })() : null) : D.LI;
   const fE = UI.eq;
   const R = doMes.filter((r) => !fE || r.equipe_id === fE);
   const alerta = +(cfg.alerta_cadencia_dias ?? 7);
@@ -220,7 +223,10 @@ export async function paginaResultados(ctx) {
   ${SO ? '' : '<div class="row mb"><div class="tabs" id="tr" style="margin:0;flex:1">'}${SO ? '' : [['des', 'Desempenho geral'], ['conv', 'Conversão de leads']].map(([k, n]) => `<button data-v="${k}" class="${UI.tab === k ? 'on' : ''}">${n}</button>`).join('')}${SO ? '' : '</div></div>'}`;
   if (!meses.length || !D.rows.some((r) => mesIso(r.mes) === UI.mes)) return cab + `<div class="card"><div class="empty">${ic('star', 28)}<br>Sem resultados para ${nomeMes(UI.mes)}. Os dados entram quando a planilha enviar os resultados.</div></div>`;
 
-  const F = calcular(UI.mes);
+  const ultD = `${UI.mes}-${String(new Date(+UI.mes.slice(0, 4), +UI.mes.slice(5, 7), 0).getDate()).padStart(2, '0')}`;
+  const de = UI.de && UI.de.startsWith(UI.mes) ? UI.de : `${UI.mes}-01`, ate = UI.ate && UI.ate.startsWith(UI.mes) ? UI.ate : ultD;
+  const per = UI.tab === 'conv' && (de !== `${UI.mes}-01` || ate !== ultD) ? { de: de <= ate ? de : ate, ate: de <= ate ? ate : de } : null;
+  const F = calcular(UI.mes, per);
   // closer: o próprio card completo; dos outros closers, só a quantidade de auxílios (card abaixo)
   const ehCloser = ctx.perfil?.perfil === 'closer';
   if (ehCloser) F.closers = F.closers.filter((c) => c.a.id === ctx.perfil.agente_id);
@@ -260,10 +266,12 @@ export async function paginaResultados(ctx) {
       ${SO ? '' : `<div class="clm"><span>Efetividade</span><b>${pr == null ? '—' : n1(pr) + '%'}</b><span class="tr"><i style="width:${Math.min(pr || 0, 100)}%"></i></span><span class="sm mut" style="grid-column:1/-1">${pr == null ? 'sem assumidas e espelhadas registradas no mês' : `${c.fech} fechadas de ${c.ae} assumidas e espelhadas`}</span></div>`}${c.pros ? blocoProspectos(c) : ''}</div>`; }).join('')}</div></div>` : ''}`;
     }
   } else {
+    const semLeadsDia = per && !D.LD.length;
+    const barraPer = `<div class="card mb"><div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><label class="f" style="margin:0">De<input type="date" id="rde" value="${per ? per.de : de}" min="${UI.mes}-01" max="${ultD}"></label><label class="f" style="margin:0">Até<input type="date" id="rate" value="${per ? per.ate : ate}" min="${UI.mes}-01" max="${ultD}"></label>${per ? '<button class="btn s" id="rpertodo">Mês inteiro</button>' : ''}<span class="sm mut" style="flex:1;min-width:14em">${per ? `Período de ${fd(per.de)} a ${fd(per.ate)}.` : 'Escolha as datas para ver a conversão de um período.'}${semLeadsDia ? ' Os leads deste mês vieram só da planilha (total do mês), então a conversão do período não tem os leads por dia; envie o relatório do Master para ter por dia.' : ''}</span></div></div>`;
     const cv = F.leads ? F.convN / F.leads * 100 : 0;
     const maxCad = Math.max(10, ...F.cadEq.map(([, v]) => v || 0));
-    body = `<div class="grid rs1 mb"><div class="card"><h2>Leads convertidos</h2>${gauge(cv, 'Convertidos')}<p class="sm mut" style="text-align:center;margin:6px 0 0">${F.convN} convertidos de ${nf(F.leads)} leads</p></div>
-    <div class="grid" style="align-content:start"><div class="kpi big"><div class="l">Leads recebidos</div><div class="v">${nf(F.leads)}</div><div class="n">${nomeMes(UI.mes)}</div></div><div class="kpi"><div class="l">Cadência média</div><div class="v">${F.cad == null ? '—' : n2(F.cad) + ' dias'}</div><div class="n">${F.longas ? `${F.longas} conta${F.longas > 1 ? 's' : ''} com follow-up acima de ${F.alerta} dias` : 'do 1º contato ao fechamento'}</div></div></div>
+    body = barraPer + `<div class="grid rs1 mb"><div class="card"><h2>Leads convertidos</h2>${gauge(cv, 'Convertidos')}<p class="sm mut" style="text-align:center;margin:6px 0 0">${F.convN} convertidos de ${nf(F.leads)} leads</p></div>
+    <div class="grid" style="align-content:start"><div class="kpi big"><div class="l">Leads recebidos</div><div class="v">${nf(F.leads)}</div><div class="n">${per ? `${fd(per.de)} a ${fd(per.ate)}` : nomeMes(UI.mes)}</div></div><div class="kpi"><div class="l">Cadência média</div><div class="v">${F.cad == null ? '—' : n2(F.cad) + ' dias'}</div><div class="n">${F.longas ? `${F.longas} conta${F.longas > 1 ? 's' : ''} com follow-up acima de ${F.alerta} dias` : 'do 1º contato ao fechamento'}</div></div></div>
     <div class="card"><h2>Cadência por equipe</h2><div class="bars" style="margin-top:8px">${F.cadEq.map(([n, v]) => `<div class="bar"><span class="nm">${esc(n)}</span><div class="tr"><div class="fl" style="width:${v == null ? 0 : v / maxCad * 100}%${v > F.alerta ? ';background:var(--co)' : ''}"></div></div><span class="v">${v == null ? '—' : n2(v) + ' dias'}</span></div>`).join('')}</div><p class="sm mut" style="margin-top:10px">Acima de ${F.alerta} dias o follow-up está longo. Os agentes nessa situação aparecem nos pontos de atenção do Resumo.</p></div></div>
     <div class="grid g2 mb"><div class="card">${(() => { const crm = F.orig.filter(([n]) => ['SERMA', 'MASTER'].includes(N(n))).reduce((t, [, v]) => t + v, 0); return `<div class="row" style="gap:8px;align-items:center;margin-bottom:6px"><h2 style="margin:0;flex:1">Contas por origem do lead</h2>${F.contas ? `<span class="tag co" title="Master + Serma: ${nf(crm)} de ${nf(F.contas)} contas">CRM (Master + Serma): ${n1(crm / F.contas * 100)}%</span>` : ''}</div>`; })()}${donut(F.orig, nf(F.contas), 'contas')}</div>
     <div class="card"><h2>Potencial das contas</h2>${donut(F.pot, nf(F.contas), 'contas no mês')}</div></div>
@@ -283,12 +291,14 @@ export function acoesResultados(e, ctx, render) {
   if (ctx.rota !== 'resultados') return;
   const t = e.target;
   if (e.type === 'change') {
-    if (t.id === 'rmes') { UI.mes = t.value; UI.ag = ''; return render(); }
+    if (t.id === 'rmes') { UI.mes = t.value; UI.ag = ''; UI.de = ''; UI.ate = ''; return render(); }
+    if (t.id === 'rde' || t.id === 'rate') { UI[t.id === 'rde' ? 'de' : 'ate'] = t.value || ''; return render(); }
     if (t.id === 'req') { UI.eq = t.value; UI.ag = ''; return render(); }
     if (t.id === 'rag') { UI.ag = t.value; return render(); }
     return;
   }
   const b = t.closest('button'); if (!b) return;
+  if (b.id === 'rpertodo') { UI.de = ''; UI.ate = ''; return render(); }
   const seg = b.closest('#tr'); if (seg && b.dataset.v) { UI.tab = b.dataset.v; render(); }
 }
 
