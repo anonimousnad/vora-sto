@@ -2,6 +2,7 @@
    - Diretoria: heads e agentes.  - Administração e setor financeiro: também closers e STO.
    - O setor financeiro (e a administração) mudam as regras: salários, percentuais e metas; tudo fica no histórico.
    Promoções em validação aparecem como parcial, fora do total. */
+import { atualizarPromocoes } from '../promogera.js';
 import { tituloPromo } from '../titulo.js';
 import { sb } from '../sb.js';
 import { $, esc, ini, MES, today, toast, modal, closeM, fdt, fdy, lembrar } from '../ui.js';
@@ -21,7 +22,7 @@ export async function paginaFinanceiro(ctx) {
   const pf = ctx.perfil.perfil, edita = ['financeiro', 'diretoria', 'admin'].includes(pf), tudo = true;
   const hoje = today(); UI.mes ||= hoje.slice(0, 7);
   const meses = [...Array(6)].map((_, i) => { const d = new Date(+hoje.slice(0, 4), +hoje.slice(5, 7) - 1 - i, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; });
-  sb.rpc('gerar_promocoes', { p_mes: `${UI.mes}-01` }).then(() => {});
+  atualizarPromocoes(`${UI.mes}-01`);
   let C;
   try { C = await calcularMes(UI.mes, { sto: tudo, closers: tudo, contas: tudo, internos: tudo }); } catch (e) { return `<div class="card">Não foi possível calcular: ${esc(e.message)}</div>`; }
   D = { C, edita };

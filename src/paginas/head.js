@@ -5,6 +5,7 @@
      Regra própria (Financeiro): % próprios, meta por agentes escolhidos e faturamento pelos auxílios (calculo.js · comissaoCloser).
    Líquido = bruto − desconto. Percentuais em configurações; salários sigilosos (só a administração e o dono). Diretoria não tem este módulo. */
 import { tituloPromo } from '../titulo.js';
+import { atualizarPromocoes } from '../promogera.js';
 import { cardEvolucao } from '../evolucao.js';
 import { sb } from '../sb.js';
 import { vigentes, comissoesExtras, comissaoCloser } from '../calculo.js';
@@ -88,14 +89,14 @@ export async function paginaHead(ctx) {
   // promoções: as do próprio head entram no total quando validadas; as da equipe aparecem para acompanhamento
   let PRm = [], PReq = [];
   if (P.tipo === 'head') {
-    await sb.rpc('gerar_promocoes', { p_mes: `${UI.mes}-01` });
+    await atualizarPromocoes(`${UI.mes}-01`);
     const [pr, ags] = await Promise.all([sb.from('promo_registros').select('*, promocoes(nome, pagamento)').eq('mes_pagamento', `${UI.mes}-01`).order('referencia'), sb.from('agentes').select('id, nome, equipe_id').eq('equipe_id', P.equipe_id)]);
     const vivos = (pr.data || []).filter((x) => !['recusada', 'cancelada'].includes(x.status));
     PRm = vivos.filter((x) => x.lideranca_id === P.id);
     PReq = vivos.filter((x) => x.agente_id && (ags.data || []).some((a) => a.id === x.agente_id)).map((x) => ({ ...x, nome: (ags.data || []).find((a) => a.id === x.agente_id)?.nome || '' }));
   } else if (P.tipo === 'closer') {
     // closer: campanhas de closers (contas em que entrou como auxílio) somam ao salário quando validadas
-    await sb.rpc('gerar_promocoes', { p_mes: `${UI.mes}-01` });
+    await atualizarPromocoes(`${UI.mes}-01`);
     const { data: pr } = await sb.from('promo_registros').select('*, promocoes(nome, pagamento)').eq('mes_pagamento', `${UI.mes}-01`).eq('agente_id', P.id).order('referencia');
     PRm = (pr || []).filter((x) => !['recusada', 'cancelada'].includes(x.status));
   }

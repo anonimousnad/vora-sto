@@ -1,6 +1,7 @@
 /* Perfil do agente: resultado do mês, salário (regra única dos agentes, a definir pela administração),
    calculadora e os últimos feedbacks já aplicados. O agente vê só o próprio; a administração escolhe o agente para conferir. */
 import { tituloPromo } from '../titulo.js';
+import { atualizarPromocoes } from '../promogera.js';
 import { cardEvolucao } from '../evolucao.js';
 import { sb } from '../sb.js';
 import { vigentes, comissoesExtras, planoAgente, rotuloFaixa } from '../calculo.js';
@@ -54,7 +55,7 @@ export async function paginaEu(ctx) {
   const desde = `${meses[meses.length - 1]}-01`, fim = (() => { const [y, m] = UI.mes.split('-').map(Number); return `${UI.mes}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`; })();
   // antes de dezembro/2026 as promoções foram pagas fora do sistema: só o total recebido no mês
   const ANTIGO = UI.mes < '2026-12';
-  if (!ANTIGO) await sb.rpc('gerar_promocoes', { p_mes: `${UI.mes}-01` });
+  if (!ANTIGO) await atualizarPromocoes(`${UI.mes}-01`);
   const [rc, pd, fb, pr, ocd, ph] = await Promise.all([
     sb.from('resultados_contas').select('mes, faturamento').eq('agente_id', a.id).gte('mes', desde).order('id').range(0, 4999),
     sb.from('produtividade_dia').select('tempo').eq('agente_id', a.id).gte('data', `${UI.mes}-01`).lte('data', fim),

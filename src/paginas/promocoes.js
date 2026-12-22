@@ -1,6 +1,7 @@
 /* Promoções: o que precisa de validação, o que está em carência, o que saiu da planilha e o que já entrou no salário.
    STO, financeiro e suporte validam; financeiro, STO, diretoria e suporte criam campanhas do mês (por faixa de contas)
    e mudam os valores das promoções. */
+import { atualizarPromocoes } from '../promogera.js';
 import { sb } from '../sb.js';
 import { $, esc, MES, today, toast, modal, closeM, fdy, lembrar } from '../ui.js';
 
@@ -20,7 +21,7 @@ export async function paginaPromocoes(ctx) {
   CAN = { pote: ['admin', 'diretoria', 'suporte', 'financeiro'].includes(pf), valida: ['admin', 'financeiro', 'suporte'].includes(pf), cria: ['admin', 'financeiro', 'diretoria', 'suporte'].includes(pf) };
   const hoje = today(); UI.mes ||= hoje.slice(0, 7);
   const meses = [...Array(6)].map((_, i) => { const d = new Date(+hoje.slice(0, 4), +hoje.slice(5, 7) - 1 - i, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; });
-  await sb.rpc('gerar_promocoes', { p_mes: `${UI.mes}-01` });
+  await atualizarPromocoes(`${UI.mes}-01`);
   await sb.rpc('relampago_apurar').then(() => {}, () => {});   // cronômetros: ganhadores pelas contas da planilha
   const seg = (d) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x.toISOString().slice(0, 10); };
   const esta = seg(hoje);
@@ -252,7 +253,7 @@ function formPromo(render, p) {
     }
     const r = p ? await sb.from('promocoes').update(dados).eq('id', p.id) : await sb.from('promocoes').insert({ ...dados, ativo: true });
     if (r.error) return (err.textContent = r.error.message);
-    closeM(); toast('Promoção salva.'); render();
+    closeM(); toast('Promoção salva.'); await atualizarPromocoes(`${UI.mes}-01`, true); render();
   });
 }
 

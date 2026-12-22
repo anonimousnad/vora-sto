@@ -336,7 +336,8 @@ export async function render() {
   setDonoNotif(ctx.perfil.id);
   if (pm.length && !tourPendente(ctx.perfil)) avisarPendencias(ctx, pm);
   if (!tourPendente(ctx.perfil)) avisoPote(ctx).catch(() => {});
-  if (!tourPendente(ctx.perfil)) { conferirAniversario(ctx).catch(() => {}); conferirLider(ctx).catch(() => {}); conferirPote(ctx).catch(() => {}); }
+  // comemorações: confere no máximo a cada 10 min (não a cada troca de tela)
+  if (!tourPendente(ctx.perfil) && Date.now() - (ctx.festaEm || 0) > 600e3) { ctx.festaEm = Date.now(); conferirAniversario(ctx).catch(() => {}); conferirLider(ctx).catch(() => {}); conferirPote(ctx).catch(() => {}); }
   if (mesma) { window.scrollTo(0, y); const m = document.querySelector('.main'); if (m) m.scrollTop = ym; } else window.scrollTo(0, 0);
   AUTO.tela = Date.now();
   if (tourPendente(ctx.perfil) && !document.getElementById('tour')) setTimeout(() => !document.getElementById('tour') && iniciarTour(ctx, rotuloTour), 600);

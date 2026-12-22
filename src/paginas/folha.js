@@ -2,6 +2,7 @@
    por motivo), disparo da confirmação e acompanhamento das respostas (confirmou, contestou, sem resposta).
    O que vai para cada pessoa é uma foto do cálculo no momento do disparo. */
 import { tituloPromo } from '../titulo.js';
+import { atualizarPromocoes } from '../promogera.js';
 import { sb } from '../sb.js';
 import { $, esc, MES, today, toast, modal, closeM, fdt, lembrar } from '../ui.js';
 import { calcularMes } from '../calculo.js';
@@ -44,7 +45,7 @@ let SEM = [];
 async function folhaSemanal(ctx, abas) {
   // 'pend' = tudo o que foi validado e ainda não foi pago, de qualquer semana (padrão)
   const hoje = today(); UI.sem ||= 'mes'; const pend = UI.sem === 'pend', mesTodo = UI.sem === 'mes';
-  await Promise.all([0, -1].map((k) => { const d = new Date(+hoje.slice(0, 4), +hoje.slice(5, 7) - 1 + k, 1); return sb.rpc('gerar_promocoes', { p_mes: d.toLocaleDateString('sv') }).then(() => {}, () => {}); }));
+  await Promise.all([0, -1].map((k) => { const d = new Date(+hoje.slice(0, 4), +hoje.slice(5, 7) - 1 + k, 1); return atualizarPromocoes(d.toLocaleDateString('sv')); }));
   const semanas = [...Array(10)].map((_, i) => somaD(segDe(hoje), -7 * i));
   const pagar = ['financeiro', 'diretoria'].includes(ctx.perfil.perfil);
   const base = pend || mesTodo ? hoje : UI.sem;
