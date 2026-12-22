@@ -19,7 +19,7 @@ export async function paginaPesquisas(ctx) {
   try { const ir = sessionStorage.getItem('sto.pq.ir'); if (ir) { sessionStorage.removeItem('sto.pq.ir'); const [id, k] = ir.split('|'); UI.abrir = k === 'abrir' ? id : null; UI.ver = k === 'ver' ? id : null; } } catch { /* segue */ }
   const top = (sub) => `<div class="top"><div><h1>Pesquisas</h1><div class="sub">${sub}</div></div></div>`;
 
-  if (pf === 'agente') {
+  if (pf === 'agente' || L[0]?.papel === 'agente') {
     const p = L.find((x) => x.id === UI.abrir && !x.respondi);
     if (p) { setTimeout(() => { const f = $('#pqf'); if (f) marcarAbas(f, p); }, 0); return top('') + formulario(p); }
     const vista = L.find((x) => x.id === UI.ver && x.respondi);

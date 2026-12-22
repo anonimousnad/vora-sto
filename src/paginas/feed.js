@@ -44,11 +44,13 @@ export async function paginaFeed(ctx) {
     return `<footer class="fdft">${curtir}${conf}<span class="sp"></span>${quem}</footer>`;
   };
   // pesquisas: ficam no feed enquanto estão abertas; as respondidas (agente) e os resultados ficam em "Pesquisas"
-  const PQ = pq.data || [], ehAg = ctx.perfil.perfil === 'agente';
-  const pesqCards = PQ.filter((x) => x.aberta && (!ehAg || !x.respondi)).map((x) => `<article class="card feedc imp pqfeed">
+  // o papel vem do servidor (não da tela): agente só responde; ver resultados só para quem o servidor libera
+  const PQ = pq.data || [], papel = PQ[0]?.papel || ctx.perfil.perfil, ehAg = papel === 'agente' || ctx.perfil.perfil === 'agente';
+  const veRes = !ehAg && ['admin', 'diretoria', 'closer', 'lider'].includes(papel);
+  const pesqCards = PQ.filter((x) => x.aberta && (ehAg ? !x.respondi : veRes)).map((x) => `<article class="card feedc imp pqfeed">
       <header class="row" style="gap:10px;align-items:center"><span class="av">${svg(CHECK)}</span><div style="flex:1"><b class="sm">Pesquisa</b> <span class="sm mut">· ${ehAg ? 'todas as perguntas são obrigatórias' : `${x.respostas} de ${x.publico} agentes responderam`}</span></div></header>
       <h2 class="feedt">${esc(x.titulo)}</h2><div class="feedx">${corpo(x.intro || '')}</div>
-      <footer class="fdft"><span class="sp"></span><a class="btn p s" href="#pesquisas" data-pqir="${x.id}|${ehAg ? 'abrir' : 'ver'}">${ehAg ? 'Responder' : 'Ver resultados'}</a></footer></article>`).join('');
+      <footer class="fdft"><span class="sp"></span>${ehAg ? `<a class="btn p s" href="#pesquisas" data-pqir="${x.id}|abrir">Responder</a>` : veRes ? `<a class="btn p s" href="#pesquisas" data-pqir="${x.id}|ver">Ver resultados</a>` : ''}</footer></article>`).join('');
   const nResp = PQ.filter((x) => x.respondi).length;
   const linkPq = ehAg ? (nResp ? `<a class="btn" href="#pesquisas">Pesquisas respondidas (${nResp})</a>` : '') : PQ.length ? '<a class="btn" href="#pesquisas">Pesquisas</a>' : '';
   return `<div class="top"><div><h1>Feed</h1><div class="sub">Avisos e pesquisas para toda a equipe.</div></div><div class="row" style="gap:8px">${linkPq}${pub ? '<button class="btn p" id="fednovo">Novo aviso</button>' : ''}</div></div>
