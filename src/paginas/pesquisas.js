@@ -21,7 +21,7 @@ export async function paginaPesquisas(ctx) {
 
   if (pf === 'agente') {
     const p = L.find((x) => x.id === UI.abrir && !x.respondi);
-    if (p) return top('') + formulario(p);
+    if (p) { setTimeout(() => { const f = $('#pqf'); if (f) marcarAbas(f, p); }, 0); return top('') + formulario(p); }
     const vista = L.find((x) => x.id === UI.ver && x.respondi);
     if (vista) return top('Pesquisa respondida.') + await minhas(vista);
     const resp = L.filter((x) => x.respondi), abertas = L.filter((x) => !x.respondi);
@@ -54,16 +54,47 @@ function formulario(p) {
       <div class="pqesc" style="margin-left:152px"><span>0 · ruim</span><span>10 · excelente</span></div>
       ${jus('Justifique as notas')}`;
     const ini2 = (n) => n.split(' ').filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase();
-    return c ? `<div class="pqc pqcl"><div class="pqclh"><span class="pqclav">${esc(ini2(c.nome))}</span><div><span class="pqcll">Sobre</span><b>${esc(c.nome)}</b></div></div>${h}</div>` : `<div class="pqc">${h}</div>`;
+    return `<div class="pqc">${h}</div>`;
   };
-  const partes = [...new Set(p.perguntas.map((q) => q.parte))];
+  // perguntas sobre o closer: uma aba por closer (como abas de planilha); as gerais antes e depois
+  const ini2 = (n) => n.split(' ').filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase();
+  const QC = p.perguntas.filter((q) => q.closer), pos = p.perguntas.indexOf(QC[0]);
+  const antes = QC.length ? p.perguntas.slice(0, pos).filter((q) => !q.closer) : p.perguntas, depois = QC.length ? p.perguntas.slice(pos).filter((q) => !q.closer) : [];
   let num = 0;
-  return `<form class="card pqf" id="pqf" data-pq="${p.id}"><h2 style="margin-top:0">${esc(p.titulo)}</h2>
+  const bloco = (lista) => { let pt = null; return lista.map((q) => `${q.parte !== pt && (pt = q.parte) != null && p.partes?.[q.parte] ? `<h3 class="pqparte">${esc(p.partes[q.parte])}</h3>` : ''}<div class="pqq"><div class="pqtit">${++num}. ${esc(q.txt)}</div>${campo(q, null)}</div>`).join(''); };
+  const geral1 = bloco(antes);
+  const n0 = num;
+  const abas = QC.length && cl.length ? `<h3 class="pqparte">${esc(p.partes?.[QC[0].parte] || 'Sobre os closers')}</h3>
+    <p class="sm mut" style="margin:0 0 8px">Responda as perguntas abaixo para cada closer: uma aba para cada um.</p>
+    <div class="pqtabs" role="tablist">${cl.map((c, k) => `<button type="button" role="tab" class="pqtab ${k ? '' : 'on'}" data-pqtab="${k}"><span class="pqclav">${esc(ini2(c.nome))}</span><b>${esc(c.nome)}</b><i class="pqok" aria-label="completo"></i></button>`).join('')}</div>
+    ${cl.map((c, k) => { let m = n0; return `<div class="pqpane ${k ? '' : 'on'}" data-pqpane="${k}" data-closer="${c.id}">${QC.map((q) => `<div class="pqq"><div class="pqtit">${++m}. ${esc(q.txt)} <span class="pqsobre">· ${esc(c.nome.split(' ')[0])}</span></div>${campo(q, c)}</div>`).join('')}
+      ${k < cl.length - 1 ? `<div class="foot" style="justify-content:flex-start"><button type="button" class="btn" data-pqtab="${k + 1}">Próximo: ${esc(cl[k + 1].nome)} ›</button></div>` : ''}</div>`; }).join('')}` : '';
+  num = n0 + QC.length;
+  const geral2 = bloco(depois);
+  return `<form class="card pqf" id="pqf" data-pq="${p.id}" novalidate><h2 style="margin-top:0">${esc(p.titulo)}</h2>
     <p class="pqintro">${esc(p.intro || '')}</p>
-    ${partes.map((pt) => `<h3 class="pqparte">${esc(p.partes?.[pt] || '')}</h3>${p.perguntas.filter((q) => q.parte === pt).map((q) => `<div class="pqq"><div class="pqtit">${++num}. ${esc(q.txt)}</div>${q.closer ? cl.map((c) => campo(q, c)).join('') : campo(q, null)}</div>`).join('')}`).join('')}
+    ${geral1}${abas}${geral2}
     <div class="err" id="pqe"></div>
     <div class="foot"><button type="button" class="btn" data-pqvoltar>Voltar</button><button class="btn p">Enviar respostas</button></div></form>`;
 }
+
+/* abas dos closers: troca sem recarregar e marca as completas */
+function abaPq(f, k) {
+  f.querySelectorAll('.pqtab').forEach((b) => b.classList.toggle('on', b.dataset.pqtab === String(k)));
+  f.querySelectorAll('.pqpane').forEach((x) => x.classList.toggle('on', x.dataset.pqpane === String(k)));
+  f.querySelector('.pqtabs')?.scrollIntoView({ block: 'nearest' });
+}
+function marcarAbas(f, p) {
+  const R = lerForm(f);
+  f.querySelectorAll('.pqpane').forEach((x) => {
+    const c = x.dataset.closer, ok = p.perguntas.filter((q) => q.closer).every((q) => !faltaResp(q, R[q.k + '|' + c] || {}));
+    f.querySelector(`.pqtab[data-pqtab="${x.dataset.pqpane}"]`)?.classList.toggle('ok', ok);
+  });
+}
+const faltaResp = (q, v) => {
+  const tp = q.tipo || 'aberta', semJus = q.justifica && !(v.t && v.t.length >= 2);
+  return tp === 'aberta' ? !q.opcional && !(v.t && v.t.length >= 2) : tp === 'nota' ? v.n == null : tp === 'opcao' ? !v.o || semJus : q.itens.some((it) => v.notas?.[it] == null) || semJus;
+};
 
 /* lê o formulário: { chave: { t, n, notas } } */
 function lerForm(f) {
@@ -125,7 +156,7 @@ export function acoesPesquisas(e, ctx, render) {
   const t = e.target;
   if (e.type === 'input' || e.type === 'change') {
     const f = t.closest('#pqf'); if (!f) return;
-    gravarRasc(f.dataset.pq, lerForm(f)); return;
+    gravarRasc(f.dataset.pq, lerForm(f)); const p = L.find((x) => x.id === f.dataset.pq); if (p) marcarAbas(f, p); return;
   }
   if (e.type === 'submit' && t.id === 'pqf') {
     e.preventDefault();
@@ -135,7 +166,8 @@ export function acoesPesquisas(e, ctx, render) {
       for (const c of q.closer ? p.closers || [] : [null]) {
         const key = q.k + (c ? '|' + c.id : ''), v = R[key] || {}, tp = q.tipo || 'aberta', sob = c ? ` sobre ${c.nome}` : '';
         const semJus = q.justifica && !(v.t && v.t.length >= 2);
-        const falta = tp === 'aberta' ? !q.opcional && !(v.t && v.t.length >= 2) : tp === 'nota' ? v.n == null : tp === 'opcao' ? !v.o || semJus : q.itens.some((it) => v.notas?.[it] == null) || semJus;
+        const falta = faltaResp(q, v);
+        if (falta && c) { const pane = t.querySelector(`.pqpane[data-closer="${c.id}"]`); if (pane) abaPq(t, pane.dataset.pqpane); }
         if (falta) { $('#pqe').textContent = semJus && (tp !== 'opcao' || v.o) && (tp !== 'notas' || !q.itens.some((it) => v.notas?.[it] == null)) ? `Justifique a resposta: ${q.txt}${sob}.` : `Responda todas as perguntas (falta: ${q.txt}${sob}).`; t.querySelector(`[data-pqt="${key}"],[data-pqn="${key}"],[data-pqo="${key}"],[data-pqi="${key}"]`)?.scrollIntoView({ block: 'center' }); return; }
         lista.push({ k: q.k, closer_id: c?.id || null, texto: v.t || '', nota: v.n ?? null, notas: v.notas || null, ...(tp === 'opcao' ? { opcao: v.o } : {}) });
       }
@@ -151,6 +183,7 @@ export function acoesPesquisas(e, ctx, render) {
   }
   if (e.type !== 'click') return;
   const b = t.closest('button'); if (!b) return;
+  if (b.dataset.pqtab != null && b.closest('#pqf')) { abaPq(b.closest('#pqf'), b.dataset.pqtab); return; }
   if (b.dataset.pqabrir) { UI.abrir = b.dataset.pqabrir; return render(); }
   if (b.dataset.pqver) { UI.ver = b.dataset.pqver; return render(); }
   if (b.hasAttribute('data-pqvoltar')) { UI.abrir = null; UI.ver = null; return render(); }
