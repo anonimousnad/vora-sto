@@ -84,7 +84,16 @@ const LAZY = {
 const MOD = {};
 // ao carregar pela 1ª vez: o que a tela liga uma vez só (arrastar cartões)
 const AO_CARREGAR = { tarefas: (m) => m.ativarArrasto(() => render()), recrutamento: (m) => m.ativarArrastoRs(() => render()) };
-const carregarMod = async (k) => { if (!MOD[k]) { const m = await LAZY[k](); if (!MOD[k]) { MOD[k] = m; AO_CARREGAR[k]?.(m); } } return MOD[k]; };
+// depois de uma publicação nova, a aba aberta pode pedir um arquivo antigo que não existe mais: recarrega a página uma vez
+const recarregarNovaVersao = () => { try { const t = +sessionStorage.getItem('sto.recarga') || 0; if (Date.now() - t > 60e3) { sessionStorage.setItem('sto.recarga', Date.now()); location.reload(); return true; } } catch { /* segue */ } return false; };
+window.addEventListener('vite:preloadError', (ev) => { if (recarregarNovaVersao()) ev.preventDefault(); });
+const carregarMod = async (k) => {
+  if (!MOD[k]) {
+    let m; try { m = await LAZY[k](); } catch (e) { if (recarregarNovaVersao()) await new Promise(() => {}); throw e; }
+    if (!MOD[k]) { MOD[k] = m; AO_CARREGAR[k]?.(m); }
+  }
+  return MOD[k];
+};
 const lz = (k, fn) => (...a) => MOD[k]?.[fn]?.(...a);   // ações e ajustes pós-tela: só existem depois que a tela abriu
 const lzp = (k, fn) => async (...a) => (await carregarMod(k))[fn](...a);
 const paginaAcessos = lzp('acessos', 'paginaAcessos');
@@ -395,7 +404,7 @@ export async function render() {
   if (!mesma) app.innerHTML = shell('<div class="card">Carregando…</div>');   // na mesma tela, mantém o conteúdo até o novo chegar
   const contagem = ctx.perfil.perfil === 'suporte' ? sb.from('funcionarios').select('id', { count: 'exact', head: true }).eq('status', 'pendente').then(({ count }) => { ctx.admPend = count || 0; })
     : ctx.perfil.perfil === 'admin' ? sb.from('apuracao_pendencias').select('*', { count: 'exact', head: true }).then(({ count }) => { ctx.pendencias = count || 0; }) : null;
-  const [corpo, nao, pg, pm] = await Promise.all([pagina(ctx.rota).then(async (c) => { if (contagem) await contagem.catch(() => {}); return ['importacoes', 'alertas'].includes(ctx.rota) ? c : abasFamilia(ctx.rota) + c; }), contarNaoOuvidas(ctx).catch(() => 0), contarPagamentos(ctx).catch(() => 0), pendenciasMes(ctx).catch(() => [])]);
+  const [corpo, nao, pg, pm] = await Promise.all([pagina(ctx.rota).catch((e) => `<div class="card"><h2>Não foi possível abrir esta tela</h2><p class="sm mut">${String(e?.message || e).replace(/[<>&]/g, '')}</p><button class="btn p" onclick="location.reload()">Recarregar</button></div>`).then(async (c) => { if (contagem) await contagem.catch(() => {}); return ['importacoes', 'alertas'].includes(ctx.rota) ? c : abasFamilia(ctx.rota) + c; }), contarNaoOuvidas(ctx).catch(() => 0), contarPagamentos(ctx).catch(() => 0), pendenciasMes(ctx).catch(() => [])]);
   if (contagem) await contagem.catch(() => {});
   ctx.naoOuvidas = nao; ctx.pagamentos = pg; ctx.pendMes = pm;
   const fp = await faixaPonto(ctx, pb).catch(() => '');
@@ -646,3 +655,11 @@ datasBR();
   setInterval(conferir, 5 * 60e3);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) conferir(); });
 })();
+
+// rede de segurança: se algo falhar antes de a tela aparecer, mostra o erro em vez de deixar tudo em branco
+window.addEventListener('unhandledrejection', (ev) => {
+  const app = document.getElementById('app'); if (!app || app.textContent.trim()) return;
+  const msg = String(ev.reason?.message || ev.reason || 'erro desconhecido').replace(/[<>&]/g, '');
+  if (/dynamically imported module|Importing a module script failed|error loading dynamically/i.test(msg) && recarregarNovaVersao()) return;
+  app.innerHTML = `<div style="max-width:520px;margin:12vh auto;padding:24px;font-family:sans-serif"><h2>Não foi possível carregar o sistema</h2><p style="color:#666">${msg}</p><button onclick="location.reload()" style="padding:10px 18px;border-radius:8px;border:0;background:#FF5A3C;color:#fff;font-weight:600">Recarregar</button></div>`;
+});
