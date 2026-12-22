@@ -1,4 +1,4 @@
-/* Feed de avisos: todos leem; STO, suporte, heads e diretoria publicam (com destaque "importante", fixar no topo e data de validade). */
+/* Feed: avisos (todos leem; STO, suporte, heads e diretoria publicam) e as pesquisas abertas. */
 import { sb } from '../sb.js';
 import { $, esc, toast, modal, closeM } from '../ui.js';
 
@@ -21,10 +21,11 @@ const hojeISO = () => new Date().toLocaleDateString('sv');
 
 export async function paginaFeed(ctx) {
   const pub = PUBLICA.includes(ctx.perfil.perfil), eu = ctx.perfil.id, mod = ['admin', 'suporte', 'diretoria'].includes(ctx.perfil.perfil);
-  const [{ data, error }, rr, nn] = await Promise.all([
+  const [{ data, error }, rr, nn, pq] = await Promise.all([
     sb.from('feed_avisos').select('*').order('criado_em', { ascending: false }).limit(200),
     sb.from('feed_reacoes').select('aviso_id, confirmou_em, curtiu').eq('perfil_id', eu),
-    sb.rpc('feed_numeros')]);
+    sb.rpc('feed_numeros'),
+    sb.rpc('pesquisas_minhas').then((r) => r, () => ({ data: [] }))]);
   MEU = new Map((rr.data || []).map((r) => [r.aviso_id, r])); NUM = new Map((nn.data || []).map((n) => [n.aviso_id, n]));
   if (error) return `<div class="card">Não foi possível carregar o feed: ${esc(error.message)}</div>`;
   L = data || [];
@@ -42,8 +43,16 @@ export async function paginaFeed(ctx) {
     const quem = pub && n.publico != null ? `<button class="lnk sm" data-fedquem="${a.id}">${a.pede_confirmacao ? `${n.confirmados} de ${n.publico} confirmaram` : 'Ver quem curtiu'}</button>` : '';
     return `<footer class="fdft">${curtir}${conf}<span class="sp"></span>${quem}</footer>`;
   };
-  return `<div class="top"><div><h1>Feed de avisos</h1><div class="sub">Comunicados para toda a equipe.</div></div>${pub ? '<button class="btn p" id="fednovo">Novo aviso</button>' : ''}</div>
-    <div class="feedw">${ordem.length ? ordem.map(card).join('') : '<div class="card"><div class="empty">Nenhum aviso publicado ainda.</div></div>'}
+  // pesquisas: ficam no feed enquanto estão abertas; as respondidas (agente) e os resultados ficam em "Pesquisas"
+  const PQ = pq.data || [], ehAg = ctx.perfil.perfil === 'agente';
+  const pesqCards = PQ.filter((x) => x.aberta && (!ehAg || !x.respondi)).map((x) => `<article class="card feedc imp pqfeed">
+      <header class="row" style="gap:10px;align-items:center"><span class="av">${svg(CHECK)}</span><div style="flex:1"><b class="sm">Pesquisa</b> <span class="sm mut">· ${ehAg ? 'anônima · todas as perguntas são obrigatórias' : `${x.respostas} de ${x.publico} agentes responderam`}</span></div></header>
+      <h2 class="feedt">${esc(x.titulo)}</h2><div class="feedx">${corpo(x.intro || '')}</div>
+      <footer class="fdft"><span class="sp"></span><a class="btn p s" href="#pesquisas" data-pqir="${x.id}|${ehAg ? 'abrir' : 'ver'}">${ehAg ? 'Responder' : 'Ver resultados'}</a></footer></article>`).join('');
+  const nResp = PQ.filter((x) => x.respondi).length;
+  const linkPq = ehAg ? (nResp ? `<a class="btn" href="#pesquisas">Pesquisas respondidas (${nResp})</a>` : '') : PQ.length ? '<a class="btn" href="#pesquisas">Pesquisas</a>' : '';
+  return `<div class="top"><div><h1>Feed</h1><div class="sub">Avisos e pesquisas para toda a equipe.</div></div><div class="row" style="gap:8px">${linkPq}${pub ? '<button class="btn p" id="fednovo">Novo aviso</button>' : ''}</div></div>
+    <div class="feedw">${pesqCards}${ordem.length ? ordem.map(card).join('') : '<div class="card"><div class="empty">Nenhum aviso publicado ainda.</div></div>'}
     ${pub && L.some(vencido) ? '<p class="sm mut">Avisos vencidos só aparecem para quem publica.</p>' : ''}</div>`;
 }
 
@@ -104,3 +113,5 @@ async function verQuem(a, render) {
   const lb = $('#fedlem');
   if (lb) lb.onclick = async () => { lb.disabled = true; const { data: n, error: er } = await sb.rpc('feed_lembrar', { p_aviso: a.id }); if (er) { lb.disabled = false; return toast(er.message); } toast(`Lembrete enviado para ${n} pessoa${n === 1 ? '' : 's'}.`); };
 }
+
+if (!window.__pqir) { window.__pqir = true; document.addEventListener('click', (e) => { const a = e.target.closest?.('[data-pqir]'); if (a) { try { sessionStorage.setItem('sto.pq.ir', a.dataset.pqir); } catch { /* segue */ } } }, true); }

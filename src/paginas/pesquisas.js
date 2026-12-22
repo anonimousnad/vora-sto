@@ -16,13 +16,19 @@ export async function paginaPesquisas(ctx) {
   if (error) return `<div class="card">Não foi possível carregar as pesquisas: ${esc(error.message)}</div>`;
   L = data || [];
   const pf = ctx.perfil.perfil;
+  try { const ir = sessionStorage.getItem('sto.pq.ir'); if (ir) { sessionStorage.removeItem('sto.pq.ir'); const [id, k] = ir.split('|'); UI.abrir = k === 'abrir' ? id : null; UI.ver = k === 'ver' ? id : null; } } catch { /* segue */ }
   const top = (sub) => `<div class="top"><div><h1>Pesquisas</h1><div class="sub">${sub}</div></div></div>`;
 
   if (pf === 'agente') {
     const p = L.find((x) => x.id === UI.abrir && !x.respondi);
     if (p) return top('As respostas são anônimas.') + formulario(p);
-    if (!L.length) return top('Pesquisas e formulários para responder.') + `<div class="card"><div class="empty">${ic('fb', 26)}<br>Nenhuma pesquisa aberta agora.</div></div>`;
-    return top('Pesquisas e formulários para responder.') + L.map((x) => `<div class="card mb"><div class="row" style="align-items:center;gap:12px"><div style="flex:1"><h2 style="margin:0">${esc(x.titulo)}</h2><div class="sm mut">${x.respondi ? 'Você já respondeu. Obrigado!' : 'Anônima · todas as perguntas são obrigatórias'}</div></div>${x.respondi ? '<span class="tag ok">respondida</span>' : `<button class="btn p" data-pqabrir="${x.id}">Responder</button>`}</div></div>`).join('');
+    const vista = L.find((x) => x.id === UI.ver && x.respondi);
+    if (vista) return top('Pesquisa respondida.') + minhas(vista);
+    const resp = L.filter((x) => x.respondi), abertas = L.filter((x) => !x.respondi);
+    return `<div class="top"><div><h1>Pesquisas respondidas</h1><div class="sub">As pesquisas abertas aparecem no Feed.</div></div><a class="btn" href="#feed">‹ Feed</a></div>`
+      + (abertas.length ? `<div class="card mb"><div class="sm"><b>${abertas.length} pesquisa${abertas.length > 1 ? 's' : ''} para responder</b> · ${abertas.map((x) => `<button class="lk" data-pqabrir="${x.id}">${esc(x.titulo)}</button>`).join(', ')}</div></div>` : '')
+      + (resp.length ? resp.map((x) => `<div class="card mb"><div class="row" style="align-items:center;gap:12px"><div style="flex:1"><h2 style="margin:0">${esc(x.titulo)}</h2><div class="sm mut">${x.aberta ? 'Aberta' : 'Encerrada'} · você já respondeu</div></div><button class="btn" data-pqver="${x.id}">Ver</button></div></div>`).join('')
+        : `<div class="card"><div class="empty">${ic('fb', 26)}<br>Você ainda não respondeu nenhuma pesquisa.</div></div>`);
   }
 
   const p = L.find((x) => x.id === UI.ver);
@@ -48,6 +54,15 @@ function formulario(p) {
     ${partes.map((pt) => `<h3 class="pqparte">${esc(p.partes?.[pt] || '')}</h3>${p.perguntas.filter((q) => q.parte === pt).map((q) => `<div class="pqq"><div class="pqtit">${++num}. ${esc(q.txt)}</div>${q.closer ? cl.map((c) => campo(q, c)).join('') : campo(q, null)}</div>`).join('')}`).join('')}
     <div class="err" id="pqe"></div>
     <div class="foot"><button type="button" class="btn" data-pqvoltar>Voltar</button><button class="btn p">Enviar respostas</button></div></form>`;
+}
+
+function minhas(p) {
+  let M = null; try { M = JSON.parse(localStorage.getItem('sto.pq.minhas.' + p.id) || 'null'); } catch { /* segue */ }
+  const cl = Object.fromEntries((p.closers || []).map((c) => [c.id, c.nome]));
+  let num = 0;
+  return `<div class="mb"><button class="btn s" data-pqvoltar>‹ Pesquisas respondidas</button></div><div class="card pqf"><h2 style="margin-top:0">${esc(p.titulo)}</h2>
+    <p class="sm mut">${M ? 'Suas respostas ficam guardadas só neste aparelho; o sistema não sabe quem respondeu o quê.' : 'A pesquisa é anônima: o sistema não guarda quem respondeu o quê. Suas respostas só aparecem aqui no aparelho em que você respondeu.'}</p>
+    ${p.perguntas.map((q) => `<div class="pqq"><div class="pqtit">${++num}. ${esc(q.txt)}</div>${M ? Object.entries(M).filter(([k]) => k.split('|')[0] === q.k).map(([k, v]) => `<div class="pqres">${k.includes('|') ? `<span class="sm mut">Sobre ${esc(cl[k.split('|')[1]] || 'o closer')}:</span> ` : ''}${v.n != null && v.n !== '' ? `<b class="pqnota">${esc(v.n)}</b>` : ''}${esc(v.t)}</div>`).join('') : ''}</div>`).join('')}</div>`;
 }
 
 async function resultados(p) {
@@ -92,7 +107,8 @@ export function acoesPesquisas(e, ctx, render) {
     sb.rpc('responder_pesquisa', { p_id: id, p_resp: lista }).then(({ error }) => {
       b.disabled = false;
       if (error) { $('#pqe').textContent = error.message; return; }
-      limparRasc(id); UI.abrir = null; toast('Respostas enviadas. Obrigado!'); render();
+      try { localStorage.setItem('sto.pq.minhas.' + id, JSON.stringify(resp)); } catch { /* segue */ }
+      limparRasc(id); UI.abrir = null; toast('Respostas enviadas. Obrigado!'); location.hash = 'feed';
     });
     return;
   }

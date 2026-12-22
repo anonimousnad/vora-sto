@@ -150,11 +150,11 @@ const ROTAS = [
   ['eu', 'Meu perfil', 'lid'], ['minhaequipe', 'Equipe', 'lid'], ['minhaprod', 'Minha produtividade', 'prod'], ['resultados', 'Dashboard', 'star'], ['financeiro', 'Financeiro', 'rel'], ['head', 'Meu perfil', 'lid'], ['caixa', 'Caixa', 'rel'], ['folha', 'Folha', 'check'], ['confirmacao', 'Confirmação salarial', 'check'], ['promocoes', 'Promoções', 'star'], ['pote', 'Pote de ouro', 'star'], ['painel', 'Resumo', 'painel'], ['produtividade', 'Produtividade', 'prod'],
   ['importacoes', 'Importações', 'imp'], ['feedbacks', 'Feedbacks', 'fb'], ['habilidades', 'Habilidades', 'hab'],
   ['ligacoes', 'Ligações', 'audio'], ['tarefas', 'Tarefas', 'check'], ['meusfeedbacks', 'Feedbacks', 'fb'], ['minhasocorrencias', 'Ocorrências', 'qual'], ['qualidade', 'Qualidade e auditorias', 'qual'], ['recrutamento', 'Recrutamento e treinamento', 'lid'], ['treinamento', 'Treinamento', 'hab'], ['class', 'Vora Class', 'hab'], ['documentos', 'Documentos', 'rel'], ['funcionarios', 'Funcionários', 'lid'], ['agente', 'Agentes', 'lid'], ['inventario', 'Inventário', 'box'], ['ponto', 'Meu ponto', 'clock'], ['pontogestao', 'Ponto', 'clock'],
-  ['relatorios', 'Relatórios', 'rel'], ['configuracoes', 'Configurações', 'cfg'], ['chamados', 'Chamados', 'cfg'], ['tiacessos', 'Acessos e contas', 'lid'], ['seguranca', 'Segurança', 'cfg'], ['acessosdir', 'Acessos', 'lid'], ['feed', 'Feed de avisos', 'fb'], ['pesquisas', 'Pesquisas', 'check'], ['ranking', 'Ranking de contas', 'star'], ['pediracesso', 'Pedir acesso', 'lid'], ['ocorti', 'Ocorrências', 'qual'], ['sac', 'SAC', 'fb'], ['boletos', 'Boletos e negados', 'check'],
+  ['relatorios', 'Relatórios', 'rel'], ['configuracoes', 'Configurações', 'cfg'], ['chamados', 'Chamados', 'cfg'], ['tiacessos', 'Acessos e contas', 'lid'], ['seguranca', 'Segurança', 'cfg'], ['acessosdir', 'Acessos', 'lid'], ['feed', 'Feed', 'fb'], ['pesquisas', 'Pesquisas', 'check'], ['ranking', 'Ranking de contas', 'star'], ['pediracesso', 'Pedir acesso', 'lid'], ['ocorti', 'Ocorrências', 'qual'], ['sac', 'SAC', 'fb'], ['boletos', 'Boletos e negados', 'check'],
 ];
 const GRUPOS = [
   ['Ponto', ['ponto', 'pontogestao']],
-  ['Resultado', ['feed', 'pesquisas', 'eu', 'minhaequipe', 'minhaprod', 'boletos', 'sac', 'resultados', 'ranking', 'pote', 'head', 'painel', 'produtividade']],
+  ['Resultado', ['feed', 'eu', 'minhaequipe', 'minhaprod', 'boletos', 'sac', 'resultados', 'ranking', 'pote', 'head', 'painel', 'produtividade']],
   ['Financeiro', ['financeiro', 'caixa', 'folha', 'confirmacao']],
   ['Pessoas', ['feedbacks', 'eu', 'agente', 'tarefas', 'meusfeedbacks', 'minhasocorrencias', 'ligacoes', 'habilidades', 'qualidade', 'recrutamento', 'treinamento', 'class', 'funcionarios']],
   ['Gestão', ['promocoes', 'documentos', 'inventario', 'importacoes', 'relatorios', 'configuracoes', 'tiacessos', 'chamados', 'seguranca', 'pediracesso']],
@@ -167,7 +167,7 @@ const GRUPOS_TI = [['Suporte técnico', ['chamados', 'tiacessos', 'inventario']]
 // heads, diretoria e STO: grupos por assunto, que abrem e fecham (o estado fica guardado)
 const GRUPOS_GESTAO = [
   ['Ponto', ['ponto']],
-  ['Visão geral', ['feed', 'pesquisas', 'painel', 'resultados', 'ranking', 'head', 'pote', 'documentos']],
+  ['Visão geral', ['feed', 'painel', 'resultados', 'ranking', 'head', 'pote', 'documentos']],
   ['Operação', ['produtividade', 'boletos', 'sac', 'pontogestao', 'ligacoes', 'relatorios', 'importacoes']],
   ['Desenvolvimento', ['feedbacks', 'qualidade', 'habilidades', 'class']],
   ['Pessoas', ['eu', 'agente', 'funcionarios', 'recrutamento']],
