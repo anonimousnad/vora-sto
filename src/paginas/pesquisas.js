@@ -39,13 +39,20 @@ export async function paginaPesquisas(ctx) {
     ${pf === 'admin' ? `<button class="btn" data-pqaberta="${x.id}|${x.aberta ? 0 : 1}">${x.aberta ? 'Encerrar' : 'Abrir para os agentes'}</button>` : ''}<button class="btn p" data-pqver="${x.id}">Ver resultados</button></div></div>`).join('');
 }
 
+const bolas = (nome, val, attr) => `<div class="pqbolas" role="radiogroup">${Array.from({ length: 11 }, (_, i) => `<label class="pqb"><input type="radio" name="${nome}" value="${i}" ${attr} ${String(val) === String(i) ? 'checked' : ''} required><span>${i}</span></label>`).join('')}</div>`;
+
 function formulario(p) {
   const R = lerRasc(p.id), cl = p.closers || [];
   const campo = (q, c) => {
-    const key = q.k + (c ? '|' + c.id : ''), v = R[key] || {};
-    return `<div class="pqc">${c ? `<div class="pqsob">Sobre <b>${esc(c.nome)}</b></div>` : ''}
-      ${q.tipo === 'nota' ? `<label class="f" style="margin:0 0 6px">Nota de 0 a 10<select data-pqn="${key}" required><option value="">Escolha</option>${Array.from({ length: 11 }, (_, i) => `<option value="${i}" ${String(v.n) === String(i) ? 'selected' : ''}>${i}</option>`).join('')}</select></label>` : ''}
-      <textarea data-pqt="${key}" rows="3" maxlength="4000" required placeholder="${q.tipo === 'nota' ? 'Por quê?' : 'Sua resposta'}">${esc(v.t || '')}</textarea></div>`;
+    const key = q.k + (c ? '|' + c.id : ''), v = R[key] || {}, tp = q.tipo || 'aberta', nm = key.replace(/[^a-z0-9]/gi, '_');
+    let h = '';
+    if (tp === 'aberta') h = `<textarea data-pqt="${key}" rows="3" maxlength="4000" required placeholder="Sua resposta">${esc(v.t || '')}</textarea>`;
+    else if (tp === 'nota') h = `${bolas('n_' + nm, v.n, `data-pqn="${key}"`)}<div class="pqesc"><span>0 · ruim</span><span>10 · excelente</span></div>`;
+    else if (tp === 'opcao') h = `<div class="pqops">${q.opcoes.map((o) => `<label class="pqop"><input type="radio" name="o_${nm}" value="${esc(o)}" data-pqo="${key}" ${v.t === o ? 'checked' : ''} required><span>${esc(o)}</span></label>`).join('')}</div>`;
+    else if (tp === 'notas') h = `<div class="pqits">${q.itens.map((it) => `<div class="pqit"><span class="pqitn">${esc(it)}</span>${bolas('i_' + nm + '_' + it.replace(/\W/g, ''), v.notas?.[it], `data-pqi="${key}" data-it="${esc(it)}"`)}</div>`).join('')}</div>
+      <div class="pqesc" style="margin-left:152px"><span>0 · ruim</span><span>10 · excelente</span></div>
+      <textarea data-pqt="${key}" data-opc="1" rows="2" maxlength="4000" placeholder="Por quê? (opcional)">${esc(v.t || '')}</textarea>`;
+    return `<div class="pqc">${c ? `<div class="pqsob">Sobre <b>${esc(c.nome)}</b></div>` : ''}${h}</div>`;
   };
   const partes = [...new Set(p.perguntas.map((q) => q.parte))];
   let num = 0;
@@ -56,13 +63,23 @@ function formulario(p) {
     <div class="foot"><button type="button" class="btn" data-pqvoltar>Voltar</button><button class="btn p">Enviar respostas</button></div></form>`;
 }
 
+/* lê o formulário: { chave: { t, n, notas } } */
+function lerForm(f) {
+  const R = {};
+  f.querySelectorAll('[data-pqt]').forEach((x) => { (R[x.dataset.pqt] ??= {}).t = x.value.trim(); });
+  f.querySelectorAll('[data-pqn]:checked').forEach((x) => { (R[x.dataset.pqn] ??= {}).n = +x.value; });
+  f.querySelectorAll('[data-pqo]:checked').forEach((x) => { (R[x.dataset.pqo] ??= {}).t = x.value; });
+  f.querySelectorAll('[data-pqi]:checked').forEach((x) => { ((R[x.dataset.pqi] ??= {}).notas ??= {})[x.dataset.it] = +x.value; });
+  return R;
+}
+
 function minhas(p) {
   let M = null; try { M = JSON.parse(localStorage.getItem('sto.pq.minhas.' + p.id) || 'null'); } catch { /* segue */ }
   const cl = Object.fromEntries((p.closers || []).map((c) => [c.id, c.nome]));
   let num = 0;
   return `<div class="mb"><button class="btn s" data-pqvoltar>‹ Pesquisas respondidas</button></div><div class="card pqf"><h2 style="margin-top:0">${esc(p.titulo)}</h2>
     <p class="sm mut">${M ? 'Suas respostas ficam guardadas só neste aparelho; o sistema não sabe quem respondeu o quê.' : 'A pesquisa é anônima: o sistema não guarda quem respondeu o quê. Suas respostas só aparecem aqui no aparelho em que você respondeu.'}</p>
-    ${p.perguntas.map((q) => `<div class="pqq"><div class="pqtit">${++num}. ${esc(q.txt)}</div>${M ? Object.entries(M).filter(([k]) => k.split('|')[0] === q.k).map(([k, v]) => `<div class="pqres">${k.includes('|') ? `<span class="sm mut">Sobre ${esc(cl[k.split('|')[1]] || 'o closer')}:</span> ` : ''}${v.n != null && v.n !== '' ? `<b class="pqnota">${esc(v.n)}</b>` : ''}${esc(v.t)}</div>`).join('') : ''}</div>`).join('')}</div>`;
+    ${p.perguntas.map((q) => `<div class="pqq"><div class="pqtit">${++num}. ${esc(q.txt)}</div>${M ? Object.entries(M).filter(([k]) => k.split('|')[0] === q.k).map(([k, v]) => `<div class="pqres">${k.includes('|') ? `<span class="sm mut">Sobre ${esc(cl[k.split('|')[1]] || 'o closer')}:</span> ` : ''}${v.notas ? Object.entries(v.notas).map(([it, n]) => `${esc(it)} <b class="pqnota">${n}</b>`).join(' ') + (v.t ? '<br>' : '') : ''}${v.n != null && v.n !== '' ? `<b class="pqnota">${esc(v.n)}</b>` : ''}${esc(v.t || '')}</div>`).join('') : ''}</div>`).join('')}</div>`;
 }
 
 async function resultados(p) {
@@ -72,11 +89,24 @@ async function resultados(p) {
   if (!R || R.sem_acesso) return voltar + '<div class="card"><div class="empty">Você não tem acesso aos resultados desta pesquisa.</div></div>';
   if (R.bloqueado) return voltar + `<div class="card"><div class="empty">Os resultados aparecem quando houver pelo menos ${R.minimo} respostas${R.n != null ? ` (agora: ${R.n})` : ''}. Assim ninguém é identificado.</div></div>`;
   const Q = Object.fromEntries(p.perguntas.map((q, i) => [q.k, { ...q, num: i + 1 }]));
-  const lista = (perg) => (perg || []).map((x) => { const q = Q[x.k]; if (!q) return ''; return `<div class="pqr"><div class="pqtit">${q.num}. ${esc(q.txt)}${x.media != null ? ` <span class="tag">média ${n1(x.media)}</span>` : ''}</div>
-    ${(x.respostas || []).map((r) => `<div class="pqres">${r.n != null ? `<b class="pqnota">${r.n}</b>` : ''}${esc(r.t)}</div>`).join('') || '<p class="sm mut">Sem respostas.</p>'}</div>`; }).join('');
+  const med = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+  const barra = (v, max, txt) => `<div class="pqbar"><span class="pqbn">${esc(txt)}</span><span class="pqbt"><i style="width:${max ? v / max * 100 : 0}%"></i></span><b>${v}</b></div>`;
+  const lista = (perg) => (perg || []).map((x) => {
+    const q = Q[x.k]; if (!q) return ''; const rs = x.respostas || [], tp = q.tipo || 'aberta';
+    let corpo = '';
+    if (tp === 'aberta') corpo = rs.map((r) => `<div class="pqres">${esc(r.t || '')}</div>`).join('');
+    else if (tp === 'nota') { const m = med(rs.map((r) => r.n).filter((n) => n != null)); corpo = `<div class="pqmed"><b>${m == null ? '—' : n1(m)}</b><span class="sm mut">média de ${rs.length} resposta${rs.length === 1 ? '' : 's'} (0 a 10)</span></div>${rs.filter((r) => r.t).map((r) => `<div class="pqres"><b class="pqnota">${r.n}</b>${esc(r.t)}</div>`).join('')}`; }
+    else if (tp === 'opcao') { const cnt = q.opcoes.map((o) => [o, rs.filter((r) => r.t === o).length]); const mx = Math.max(1, ...cnt.map(([, n]) => n)); corpo = cnt.map(([o, n]) => barra(n, mx, o)).join(''); }
+    else if (tp === 'notas') {
+      corpo = `<div class="pqnts">${q.itens.map((it) => { const m = med(rs.filter((r) => r.i === it).map((r) => r.n)); return `<div class="pqbar"><span class="pqbn">${esc(it)}</span><span class="pqbt"><i style="width:${m == null ? 0 : m * 10}%"></i></span><b>${m == null ? '—' : n1(m)}</b></div>`; }).join('')}</div>
+        ${rs.filter((r) => r.i === '_obs' && r.t).map((r) => `<div class="pqres">${esc(r.t)}</div>`).join('')}`;
+    }
+    return `<div class="pqr"><div class="pqtit">${q.num}. ${esc(q.txt)}</div>${corpo || '<p class="sm mut">Sem respostas.</p>'}</div>`;
+  }).join('');
   const closers = (R.closers || []).map((c) => {
-    const q7 = (c.perguntas || []).find((x) => x.media != null);
-    return `<div class="card mb"><div class="row" style="align-items:center"><h2 style="margin:0;flex:1">Sobre ${esc(c.nome)}</h2>${q7 ? `<div class="kpi" style="padding:6px 14px"><div class="l">Nota do trabalho</div><div class="v">${n1(q7.media)}</div></div>` : ''}</div>
+    const kn = p.perguntas.find((q) => q.closer && q.tipo === 'nota'), xn = kn && (c.perguntas || []).find((x) => x.k === kn.k);
+    const mImp = xn ? med((xn.respostas || []).map((r) => r.n).filter((n) => n != null)) : null;
+    return `<div class="card mb"><div class="row" style="align-items:center"><h2 style="margin:0;flex:1">Sobre ${esc(c.nome)}${c.n != null ? ` <span class="sm mut" style="font-weight:400">· ${c.n} resposta${c.n === 1 ? '' : 's'}</span>` : ''}</h2>${mImp != null ? `<div class="kpi" style="padding:6px 14px"><div class="l">Impacto no resultado</div><div class="v">${n1(mImp)}</div></div>` : ''}</div>
       ${c.bloqueado ? `<p class="sm mut">Ainda com menos de ${R.minimo} respostas sobre ${esc(c.nome.split(' ')[0])} (agora: ${c.n}).</p>` : lista(c.perguntas)}</div>`;
   }).join('');
   const geral = R.geral?.length ? `<div class="card mb"><h2>${R.papel === 'closer' ? 'Indicações' : 'Sobre o cargo de closer e sugestões'}</h2>${lista(R.geral)}</div>` : '';
@@ -86,28 +116,28 @@ async function resultados(p) {
 export function acoesPesquisas(e, ctx, render) {
   if (ctx.rota !== 'pesquisas') return;
   const t = e.target;
-  if (e.type === 'input') {
+  if (e.type === 'input' || e.type === 'change') {
     const f = t.closest('#pqf'); if (!f) return;
-    const R = lerRasc(f.dataset.pq);
-    if (t.dataset.pqt) (R[t.dataset.pqt] ??= {}).t = t.value;
-    if (t.dataset.pqn) (R[t.dataset.pqn] ??= {}).n = t.value;
-    gravarRasc(f.dataset.pq, R); return;
+    gravarRasc(f.dataset.pq, lerForm(f)); return;
   }
-  if (e.type === 'change' && t.dataset.pqn) { const f = t.closest('#pqf'); const R = lerRasc(f.dataset.pq); (R[t.dataset.pqn] ??= {}).n = t.value; gravarRasc(f.dataset.pq, R); return; }
   if (e.type === 'submit' && t.id === 'pqf') {
     e.preventDefault();
-    const id = t.dataset.pq, resp = {};
-    t.querySelectorAll('[data-pqt]').forEach((x) => { (resp[x.dataset.pqt] ??= {}).t = x.value.trim(); });
-    t.querySelectorAll('[data-pqn]').forEach((x) => { (resp[x.dataset.pqn] ??= {}).n = x.value; });
-    const falta = Object.entries(resp).find(([, v]) => !v.t || v.t.length < 2 || v.n === '');
-    if (falta) { $('#pqe').textContent = 'Responda todas as perguntas.'; t.querySelector(`[data-pqt="${falta[0]}"]`)?.focus(); return; }
+    const id = t.dataset.pq, p = L.find((x) => x.id === id); if (!p) return;
+    const R = lerForm(t), lista = [];
+    for (const q of p.perguntas) {
+      for (const c of q.closer ? p.closers || [] : [null]) {
+        const key = q.k + (c ? '|' + c.id : ''), v = R[key] || {}, tp = q.tipo || 'aberta', sob = c ? ` sobre ${c.nome}` : '';
+        const falta = tp === 'aberta' ? !(v.t && v.t.length >= 2) : tp === 'nota' ? v.n == null : tp === 'opcao' ? !v.t : q.itens.some((it) => v.notas?.[it] == null);
+        if (falta) { $('#pqe').textContent = `Responda todas as perguntas (falta: ${q.txt}${sob}).`; t.querySelector(`[data-pqt="${key}"],[data-pqn="${key}"],[data-pqo="${key}"],[data-pqi="${key}"]`)?.scrollIntoView({ block: 'center' }); return; }
+        lista.push({ k: q.k, closer_id: c?.id || null, texto: v.t || '', nota: v.n ?? null, notas: v.notas || null });
+      }
+    }
     if (!confirm('Enviar as respostas? Depois de enviadas não dá para mudar.')) return;
-    const lista = Object.entries(resp).map(([key, v]) => { const [k, c] = key.split('|'); return { k, closer_id: c || null, texto: v.t, nota: v.n != null ? +v.n : null }; });
     const b = t.querySelector('.btn.p'); b.disabled = true;
     sb.rpc('responder_pesquisa', { p_id: id, p_resp: lista }).then(({ error }) => {
       b.disabled = false;
       if (error) { $('#pqe').textContent = error.message; return; }
-      try { localStorage.setItem('sto.pq.minhas.' + id, JSON.stringify(resp)); } catch { /* segue */ }
+      try { localStorage.setItem('sto.pq.minhas.' + id, JSON.stringify(R)); } catch { /* segue */ }
       limparRasc(id); UI.abrir = null; toast('Respostas enviadas. Obrigado!'); location.hash = 'feed';
     });
     return;
