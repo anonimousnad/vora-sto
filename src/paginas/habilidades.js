@@ -1,6 +1,6 @@
 /* Habilidades: mapa por equipe (com gaps); avaliação por indicadores de 0 a 5 e ajuste manual (também pela ficha do agente) */
 import { sb } from '../sb.js';
-import { $, esc, fd, fdy, n1, ini, today, toast, modal, closeM, lembrar } from '../ui.js';
+import { $, esc, fd, fdy, n1, ini, today, toast, modal, closeM, lembrar, ic } from '../ui.js';
 
 const UI = lembrar('habilidades', { ag: null }, ['ag']);
 let D = null;
@@ -49,6 +49,70 @@ export function interp(avals, agId, sk) {
   return { est, aj, txt, av, m, ult: n, cst };
 }
 const notaDe = (r) => (r.aj ? +r.aj.nota : r.m ?? null);
+
+/* ---------- anotações do closer: só o closer e o head da equipe veem (regra no banco) ---------- */
+export async function carregarAnotacoes(ids) {
+  if (!ids.length) return [];
+  const { data } = await sb.from('habilidade_anotacoes').select('*').in('agente_id', ids).order('criado_em', { ascending: false }).then((r) => r, () => ({ data: [] }));
+  return data || [];
+}
+const quando = (iso) => { const d = new Date(iso); return `${fdy(d.toLocaleDateString('sv'))} ${d.toTimeString().slice(0, 5)}`; };
+const itemAnot = (n, meu) => `<div class="anoi" data-anoi="${n.id}"><div class="sm mut">${quando(n.criado_em)} · ${esc(n.autor_nome || 'Closer')}${n.atualizado_em ? ' · editada' : ''}</div>
+  <div class="anotx">${esc(n.texto)}</div>${n.autor_id === meu ? `<div class="anoa"><button class="lk" data-anoed="${n.id}">Editar</button><button class="lk" data-anodel="${n.id}">Apagar</button></div>` : ''}</div>`;
+export function cardAnotacoes(ctx, agId, lista, nomeAg = '') {
+  const escreve = ctx.perfil.perfil === 'closer';
+  const minhas = lista.filter((n) => n.agente_id === agId);
+  return `<div class="card anot" data-anocard="${agId}"><div class="row" style="align-items:baseline"><h2 style="margin:0">Anotações do closer</h2><span class="sp"></span><span class="sm mut">${ic('lock', 13)} só o closer e o head da equipe veem</span></div>
+  ${escreve ? `<form class="anof" data-anof="${agId}"><textarea rows="3" maxlength="4000" placeholder="O que você observou${nomeAg ? ' em ' + esc(nomeAg.split(' ')[0]) : ''}, o que combinou e o que acompanhar na próxima ligação…" required></textarea><div class="foot" style="margin-top:6px"><button class="btn p s">Salvar anotação</button></div></form>` : ''}
+  <div class="anol">${minhas.map((n) => itemAnot(n, ctx.perfil.id)).join('') || `<p class="sm mut anovz" style="margin:8px 0 0">${escreve ? 'Nenhuma anotação ainda. Escreva a primeira acima.' : 'O closer ainda não fez anotações sobre este agente.'}</p>`}</div></div>`;
+}
+if (!window.__anotLig) {
+  window.__anotLig = true;
+  document.addEventListener('submit', async (ev) => {
+    const f = ev.target.closest?.('[data-anof]'); if (!f) return;
+    ev.preventDefault(); const ta = f.querySelector('textarea'), txt = ta.value.trim(); if (!txt) return;
+    const b = f.querySelector('button'); b.disabled = true;
+    const { data, error } = await sb.from('habilidade_anotacoes').insert({ agente_id: f.dataset.anof, texto: txt }).select().single();
+    b.disabled = false; if (error) return toast(error.message);
+    ta.value = ''; const l = f.closest('.anot').querySelector('.anol'); l.querySelector('.anovz')?.remove();
+    l.insertAdjacentHTML('afterbegin', itemAnot(data, data.autor_id)); toast('Anotação salva. O head da equipe foi avisado.');
+  });
+  document.addEventListener('click', async (ev) => {
+    const del = ev.target.closest?.('[data-anodel]'), ed = ev.target.closest?.('[data-anoed]'), sv = ev.target.closest?.('[data-anosv]');
+    if (del) {
+      if (!confirm('Apagar esta anotação?')) return;
+      const { error } = await sb.from('habilidade_anotacoes').delete().eq('id', del.dataset.anodel); if (error) return toast(error.message);
+      del.closest('.anoi').remove(); toast('Anotação apagada.');
+    } else if (ed) {
+      const it = ed.closest('.anoi'), tx = it.querySelector('.anotx');
+      tx.outerHTML = `<textarea class="anoedt" rows="3" maxlength="4000">${esc(tx.textContent)}</textarea>`;
+      it.querySelector('.anoa').innerHTML = `<button class="lk" data-anosv="${ed.dataset.anoed}">Salvar</button>`;
+      it.querySelector('.anoedt').focus();
+    } else if (sv) {
+      const it = sv.closest('.anoi'), txt = it.querySelector('.anoedt').value.trim(); if (!txt) return toast('Escreva a anotação ou apague.');
+      const { data, error } = await sb.from('habilidade_anotacoes').update({ texto: txt, atualizado_em: new Date().toISOString() }).eq('id', sv.dataset.anosv).select().single();
+      if (error) return toast(error.message);
+      it.outerHTML = itemAnot(data, data.autor_id);
+    }
+  });
+}
+
+/* ---------- visão do closer: um agente por vez, com notas, gaps e as anotações em destaque ---------- */
+async function paginaCloser(ctx) {
+  const ags = D.agentes.filter((a) => a.papel === 'agente' && a.ativo && (!ctx.escopo || a.equipe_id === ctx.escopo));
+  if (!ags.length) return `<div class="top"><div><h1>Habilidades</h1></div></div><div class="card"><div class="empty">Nenhum agente no seu escopo.</div></div>`;
+  if (!ags.some((a) => a.id === UI.ag)) UI.ag = ags[0].id;
+  const AN = await carregarAnotacoes(ags.map((a) => a.id));
+  const resumo = (a) => { const rs = D.hab.map((k) => ({ k, r: interp(D.av, a.id, k) })).filter((x) => !x.r.na); return { rs, gaps: rs.filter((x) => notaDe(x.r) != null && notaDe(x.r) < REGRA.cons).sort((p, q) => notaDe(p.r) - notaDe(q.r)) }; };
+  const a = ags.find((x) => x.id === UI.ag), { rs, gaps } = resumo(a);
+  const ultAn = (id) => AN.find((n) => n.agente_id === id);
+  const chips = `<div class="hcag mb">${ags.map((x) => { const g = resumo(x).gaps.length, u = ultAn(x.id); return `<button class="${x.id === a.id ? 'on' : ''}" data-hcag="${x.id}"><b>${esc(x.nome)}</b><span class="sm ${g ? '' : 'mut'}">${g ? `${g} gap${g > 1 ? 's' : ''}` : 'sem gaps'}${u ? ' · anotado ' + fd(new Date(u.criado_em).toLocaleDateString('sv')) : ''}</span></button>`; }).join('')}</div>`;
+  const notas = `<div class="card mb"><div class="row" style="align-items:baseline"><h2 style="margin:0">Notas</h2><span class="sp"></span><a class="sm" href="#agente" data-fa="${a.id}">Abrir a ficha</a></div><div class="list hl2" style="margin-top:8px">${rs.map(({ k, r }) => { const n = notaDe(r); return `<div class="li"><div class="tx"><b class="sm">${esc(k.nome)}</b><div class="sm mut">${r.est ? ESTAGIOS[r.est] : 'Não avaliada'}</div></div><button class="hcn ${cor(n)}" data-hm="${a.id}|${k.id}" title="Ver as avaliações">${n == null ? '·' : n1(n)}</button></div>`; }).join('')}</div></div>`;
+  const gapC = `<div class="card"><h2>Gaps</h2>${gaps.length ? `<div class="list">${gaps.map(({ k, r }) => `<div class="li" style="display:block"><div class="row" style="align-items:baseline"><b class="sm">${esc(k.nome)}</b><span class="sp"></span><span class="hcn ${cor(notaDe(r))}">${n1(notaDe(r))}</span></div><div class="sm mut" style="margin-top:4px">${esc(r.txt)}</div></div>`).join('')}</div>` : `<p class="sm mut">Nenhuma habilidade abaixo de ${n1(REGRA.cons)}${rs.some((x) => notaDe(x.r) != null) ? '.' : ' — ainda sem avaliações.'}</p>`}</div>`;
+  return `<div class="top"><div><h1>Habilidades</h1><div class="sub">Notas, gaps e suas anotações de cada agente. As anotações só você e o head da equipe veem.</div></div></div>
+  ${chips}<div class="grid hcg"><div>${cardAnotacoes(ctx, a.id, AN, a.nome)}</div><div>${notas}${gapC}</div></div>
+  <div class="legend"><span><i class="h1"></i>abaixo de ${n1(REGRA.dev)}</span><span><i class="h2"></i>${n1(REGRA.dev)} a ${n1(REGRA.cons)}</span><span><i class="h3"></i>a partir de ${n1(REGRA.cons)}</span><span>Gap: habilidade com nota abaixo de ${n1(REGRA.cons)}.</span></div>`;
+}
 const cor = (n) => (n == null ? '' : n < REGRA.dev ? 'h1' : n < REGRA.cons ? 'h2' : 'h3');
 
 export async function paginaHabilidades(ctx) {
@@ -57,6 +121,7 @@ export async function paginaHabilidades(ctx) {
   const meuEq = ctx.perfil.perfil === 'lider' ? D.liderancas.find((l) => l.id === ctx.perfil.lideranca_id)?.equipe_id : ctx.perfil.perfil === 'closer' ? ctx.escopo : null;
   const ags = D.agentes.filter((a) => a.papel === 'agente' && a.ativo && (!meuEq || a.equipe_id === meuEq));
   if (!D.hab.length) return `<div class="top"><div><h1>Desenvolvimento de habilidades</h1></div></div><div class="card"><div class="empty">Nenhuma habilidade cadastrada.</div></div>`;
+  if (ctx.perfil.perfil === 'closer') return paginaCloser(ctx);
   {
     const mapa = (e) => {
       const lista = ags.filter((a) => a.equipe_id === e.id); if (!lista.length) return '';
@@ -114,6 +179,7 @@ export function acoesHabilidades(e, ctx, render) {
   const t = e.target;
   if (ctx.rota !== 'habilidades' || !D || e.type !== 'click') return;
   const b = t.closest('button'); if (!b) return;
+  if (b.dataset.hcag) { UI.ag = b.dataset.hcag; return render(); }
   if (b.dataset.hm) { const [ag, sk] = b.dataset.hm.split('|'); UI.ag = ag; return skForm(ctx, render, sk); }
 }
 

@@ -36,6 +36,7 @@ audio:'<path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/>',
 check:'<path d="M5 12l5 5 9-10"/>',
 box:'<path d="M3 7.5l9-4 9 4-9 4z"/><path d="M3 7.5v9l9 4 9-4v-9M12 11.5v9"/>',
 clock:'<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
 star:'<path d="M12 4l2.4 5 5.6.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.6-.8z"/>'};
 export const ic=(k,s=19)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]}</svg>`;
 export const LOGO=(s=26,sub='STO')=>`<span class="wm" style="font-size:${s}px" role="img" aria-label="VORA${sub?' '+sub:''}"><svg class="lg" viewBox="0 0 112 36" style="height:.92em;width:auto;overflow:visible" aria-hidden="true"><text class="lv" x="0" y="33" font-family="Sora,Inter,sans-serif" font-weight="700" font-size="44" fill="currentColor">V</text><path class="lo" d="M52.4 10.9A13.2 13.2 0 1 1 29.6 10.9" fill="none" stroke="#FF5A3C" stroke-width="5.6" stroke-linecap="round"/><circle class="ld" cx="41" cy="4.3" r="3" fill="currentColor"/><text class="lr" x="62" y="33" font-family="Sora,Inter,sans-serif" font-weight="700" font-size="44" fill="currentColor">RA</text></svg>${sub?`<span>${sub}</span>`:''}</span>`;

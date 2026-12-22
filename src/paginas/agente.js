@@ -3,7 +3,7 @@ import { cardEvolucao } from '../evolucao.js';
 import { sb, tudo } from '../sb.js';
 import { afastados } from '../ausentes.js';
 import { esc, hm, fdy, nf, n1, ini, today, MES, dow } from '../ui.js';
-import { interp, ESTAGIOS, REGRA, abrirAvaliacao } from './habilidades.js';
+import { interp, ESTAGIOS, REGRA, abrirAvaliacao, cardAnotacoes, carregarAnotacoes } from './habilidades.js';
 import { mostrarFeedback } from './eu.js';
 import { novaOcorrenciaDe, verOcorrencia } from './qualidade.js';
 import { calcularMes } from '../calculo.js';
@@ -153,7 +153,7 @@ export async function paginaAgente(ctx) {
   let corpo = '';
   const evo = FA.aba === 'resumo' ? await cardEvolucao({ modo: 'ficha', agente: a, equipeId: a.equipe_id || a.escopo_equipe_id }) : '';
   if (FA.aba === 'resumo') corpo = perfil === 'financeiro' ? kpis + evo : `${kpis}${evo}<div class="grid g2 mb">${cal}${aten}</div>`;
-  else if (FA.aba === 'habilidades') corpo = habC;
+  else if (FA.aba === 'habilidades') corpo = ['lider', 'closer'].includes(ctx.perfil.perfil) ? `<div class="grid hcg"><div>${cardAnotacoes(ctx, a.id, await carregarAnotacoes([a.id]), a.nome)}</div><div>${habC}</div></div>` : habC;
   else if (FA.aba === 'feedbacks') corpo = `<div class="card">${FB.length ? FB.map((f) => `<button class="prow fbr" data-fafb="${f.id}"><span class="prt"><b>${esc(f.conteudo?.tipo || f.titulo)}</b><span class="sm mut">${esc(f.titulo || '')} · ${fdy((f.aplicado_em || f.criado_em).slice(0, 10))}</span></span><span class="prv">${stTag(f)}</span></button>`).join('') : '<div class="empty">Nenhum feedback ainda.</div>'}</div>`;
   else if (FA.aba === 'tarefas') {
     const { data: TK } = await sb.from('tarefas').select('*').eq('agente_id', a.id).is('recorrencia', null).order('prazo', { nullsFirst: false });
