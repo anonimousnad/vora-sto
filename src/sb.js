@@ -2,6 +2,26 @@
 import { createClient } from '@supabase/supabase-js';
 import { demoAtivo, demoFetch } from './demo.js';
 
+/* Cadastros que quase não mudam (agentes, equipes, configurações...) ficam guardados no navegador por 2 minutos.
+   A mesma consulta (mesma pessoa, mesmo filtro) não vai ao servidor de novo nesse tempo; qualquer gravação
+   numa dessas tabelas apaga o que estava guardado dela. Menos pedidos = menos memória no servidor. */
+const CACHE_TAB = ['agentes', 'equipes', 'liderancas', 'configuracoes', 'habilidades', 'setores', 'agente_nomes', 'perfil_nomes', 'fin_categorias', 'erros_catalogo', 'dias_uteis_mes', 'promocoes'];
+const CACHE_MS = 120e3, GUARDA = new Map();
+const tabelaDe = (u) => { const m = /\/rest\/v1\/([a-z_]+)(?:\?|$)/.exec(u); return m ? m[1] : null; };
+async function fetchComCache(input, init = {}) {
+  const url = typeof input === 'string' ? input : input.url, met = (init.method || (typeof input === 'string' ? 'GET' : input.method) || 'GET').toUpperCase();
+  const tab = tabelaDe(url);
+  if (!tab || !CACHE_TAB.includes(tab)) return fetch(input, init);
+  if (met !== 'GET' && met !== 'HEAD') { for (const k of GUARDA.keys()) if (k.includes('/rest/v1/' + tab)) GUARDA.delete(k); return fetch(input, init); }
+  const h = new Headers(init.headers || {}), chave = met + ' ' + url + ' ' + (h.get('Authorization') || '') + ' ' + (h.get('Accept') || '') + ' ' + (h.get('Prefer') || '') + ' ' + (h.get('Range') || '');
+  const g = GUARDA.get(chave);
+  if (g && Date.now() - g.em < CACHE_MS) return new Response(g.corpo, { status: g.status, headers: g.headers });
+  const r = await fetch(input, init);
+  if (r.ok) { const corpo = met === 'HEAD' ? null : await r.clone().text(); GUARDA.set(chave, { em: Date.now(), corpo, status: r.status, headers: [...r.headers.entries()] }); }
+  return r;
+}
+export const esquecerCache = () => GUARDA.clear();
+
 export const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || '';
 export const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
 export const configurado = !!(SUPABASE_URL && SUPABASE_KEY);
@@ -11,7 +31,7 @@ const DEMO = demoAtivo();
 export const sb = configurado
   ? DEMO
     ? createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false, autoRefreshToken: false, storageKey: 'sto-demo' }, global: { fetch: demoFetch } })
-    : createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } })
+    : createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true }, global: { fetch: fetchComCache } })
   : null;
 
 /* Login derivado do nome (mesma regra da função aceitar-convite) */

@@ -2,7 +2,6 @@
 import { paginaDocumentos, acoesDocumentos } from './paginas/documentos.js';
 import { paginaTreinamento, acoesTreinamento, telaApresentacao } from './paginas/treinamento.js';
 import { paginaPedirAcesso, paginaAcessosDir, acoesAcessosDir, rotasEfetivas, carregarAjustes, esquecerAjustes, areaDaRota, pedirArea, CONTROLADOS } from './paginas/acessos_dir.js';
-import { iniciarChat } from './paginas/chat.js';
 import { carregarTitulos } from './titulo.js';
 import './styles.css';
 import { sb, configurado, loginDe, emailDe, REGRAS, PERFIS } from './sb.js';
@@ -274,11 +273,8 @@ const emConstrucao = (nome) => `<div class="top"><div><h1>${esc(nome)}</h1></div
 <div class="card"><p>Este módulo está sendo migrado da prévia para o sistema com dados reais e entra nas próximas etapas.</p></div>`;
 
 async function pagina(r) {
-  // chat: janela flutuante, fora do menu (na demonstração sempre; no sistema, para quem está liberado)
   if (ctx.perfil) iniciarRelampago(ctx);   // cronômetro: contagem para todos; relógio para soltar no STO e no suporte
-  if (ctx.perfil && demoAtivo()) { if (['admin', 'lider', 'ti', 'suporte', 'financeiro'].includes(ctx.perfil.perfil)) iniciarChat(ctx); }   // chat só para STO, heads, T.I., suporte e financeiro
-  else if (ctx.perfil && ctx.chatOk === undefined) { ctx.chatOk = false; sb.rpc('chat_pode').then(({ data }) => { ctx.chatOk = !!data; if (ctx.chatOk) iniciarChat(ctx); }); }
-  else if (ctx.chatOk) iniciarChat(ctx);
+  // o chat foi retirado do sistema (dez/2026): nada de janela flutuante nem conexão em tempo real
   if (r === 'configuracoes') {
     const tab = ctx.tabCfg || 'cad';
     const tabs = `<div class="tabs" id="tcfg">${[['cad', 'Agentes, ramais e nomes'], ['ac', 'Acessos e planilha']].map(([k, n]) => `<button data-v="${k}" class="${tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
@@ -560,14 +556,14 @@ async function atualizarTela() {
   if (AUTO.rodando || ocupado() || document.hidden) return;
   AUTO.rodando = true; try { await render(); AUTO.tela = Date.now(); } finally { AUTO.rodando = false; }
 }
-setInterval(novidades, 60e3);
+setInterval(novidades, 120e3);   // avisos novos: a cada 2 min (antes 1 min)
 // faixa "Bater ponto": aparece 10 min antes da batida prevista; confere a cada minuto
 setInterval(async () => {
   if (!ctx.pontoAtivo || !BATEM.includes(ctx.perfil?.perfil) || ocupado() || AUTO.rodando) return;
   const deve = await faixaDeveAparecer(ctx).catch(() => !!ctx.faixaOn);
   if (deve !== !!ctx.faixaOn) atualizarTela();
 }, 60e3);
-setInterval(() => { if (ctx.perfil && !AUTO.rodando && !document.hidden) vigiarChamados(ctx, render).catch(() => {}); }, 30e3);
+setInterval(() => { if (ctx.perfil && !AUTO.rodando && !document.hidden) vigiarChamados(ctx, render).catch(() => {}); }, 60e3);
 setTimeout(() => { if (ctx.perfil) vigiarChamados(ctx, render).catch(() => {}); }, 4e3);
 setTimeout(novidades, 8e3);   // primeira conferência logo depois de entrar (ex.: volta de férias amanhã)
 setInterval(() => { if (Date.now() - AUTO.tela >= 180e3) atualizarTela(); }, 30e3);
