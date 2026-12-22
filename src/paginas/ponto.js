@@ -39,13 +39,22 @@ const meses = (n = 6) => [...Array(n)].map((_, i) => { const d = new Date(+mesAt
 /* liga e desliga o ponto (Configurações · ponto_ativo = { ativo, desde }). Desligado: nada é contado (faltas, atrasos, alertas)
    e o ponto some das telas; ligado: só conta a partir da data em que foi ativado. */
 let DESDE = null;
+// configurações do ponto mudam raramente: guardadas por 2 min (antes era uma consulta a cada tela)
+const CFG = {};
+const cfgPonto = async (chave) => {
+  const c = CFG[chave]; if (c && Date.now() - c.em < 120e3) return c.v;
+  const { data, error } = await sb.from('configuracoes').select('valor').eq('chave', chave).maybeSingle();
+  if (error) throw error;
+  CFG[chave] = { em: Date.now(), v: data?.valor ?? null }; return CFG[chave].v;
+};
+const esquecerCfg = () => { for (const k in CFG) delete CFG[k]; };
 export async function pontoAtivo() {
-  const { data } = await sb.from('configuracoes').select('valor').eq('chave', 'ponto_ativo').maybeSingle();
-  const v = data?.valor; DESDE = v?.ativo ? v.desde || null : null;
+  const v = await cfgPonto('ponto_ativo'); DESDE = v?.ativo ? v.desde || null : null;
   return !!v?.ativo;
 }
 async function ligarPonto(ativo, render) {
   if (!confirm(ativo ? 'Ativar o ponto? A partir de hoje faltas, atrasos e alertas passam a contar para todos.' : 'Desativar o ponto? Faltas, atrasos e alertas param de contar e o ponto some das telas.')) return;
+  esquecerCfg();
   const { error } = await sb.from('configuracoes').upsert({ chave: 'ponto_ativo', valor: { ativo, desde: ativo ? today() : null } });
   if (error) return toast(error.message);
   toast(ativo ? 'Ponto ativado.' : 'Ponto desativado.'); location.reload();
@@ -70,6 +79,7 @@ async function formEscala(render) {
   $('#fesc').addEventListener('submit', async (ev) => {
     ev.preventDefault(); const err = $('#escerr');
     const { data: atual } = await sb.from('configuracoes').select('valor').eq('chave', 'ponto_horarios').maybeSingle();
+    esquecerCfg();
     const r1 = await sb.from('configuracoes').upsert({ chave: 'ponto_horarios', valor: { ...PADRAO, ...(atual?.valor || {}), entrada_sabado: $('#escpad').value } });
     if (r1.error) return (err.textContent = r1.error.message);
     const d = $('#escd').value, h = $('#esch').value;
@@ -84,8 +94,7 @@ async function formEscala(render) {
 }
 
 async function config() {
-  const { data } = await sb.from('configuracoes').select('valor').eq('chave', 'ponto_horarios').maybeSingle();
-  return { ...PADRAO, ...(data?.valor || {}) };
+  return { ...PADRAO, ...((await cfgPonto('ponto_horarios')) || {}) };
 }
 
 /* ---------- análise de um dia e de um período ---------- */
