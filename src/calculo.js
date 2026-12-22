@@ -102,6 +102,8 @@ export async function calcularMes(mes, opcoes = {}) {
   if (oc.error) oc = await sb.from('ocorrencias').select('id, agente_id, data_auditoria, desconto, providencia, descricao, tipo, motivo, erros_catalogo(curto)').gt('desconto', 0).gte('data_auditoria', ini).lte('data_auditoria', fimMes);
   // multas de atraso aprovadas pelo suporte (todas as pessoas que batem ponto), pelo mês do atraso
   const { data: PMU } = await sb.from('ponto_atrasos').select('id, perfil_id, dia, minutos, ordem, valor').eq('tipo', 'multa').eq('status', 'aprovada').gte('dia', ini).lte('dia', fimMes).then((r) => r, () => ({ data: [] }));
+  // faltas não justificadas (regra do espelho do ponto): cada uma desconta o dia + o DSR = (salário ÷ 30) × 2
+  const { data: FAL } = await sb.rpc('ponto_faltas', { p_ini: ini, p_fim: fimMes }).then((r) => r, () => ({ data: [] }));
   const mesesEntre = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5, 7) - +a.slice(5, 7));
   const parcelaDoMes = (o) => { const n = Math.max(1, +o.parcelas || 1), k = mesesEntre(o.mes_desconto || o.data_auditoria, ini);   // mes_desconto: multa descontada em outro mês if (k < 0 || k >= n) return null;
     const base = Math.floor((+o.desconto / n) * 100) / 100; return { k: k + 1, n, valor: k === n - 1 ? Math.round((+o.desconto - base * (n - 1)) * 100) / 100 : base }; };
@@ -131,6 +133,8 @@ export async function calcularMes(mes, opcoes = {}) {
     const ag = benef.startsWith('ag:') || benef.startsWith('clo:') ? benef.slice(benef.indexOf(':') + 1) : null;   // multas de agentes e closers
     x.descontos = ag ? (oc.data || []).filter((o) => o.agente_id === ag).map((o) => ({ o, p: parcelaDoMes(o) })).filter((y) => y.p).map(({ o, p }) => ({ id: o.id, data: o.data_auditoria, valor: p.valor, nome: ((o.tipo === 'administrativa' ? o.motivo : o.erros_catalogo?.curto) || o.providencia || 'Ocorrência') + (p.n > 1 ? ` (parcela ${p.k} de ${p.n})` : '') })) : [];
     if (x.perfil_id) for (const m of (PMU || []).filter((y) => y.perfil_id === x.perfil_id)) x.descontos.push({ id: 'atr:' + m.id, data: m.dia, valor: +m.valor || 0, nome: `Multa por atraso (${m.ordem}º no mês, ${m.minutos} min)` });
+    const fdias = [...new Set((FAL || []).filter((f) => (x.perfil_id && f.perfil_id === x.perfil_id) || (ag && f.agente_id === ag)).map((f) => f.dia))].sort();
+    if (fdias.length && +x.fixo > 0) { const dia = Math.round((+x.fixo / 30) * 100) / 100; for (const d of fdias) x.descontos.push({ id: 'fal:' + d, data: d, valor: Math.round(dia * 2 * 100) / 100, nome: `Falta não justificada em ${d.slice(8, 10)}/${d.slice(5, 7)} (dia + DSR)` }); }
     x.desconto = x.descontos.reduce((s, d) => s + d.valor, 0);
     x.total = (x.fixo || 0) + (x.comissao || 0) + x.promoValidada - x.desconto;
     return x;
