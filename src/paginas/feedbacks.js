@@ -120,7 +120,7 @@ export async function paginaFeedbacks(ctx) {
       <div class="tpn"><div class="${venc ? 'r' : ''}"><b>${venc}</b><span>vencidos</span></div><div class="${pend ? 'y' : ''}"><b>${pend}</b><span>pendentes</span></div><div><b>${apl}</b><span>aplicados</span></div></div>
       <div class="tpf">${ult ? 'Último aplicado em ' + fdt(ult) : 'Nenhum feedback aplicado ainda'}${sol ? ` · ${sol} solicitaç${sol > 1 ? 'ões' : 'ão'}` : ''}<span>Abrir painel</span></div></button>${EQD?.faixa(e.id) || ''}${agentesH(e.id)}</div>`;
     }).join('');
-    return `<div class="top"><div><h1>Feedbacks</h1><div class="sub">Abra o painel da equipe para ver os cards, ou clique num agente para abrir a ficha. <span class="fqd" style="position:static;display:inline-block;vertical-align:middle;margin:0 4px 0 6px"></span>precisa de atenção.</div></div><div class="ctrls">${novo ? `<button class="btn p" id="novofb">${ctx.perfil.perfil === 'admin' ? 'Novo card' : 'Registrar feedback'}</button>` : ''}</div></div><div class="grid g2" style="align-items:start">${cards}</div>`;
+    return `<div class="top"><div><h1>Feedbacks</h1><div class="sub">Abra o painel da equipe para ver os cards, ou clique num agente para abrir a ficha. <span class="fqd" style="position:static;display:inline-block;vertical-align:middle;margin:0 4px 0 6px"></span>precisa de atenção.</div></div><div class="ctrls">${ctx.perfil.perfil === 'admin' ? '<button class="btn" id="novofbs" title="Feedback individual ou em grupo, sem o formato de card">Registrar feedback</button>' : ''}${novo ? `<button class="btn p" id="novofb">${ctx.perfil.perfil === 'admin' ? 'Novo card' : 'Registrar feedback'}</button>` : ''}</div></div><div class="grid g2" style="align-items:start">${cards}</div>`;
   }
   const e = EQ(UI.team);
   const fsT = ativos.filter((f) => eqDe(AG(f.agente_id)) === UI.team);
@@ -319,6 +319,7 @@ export async function acoesFeedbacks(e, ctx, render) {
   if (b.tagName === 'SUMMARY') { const d = b.closest('details'); setTimeout(() => { if (d.dataset.agb) UI.open[d.dataset.agb] = d.open; else if (d.classList.contains('sold')) UI.solOpen = d.open; }, 0); if (!t.closest('button')) return; }
   const bt = t.closest('button') || b;
   if (bt.dataset.fbteam !== undefined && bt.matches('[data-fbteam]')) { UI.team = bt.dataset.fbteam || null; return render(); }
+  if (bt.id === 'novofbs') return formRegistro(ctx, render);
   if (bt.id === 'novofb') return ctx.perfil.perfil === 'admin' ? formNovo(ctx, render) : formRegistro(ctx, render);
   if (bt.id === 'pedircard') { e.preventDefault(); return formSolic(ctx, render, 'card'); }
   if (bt.id === 'pediracomp') { e.preventDefault(); return formSolic(ctx, render, 'acomp'); }

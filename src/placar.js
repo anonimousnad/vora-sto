@@ -17,7 +17,7 @@ function linhasDuplas(p, eu, lim) {
   const L = lim ? p.linhas.slice(0, lim) : p.linhas, ps = pos(p.linhas, (g) => g.total);
   return L.map((g, i) => {
     const mins = (g.membros || []).map((m) => m.contas), minOk = !p.minimo || (p.minimo_modo === 'algum' ? mins.some((c) => c >= p.minimo) : mins.every((c) => c >= p.minimo));
-    const meta = p.meta || 0, pct = meta ? Math.min(100, Math.round((g.total / meta) * 100)) : 0, minha = (g.membros || []).some((m) => m.id === eu);
+    const meta = g.meta || p.meta || 0, pct = meta ? Math.min(100, Math.round((g.total / meta) * 100)) : 0, minha = (g.membros || []).some((m) => m.id === eu);
     const st = meta && g.total >= meta ? (minOk ? '<span class="tag ok">bateu a meta</span>' : `<span class="tag yl">falta o mínimo de ${p.minimo} por pessoa</span>`) : meta ? `<span class="sm mut">faltam ${meta - g.total}</span>` : '';
     return `<div class="plin ${minha ? 'eu' : ''}"><b class="plp">${ps[i]}</b><div class="pltx"><b class="sm">${esc(g.nome)}</b><div class="sm mut">${(g.membros || []).map((m) => `${esc(m.nome)} ${m.contas}`).join(' · ')}</div>
       ${meta ? `<div class="plbar"><i style="width:${pct}%"></i></div>` : ''}</div><div class="plv"><b>${g.total}</b>${meta ? `<small>/${meta}</small>` : ''}<div>${st}</div></div></div>`;
