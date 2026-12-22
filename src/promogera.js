@@ -5,7 +5,7 @@ import { sb } from './sb.js';
 export async function atualizarPromocoes(mes = null, forcar = false) {
   mes = (mes || new Date().toLocaleDateString('sv')).slice(0, 7) + '-01';
   const k = 'sto.promogerado.' + mes, agora = Date.now();
-  try { if (!forcar && agora - (+localStorage.getItem(k) || 0) < 3 * 60 * 1000) return; localStorage.setItem(k, String(agora)); } catch { /* ok */ }
+  try { if (!forcar && agora - (+localStorage.getItem(k) || 0) < 15 * 60 * 1000) return; localStorage.setItem(k, String(agora)); } catch { /* ok */ }
   await sb.rpc('gerar_promocoes', { p_mes: mes }).then(() => {}, () => {});
 }
 export const CONQUISTADA = ['carencia', 'validacao', 'revisao', 'validada'];
