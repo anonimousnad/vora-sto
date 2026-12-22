@@ -1588,3 +1588,10 @@ details.km .kmm .km-perigo{color:var(--co,#e5533c)}
 .pqbar b{text-align:right;font-variant-numeric:tabular-nums}
 .pqmed{display:flex;align-items:baseline;gap:10px}.pqmed b{font-size:26px}
 .pqquem{display:block;font-size:12px;font-weight:600;color:var(--mut);margin-bottom:2px}
+.pqcl{border:1.5px solid var(--ln);border-radius:14px;padding:14px 16px 12px;margin-top:12px;background:var(--card,#fff)}
+.pqcl+.pqcl{margin-top:14px}
+.pqclh{display:flex;align-items:center;gap:10px;padding-bottom:10px;margin-bottom:12px;border-bottom:1px solid var(--ln)}
+.pqclav{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;background:var(--ink);color:#fff;font-weight:600;font-size:13px}
+.pqcll{display:block;font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}
+.pqclh b{font-size:17px}
+.pqcl .pqesc[style]{margin-left:152px}

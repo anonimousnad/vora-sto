@@ -53,7 +53,8 @@ function formulario(p) {
     else if (tp === 'notas') h = `<div class="pqits">${q.itens.map((it) => `<div class="pqit"><span class="pqitn">${esc(it)}</span>${bolas('i_' + nm + '_' + it.replace(/\W/g, ''), v.notas?.[it], `data-pqi="${key}" data-it="${esc(it)}"`)}</div>`).join('')}</div>
       <div class="pqesc" style="margin-left:152px"><span>0 · ruim</span><span>10 · excelente</span></div>
       ${jus('Justifique as notas')}`;
-    return `<div class="pqc">${c ? `<div class="pqsob">Sobre <b>${esc(c.nome)}</b></div>` : ''}${h}</div>`;
+    const ini2 = (n) => n.split(' ').filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase();
+    return c ? `<div class="pqc pqcl"><div class="pqclh"><span class="pqclav">${esc(ini2(c.nome))}</span><div><span class="pqcll">Sobre</span><b>${esc(c.nome)}</b></div></div>${h}</div>` : `<div class="pqc">${h}</div>`;
   };
   const partes = [...new Set(p.perguntas.map((q) => q.parte))];
   let num = 0;
