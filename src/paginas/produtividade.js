@@ -130,7 +130,12 @@ async function reapurar(datas, avisar = true) {
   datas = [...new Set(datas)].sort();
   if (!datas.length) return;
   await carregarCadastros(true);
-  const linhas = await todas(() => sb.from('chamadas').select('data,hora,origem,destino,ramal_destino,usuario,duracao,status,tipo').in('data', datas).order('id'));
+  // um dia por consulta (índice data+id), 4 dias de cada vez: antes era o mês inteiro paginado, relendo a tabela a cada página
+  const linhas = [];
+  for (let i = 0; i < datas.length; i += 4) {
+    const partes = await Promise.all(datas.slice(i, i + 4).map((d) => todas(() => sb.from('chamadas').select('data,hora,origem,destino,ramal_destino,usuario,duracao,status,tipo').eq('data', d).order('id'))));
+    partes.forEach((x) => linhas.push(...x));
+  }
   const { M, pend, unk, conf } = apurarLinhas(linhas);
   const pd = [], pe = [];
   for (const d in M) for (const id in M[d]) { const m = M[d][id]; pd.push({ data: d, agente_id: id, tempo: m.t, contatos: m.c.size, atendidas: m.a, discagens: m.d, horas: m.h }); }

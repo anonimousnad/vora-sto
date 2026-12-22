@@ -29,6 +29,7 @@ export function iniciarRelampago(ctx) {
 }
 
 async function buscar() {
+  if (document.hidden) return;   // aba escondida: confere quando voltar (visibilitychange)
   const { data, error } = await sb.rpc('relampago_ativo');
   if (error) return;
   const x = Array.isArray(data) ? data[0] : data;
@@ -54,7 +55,7 @@ async function premios() {
   let vistos = []; try { vistos = JSON.parse(localStorage.getItem('sto.relampago.premios') || '[]'); } catch { /* ok */ }
   const novos = (data || []).filter((r) => !vistos.includes(r.id));
   if (!novos.length) return;
-  for (const r of novos) aviso('Você bateu o cronômetro!', `Ganhou ${brl(r.valor)}. ${r.detalhe || ''} Entra no salário depois de validado.`, 'eu', 'venda');
+  for (const r of novos) aviso('Você bateu o cronômetro!', `Ganhou ${brl(r.valor)}. ${r.detalhe || ''} É pago depois de validado.`, 'eu', 'venda');
   somInicio();
   try { localStorage.setItem('sto.relampago.premios', JSON.stringify([...vistos, ...novos.map((r) => r.id)].slice(-50))); } catch { /* ok */ }
 }

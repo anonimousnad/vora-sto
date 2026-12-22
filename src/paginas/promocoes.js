@@ -1,4 +1,4 @@
-/* Promoções: o que precisa de validação, o que está em carência, o que saiu da planilha e o que já entrou no salário.
+/* Promoções: o que precisa de validação, o que está em carência, o que saiu da planilha e o que já foi decidido (salário ou folha semanal).
    STO, financeiro e suporte validam; financeiro, STO, diretoria e suporte criam campanhas do mês (por faixa de contas)
    e mudam os valores das promoções. */
 import { atualizarPromocoes } from '../promogera.js';
@@ -46,18 +46,21 @@ export async function paginaPromocoes(ctx) {
   const nomesR = [...new Set(R.map(quem).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   if (UI.quem && !nomesR.includes(UI.quem)) UI.quem = '';
   if (UI.quem) R = R.filter((r) => quem(r) === UI.quem);
+  // paga de vez: semanal quitada na folha semanal, ou do salário com o salário marcado como pago
+  const paga = (r) => (+r.valor > 0 && +r.valor_pago >= +r.valor) || (promo(r).pagamento !== 'semanal' && !!r.pago_em);
   const grupos = {
     validar: R.filter((r) => r.status === 'validacao'),
     revisao: R.filter((r) => r.status === 'revisao'),
     espera: R.filter((r) => r.status === 'carencia' || r.status === 'andamento'),
-    validadas: R.filter((r) => ['validada', 'recusada', 'cancelada'].includes(r.status)),
+    validadas: R.filter((r) => ['recusada', 'cancelada'].includes(r.status) || (r.status === 'validada' && !paga(r))),
+    pagas: R.filter((r) => r.status === 'validada' && paga(r)),
   };
-  const abas = [['validar', 'A validar'], ['revisao', 'Contas que saíram'], ['espera', 'Em carência'], ['validadas', 'Decididas'], ['promos', 'Promoções']];
+  const abas = [['validar', 'A validar'], ['revisao', 'Contas que saíram'], ['espera', 'Em carência'], ['validadas', 'Decididas'], ['pagas', 'Pagas'], ['promos', 'Promoções']];
   const linha = (r) => {
-    const s = STAT[r.status]; const p = promo(r);
+    const p = promo(r); const s = r.status === 'validada' && paga(r) ? ['paga', 'ok'] : STAT[r.status];
     const acoes = !CAN.valida ? '' : r.status === 'validacao' ? `<button class="btn s p" data-pval="${r.id}">Validar</button><button class="btn s" data-prec="${r.id}">Recusar</button>`
       : r.status === 'revisao' ? `<button class="btn s" data-preemb="${r.id}">Foi reembolso</button><button class="btn s" data-perro="${r.id}" title="A conta era de outro agente: tira a promoção deste, sem contar como reembolso">Erro de preenchimento</button><button class="btn s" data-pmant="${r.id}">Manter</button>` : '';
-    return `<div class="prow"><div class="prt"><b>${esc(quem(r))}</b><span class="sm">${esc(p.nome || '')} · ${quando(r)}</span><span class="sm mut">${esc(r.detalhe || '')}${r.status === 'carencia' && r.libera_em ? ` · entra no salário em ${fdy(r.libera_em)}` : ''}${r.motivo ? ' · ' + esc(r.motivo) : ''}</span></div>
+    return `<div class="prow"><div class="prt"><b>${esc(quem(r))}</b><span class="sm">${esc(p.nome || '')} · ${quando(r)}</span><span class="sm mut">${esc(r.detalhe || '')}${r.status === 'carencia' && r.libera_em ? (p.pagamento === 'semanal' ? ` · libera para a folha semanal em ${fdy(r.libera_em)}` : ` · entra no salário em ${fdy(r.libera_em)}`) : ''}${r.status === 'validada' && p.pagamento === 'semanal' ? (+r.valor_pago >= +r.valor ? ` · paga na folha semanal` : +r.valor_pago > 0 ? ` · pago ${brl0(r.valor_pago)} · falta ${brl0(r.valor - r.valor_pago)}` : ' · a pagar na folha semanal') : ''}${r.motivo ? ' · ' + esc(r.motivo) : ''}</span></div>
       <div class="prv"><b>${brl0(r.valor)}</b><span class="tag ${s[1]}">${s[0]}</span></div>${acoes ? `<div class="pra">${acoes}</div>` : ''}</div>`;
   };
   let corpo = '';
@@ -82,14 +85,14 @@ export async function paginaPromocoes(ctx) {
         ${CAN.cria ? `<div class="pra">${p.tipo === 'manual' && p.ativo ? (() => { const gs = R.filter((r) => r.promocao_id === p.id && !['recusada', 'cancelada'].includes(r.status)); return gs.length ? `<span class="tag ok" title="${esc(gs.map(quem).join(', '))}">ganhador lançado: ${esc(gs.map(quem).join(', '))}</span><button class="btn s" data-plan="${p.id}">Lançar outro</button>` : `<button class="btn s p" data-plan="${p.id}">Lançar ganhador</button>`; })() : ''}<button class="btn s" data-pedit="${p.id}">Editar</button>${p.ativo ? `<button class="btn s" data-pfim="${p.id}">Encerrar</button>` : ''}</div>` : ''}</div>`).join('')}</div>`;
   } else {
     const l = grupos[UI.aba];
-    const vazio = { validar: 'Nada para validar neste mês.', revisao: 'Nenhuma conta que gerou promoção saiu da planilha.', espera: 'Nada em carência.', validadas: 'Nada decidido ainda.' }[UI.aba];
+    const vazio = { validar: 'Nada para validar neste mês.', revisao: 'Nenhuma conta que gerou promoção saiu da planilha.', espera: 'Nada em carência.', validadas: 'Nada decidido a pagar.', pagas: 'Nenhuma promoção paga neste mês.' }[UI.aba];
     corpo = `<div class="card">${l.map(linha).join('') || `<div class="empty">${vazio}</div>`}</div>`;
   }
   const tot = (f) => R.filter(f).reduce((s, r) => s + +r.valor, 0);
   const kpi = (l2, v, n, cls = '') => `<div class="kpi ${cls}"><div class="l">${l2}</div><div class="v">${v}</div>${n ? `<div class="n">${n}</div>` : ''}</div>`;
-  return `<div class="top"><div><h1>Promoções</h1><div class="sub">Só o que está validado entra no salário. O resto aparece como parcial, em validação.</div></div>
+  return `<div class="top"><div><h1>Promoções</h1><div class="sub">Só o que está validado é pago: as promoções do salário entram na folha do mês; as semanais (imparável, pote, rei, perfil alto, duplas…) são pagas na folha semanal.</div></div>
     <div class="ctrls">${nomesR.length ? `<select id="pquem" aria-label="Agente"><option value="">Todos os agentes</option>${nomesR.map((n) => `<option ${n === UI.quem ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}<select id="pmes" aria-label="Mês">${meses.map((m) => `<option value="${m}" ${m === UI.mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select></div></div>
-    <div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">${kpi('Validadas', brl0(tot((r) => r.status === 'validada')), 'entram no salário', 'hl')}${kpi('Em validação', brl0(tot((r) => ['validacao', 'carencia', 'andamento', 'revisao'].includes(r.status))), 'parcial')}${kpi('A validar', grupos.validar.length)}${kpi('Contas que saíram', grupos.revisao.length)}</div>
+    <div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">${kpi('Validadas', brl0(tot((r) => r.status === 'validada')), `${brl0(tot((r) => r.status === 'validada' && promo(r).pagamento !== 'semanal'))} no salário · ${brl0(tot((r) => r.status === 'validada' && promo(r).pagamento === 'semanal'))} na folha semanal`, 'hl')}${kpi('Em validação', brl0(tot((r) => ['validacao', 'carencia', 'andamento', 'revisao'].includes(r.status))), 'parcial')}${kpi('A validar', grupos.validar.length)}${kpi('Contas que saíram', grupos.revisao.length)}</div>
     ${poteCard}<div class="tabs">${abas.map(([k, n]) => `<button data-paba="${k}" class="${UI.aba === k ? 'on' : ''}">${n}${k !== 'promos' && grupos[k].length ? ` · ${grupos[k].length}` : ''}</button>`).join('')}</div>${corpo}`;
 }
 

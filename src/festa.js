@@ -93,6 +93,9 @@ export function comemorarPote(chave, equipe, cofre, semana, minha = true) {
 }
 export async function conferirPote(ctx) {
   if (!['agente', 'closer', 'lider', 'admin', 'diretoria', 'suporte'].includes(ctx.perfil?.perfil)) return;
+  // já comemorou o pote da semana que fechou: nem pergunta ao banco
+  const seg = new Date(); seg.setDate(seg.getDate() - ((seg.getDay() + 6) % 7) - 7);
+  try { if (jaViu(`sto.pote.${seg.toLocaleDateString('sv')}.${ctx.perfil.id}`)) return; } catch { /* segue */ }
   const { data, error } = await sb.rpc('pote_ganho'); if (error) return;
   const g = (data || [])[0]; if (!g) return;
   setTimeout(() => comemorarPote(`${g.semana}.${ctx.perfil.id}`, g.equipe, g.cofre, dm(g.semana), g.minha), 1500);

@@ -1,15 +1,7 @@
 /* VORA STO · entrada do sistema: login, primeiro acesso, menu por perfil e rotas */
 import { paginaDocumentos, acoesDocumentos } from './paginas/documentos.js';
 import { paginaTreinamento, acoesTreinamento, telaApresentacao } from './paginas/treinamento.js';
-import { paginaClass, acoesClass, posClass } from './paginas/vora_class.js';
-import { paginaChamados, paginaTiAcessos, acoesChamados } from './paginas/chamados.js';
-import { paginaSeguranca, acoesSeguranca } from './paginas/seguranca.js';
-import { paginaFeed, acoesFeed } from './paginas/feed.js';
-import { paginaRanking, acoesRanking } from './paginas/ranking.js';
 import { paginaPedirAcesso, paginaAcessosDir, acoesAcessosDir, rotasEfetivas, carregarAjustes, esquecerAjustes, areaDaRota, pedirArea, CONTROLADOS } from './paginas/acessos_dir.js';
-import { paginaOcorrenciasTi, acoesOcorrenciasTi } from './paginas/ocorrencias_ti.js';
-import { paginaBoletos, acoesBoletos } from './paginas/boletos.js';
-import { paginaSac, acoesSac } from './paginas/sac.js';
 import { iniciarChat } from './paginas/chat.js';
 import { carregarTitulos } from './titulo.js';
 import './styles.css';
@@ -45,39 +37,109 @@ import { iniciarTour, tourPendente } from './tour.js';
 import { senhaVazada, AVISO_VAZADA } from './senha.js';
 import { iniciarRelampago } from './relampago.js';
 import { pendenciasMes, faixaPendencias, avisarPendencias, formDiasUteis } from './mesconfig.js';
-import { paginaAcessos, acoesAcessos } from './paginas/acessos.js';
-import { paginaCadastro, acoesCadastro } from './paginas/cadastro.js';
-import { paginaResultados, acoesResultados, desenharPotencial } from './paginas/resultados.js';
-import { paginaResumo, acoesResumo, desenharHoras } from './paginas/resumo.js';
-import { paginaFeedbacks, acoesFeedbacks } from './paginas/feedbacks.js';
 import { paginaQualidade, acoesQualidade } from './paginas/qualidade.js';
 import { paginaHabilidades, acoesHabilidades } from './paginas/habilidades.js';
 import { paginaAgente, acoesAgente } from './paginas/agente.js';
-import { paginaRelatorios, acoesRelatorios } from './paginas/relatorios.js';
 import { acoesEquipes } from './paginas/equipes.js';
 import { paginaLigacoes, acoesLigacoes, contarNaoOuvidas } from './paginas/ligacoes.js';
-import { paginaHead, acoesHead } from './paginas/head.js';
 import { paginaEu, acoesEu, paginaMinhaEquipe } from './paginas/eu.js';
-import { paginaTarefas, acoesTarefas, ativarArrasto } from './paginas/tarefas.js';
 import { paginaFinanceiro, acoesFinanceiro } from './paginas/financeiro.js';
-import { paginaPromocoes, acoesPromocoes } from './paginas/promocoes.js';
 import { paginaPote, acoesPote } from './paginas/pote.js';
-import { paginaRecrutamento, acoesRecrutamento, ativarArrastoRs } from './paginas/recrutamento.js';
 import { conferirAniversario, conferirLider, conferirPote } from './festa.js';
 
 // o sistema não abre dentro de outro site (evita que alguém o coloque escondido numa página para enganar cliques)
 if (window.top !== window.self) { try { window.top.location.replace(window.location.href); } catch { document.documentElement.innerHTML = ''; throw new Error('VORA STO não abre dentro de outra página.'); } }
 import { acoesEvolucao } from './evolucao.js';
-import { paginaMinhaProd, acoesMinhaProd } from './paginas/minhaprod.js';
 import { datasBR } from './datas.js';
 import { paginaMeuPonto, acoesMeuPonto, paginaPonto, acoesPonto, proximaBatida, faixaPonto, faixaDeveAparecer, BATEM, pontoAtivo } from './paginas/ponto.js';
-import { paginaInventario, acoesInventario, posInventario } from './paginas/inventario.js';
 import { setDonoNotif, lerNotif, limparNotif, marcarLidas } from './avisos.js';
-import { paginaMeusFeedbacks, paginaMinhasOcorrencias, acoesMeus } from './paginas/meus.js';
 import { demoAtivo, entrarDemo, sairDemo, PERFIS_DEMO } from './demo.js';
+
+/* telas carregadas sob demanda: o navegador só baixa o código de uma tela quando ela é aberta */
+const LAZY = {
+  acessos: () => import('./paginas/acessos.js'),
+  boletos: () => import('./paginas/boletos.js'),
+  cadastro: () => import('./paginas/cadastro.js'),
+  chamados: () => import('./paginas/chamados.js'),
+  feed: () => import('./paginas/feed.js'),
+  feedbacks: () => import('./paginas/feedbacks.js'),
+  folha: () => import('./paginas/folha.js'),
+  head: () => import('./paginas/head.js'),
+  inventario: () => import('./paginas/inventario.js'),
+  meus: () => import('./paginas/meus.js'),
+  minhaprod: () => import('./paginas/minhaprod.js'),
+  ocorrencias_ti: () => import('./paginas/ocorrencias_ti.js'),
+  promocoes: () => import('./paginas/promocoes.js'),
+  ranking: () => import('./paginas/ranking.js'),
+  recrutamento: () => import('./paginas/recrutamento.js'),
+  relatorios: () => import('./paginas/relatorios.js'),
+  resultados: () => import('./paginas/resultados.js'),
+  resumo: () => import('./paginas/resumo.js'),
+  sac: () => import('./paginas/sac.js'),
+  seguranca: () => import('./paginas/seguranca.js'),
+  tarefas: () => import('./paginas/tarefas.js'),
+  vora_class: () => import('./paginas/vora_class.js'),
+};
+const MOD = {};
+// ao carregar pela 1ª vez: o que a tela liga uma vez só (arrastar cartões)
+const AO_CARREGAR = { tarefas: (m) => m.ativarArrasto(() => render()), recrutamento: (m) => m.ativarArrastoRs(() => render()) };
+const carregarMod = async (k) => { if (!MOD[k]) { const m = await LAZY[k](); if (!MOD[k]) { MOD[k] = m; AO_CARREGAR[k]?.(m); } } return MOD[k]; };
+const lz = (k, fn) => (...a) => MOD[k]?.[fn]?.(...a);   // ações e ajustes pós-tela: só existem depois que a tela abriu
+const lzp = (k, fn) => async (...a) => (await carregarMod(k))[fn](...a);
+const paginaAcessos = lzp('acessos', 'paginaAcessos');
+const acoesAcessos = lz('acessos', 'acoesAcessos');
+const paginaBoletos = lzp('boletos', 'paginaBoletos');
+const acoesBoletos = lz('boletos', 'acoesBoletos');
+const paginaCadastro = lzp('cadastro', 'paginaCadastro');
+const acoesCadastro = lz('cadastro', 'acoesCadastro');
+const paginaChamados = lzp('chamados', 'paginaChamados');
+const paginaTiAcessos = lzp('chamados', 'paginaTiAcessos');
+const acoesChamados = lz('chamados', 'acoesChamados');
+const paginaFeed = lzp('feed', 'paginaFeed');
+const acoesFeed = lz('feed', 'acoesFeed');
+const paginaFeedbacks = lzp('feedbacks', 'paginaFeedbacks');
+const acoesFeedbacks = lz('feedbacks', 'acoesFeedbacks');
+const paginaFolha = lzp('folha', 'paginaFolha');
+const acoesFolha = lz('folha', 'acoesFolha');
+const paginaHead = lzp('head', 'paginaHead');
+const acoesHead = lz('head', 'acoesHead');
+const paginaInventario = lzp('inventario', 'paginaInventario');
+const acoesInventario = lz('inventario', 'acoesInventario');
+const posInventario = lz('inventario', 'posInventario');
+const paginaMeusFeedbacks = lzp('meus', 'paginaMeusFeedbacks');
+const paginaMinhasOcorrencias = lzp('meus', 'paginaMinhasOcorrencias');
+const acoesMeus = lz('meus', 'acoesMeus');
+const paginaMinhaProd = lzp('minhaprod', 'paginaMinhaProd');
+const acoesMinhaProd = lz('minhaprod', 'acoesMinhaProd');
+const paginaOcorrenciasTi = lzp('ocorrencias_ti', 'paginaOcorrenciasTi');
+const acoesOcorrenciasTi = lz('ocorrencias_ti', 'acoesOcorrenciasTi');
+const paginaPromocoes = lzp('promocoes', 'paginaPromocoes');
+const acoesPromocoes = lz('promocoes', 'acoesPromocoes');
+const paginaRanking = lzp('ranking', 'paginaRanking');
+const acoesRanking = lz('ranking', 'acoesRanking');
+const paginaRecrutamento = lzp('recrutamento', 'paginaRecrutamento');
+const acoesRecrutamento = lz('recrutamento', 'acoesRecrutamento');
+const ativarArrastoRs = lz('recrutamento', 'ativarArrastoRs');
+const paginaRelatorios = lzp('relatorios', 'paginaRelatorios');
+const acoesRelatorios = lz('relatorios', 'acoesRelatorios');
+const paginaResultados = lzp('resultados', 'paginaResultados');
+const acoesResultados = lz('resultados', 'acoesResultados');
+const desenharPotencial = lz('resultados', 'desenharPotencial');
+const paginaResumo = lzp('resumo', 'paginaResumo');
+const acoesResumo = lz('resumo', 'acoesResumo');
+const desenharHoras = lz('resumo', 'desenharHoras');
+const paginaSac = lzp('sac', 'paginaSac');
+const acoesSac = lz('sac', 'acoesSac');
+const paginaSeguranca = lzp('seguranca', 'paginaSeguranca');
+const acoesSeguranca = lz('seguranca', 'acoesSeguranca');
+const paginaTarefas = lzp('tarefas', 'paginaTarefas');
+const acoesTarefas = lz('tarefas', 'acoesTarefas');
+const ativarArrasto = lz('tarefas', 'ativarArrasto');
+const paginaClass = lzp('vora_class', 'paginaClass');
+const acoesClass = lz('vora_class', 'acoesClass');
+const posClass = lz('vora_class', 'posClass');
 import { paginaFuncionarios, acoesFuncionarios, paginaResumoSuporte, telaAdmissao, ligarAdmissao, ativarMascaras } from './paginas/funcionarios.js';
 import { paginaCaixa, acoesCaixa } from './paginas/caixa.js';
-import { paginaFolha, acoesFolha } from './paginas/folha.js';
 import { acoesPagamento, contarPagamentos } from './paginas/pagamento.js';
 import { paginaProdutividade, paginaImportacoes, paginaPendencias, acoesProdutividade, ligarArrastar } from './paginas/produtividade.js';
 
@@ -276,7 +338,7 @@ async function carregarPerfil() {
   ctx.perfil = null;
   if (!session) return;
   // mudanças de setor com data de hoje (ex.: agente que passa para o T.I.) entram antes de ler o perfil
-  if (!demoAtivo()) await sb.rpc('aplicar_movimentos').then(() => {}, () => {});
+  if (!demoAtivo() && Date.now() - (+sessionStorage.getItem('sto.mov') || 0) > 600e3) { sessionStorage.setItem('sto.mov', Date.now()); await sb.rpc('aplicar_movimentos').then(() => {}, () => {}); }
   const { data } = await sb.from('perfis').select('*').eq('id', session.user.id).maybeSingle();
   if (data && data.ativo) ctx.perfil = data;
   ctx.escopo = null; ctx.equipeLider = null;
@@ -314,10 +376,10 @@ export async function render() {
   const anterior = ctx.rota;
   if (rota === 'liderancas' || rota === 'equipes') { history.replaceState(null, '', '#feedbacks'); return render(); }
   // quem bate ponto e ainda tem batida pendente hoje entra direto em Meu ponto
-  ctx.pontoAtivo = await pontoAtivo().catch(() => false);
-  await carregarTitulos().catch(() => {});
+  // independentes entre si: em paralelo (antes eram 4 idas ao banco em fila a cada tela)
+  const [pa] = await Promise.all([pontoAtivo().catch(() => false), carregarTitulos().catch(() => {}), carregarAjustes(ctx).catch(() => (ctx.ajustes = []))]);
+  ctx.pontoAtivo = pa;
   const pb = await proximaBatida(ctx).catch(() => null);
-  await carregarAjustes(ctx).catch(() => (ctx.ajustes = []));
   const rotaIni = !rota && pb?.prox && pode('ponto') ? 'ponto' : rota;
   // área sensível sem acesso: vai para Pedir acesso com a área marcada
   const bloq = !pode(rotaIni) && CONTROLADOS.includes(ctx.perfil.perfil) && areaDaRota(rotaIni);
@@ -327,9 +389,10 @@ export async function render() {
   const mesma = anterior === ctx.rota;
   const y = window.scrollY, ym = document.querySelector('.main')?.scrollTop || 0;
   if (!mesma) app.innerHTML = shell('<div class="card">Carregando…</div>');   // na mesma tela, mantém o conteúdo até o novo chegar
-  if (ctx.perfil.perfil === 'suporte') { const { count } = await sb.from('funcionarios').select('id', { count: 'exact', head: true }).eq('status', 'pendente'); ctx.admPend = count || 0; }
-  if (ctx.perfil.perfil === 'admin') { const { count } = await sb.from('apuracao_pendencias').select('*', { count: 'exact', head: true }); ctx.pendencias = count || 0; }
-  const [corpo, nao, pg, pm] = await Promise.all([pagina(ctx.rota).then((c) => (['importacoes', 'alertas'].includes(ctx.rota) ? c : abasFamilia(ctx.rota) + c)), contarNaoOuvidas(ctx).catch(() => 0), contarPagamentos(ctx).catch(() => 0), pendenciasMes(ctx).catch(() => [])]);
+  const contagem = ctx.perfil.perfil === 'suporte' ? sb.from('funcionarios').select('id', { count: 'exact', head: true }).eq('status', 'pendente').then(({ count }) => { ctx.admPend = count || 0; })
+    : ctx.perfil.perfil === 'admin' ? sb.from('apuracao_pendencias').select('*', { count: 'exact', head: true }).then(({ count }) => { ctx.pendencias = count || 0; }) : null;
+  const [corpo, nao, pg, pm] = await Promise.all([pagina(ctx.rota).then(async (c) => { if (contagem) await contagem.catch(() => {}); return ['importacoes', 'alertas'].includes(ctx.rota) ? c : abasFamilia(ctx.rota) + c; }), contarNaoOuvidas(ctx).catch(() => 0), contarPagamentos(ctx).catch(() => 0), pendenciasMes(ctx).catch(() => [])]);
+  if (contagem) await contagem.catch(() => {});
   ctx.naoOuvidas = nao; ctx.pagamentos = pg; ctx.pendMes = pm;
   const fp = await faixaPonto(ctx, pb).catch(() => '');
   app.innerHTML = shell(faixaDemo() + fp + faixaPendencias(pm) + corpo);
@@ -481,7 +544,7 @@ async function novidades() {
   try { await conferirAvisos(ctx, contarPagamentos); } catch { /* sem rede: tenta no próximo minuto */ }
 }
 async function atualizarTela() {
-  if (AUTO.rodando || ocupado()) return;
+  if (AUTO.rodando || ocupado() || document.hidden) return;
   AUTO.rodando = true; try { await render(); AUTO.tela = Date.now(); } finally { AUTO.rodando = false; }
 }
 setInterval(novidades, 60e3);
@@ -491,7 +554,7 @@ setInterval(async () => {
   const deve = await faixaDeveAparecer(ctx).catch(() => !!ctx.faixaOn);
   if (deve !== !!ctx.faixaOn) atualizarTela();
 }, 60e3);
-setInterval(() => { if (ctx.perfil && !AUTO.rodando) vigiarChamados(ctx, render).catch(() => {}); }, 30e3);
+setInterval(() => { if (ctx.perfil && !AUTO.rodando && !document.hidden) vigiarChamados(ctx, render).catch(() => {}); }, 30e3);
 setTimeout(() => { if (ctx.perfil) vigiarChamados(ctx, render).catch(() => {}); }, 4e3);
 setTimeout(novidades, 8e3);   // primeira conferência logo depois de entrar (ex.: volta de férias amanhã)
 setInterval(() => { if (Date.now() - AUTO.tela >= 180e3) atualizarTela(); }, 30e3);
@@ -540,8 +603,6 @@ document.addEventListener('click', (e) => {
   if (x.acao === 'du') formDiasUteis(x.mes, render); else location.hash = x.rota;
 });
 
-ativarArrasto(() => render());
-ativarArrastoRs(() => render());
 ativarMascaras();
 datasBR();
 

@@ -25,7 +25,7 @@ const TELA = {
   folha: { _: 'Empresa: o que entrou e saiu no mês, por grupo e categoria, comparado com o mês anterior. Salários: cálculo de cada pessoa, ajustes e pagamento com data. Semanal: promoções pagas na semana.' },
   confirmacao: { _: 'Envie o demonstrativo do mês para cada pessoa confirmar e acompanhe quem confirmou, contestou ou não respondeu.' },
   caixa: { _: 'Entradas e saídas pela data do pagamento, contas a pagar com vencimento, gastos fixos (mensais e semanais), categorias, comprovantes, fechamento do mês e planilha para o contador.' },
-  promocoes: { _: 'Promoções do mês: o que está validado entra no salário, o resto aparece como parcial.',
+  promocoes: { _: 'Promoções do mês: o que está validado é pago no salário ou na folha semanal, conforme a promoção; o resto aparece como parcial.',
     suporte: 'Valide os clientes de perfil alto, confira as contas que saíram da planilha (reembolso ou manter) e crie campanhas do mês.',
     admin: 'Valide os clientes de perfil alto e confira as contas que saíram da planilha (reembolso ou manter).',
     diretoria: 'Resumo do pote de ouro e das promoções do mês. Você também pode criar campanhas do mês.' },
