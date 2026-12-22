@@ -291,6 +291,11 @@ function rpc(nome, b) {
       return b.p_ids.length;
     }
     case 'pago_mais_aberto': return [];
+    case 'pesquisas_minhas': return [{ id: 'pq1', titulo: 'Visão dos agentes sobre os closers', intro: 'Pesquisa de demonstração.\nA pesquisa é anônima.', partes: { 1: 'O cargo de closer', 2: 'O seu closer atual', 3: 'Sugestões' }, aberta: true, minimo: 3, respondi: !!tab('pq_resp').length, respostas: 4, publico: 15,
+      perguntas: [{ k: 'q1', parte: 1, tipo: 'aberta', txt: 'O que você pensa sobre o cargo de closer?' }, { k: 'q7', parte: 2, tipo: 'nota', closer: true, txt: 'Como você avalia o trabalho do seu closer atual?' }, { k: 'q12', parte: 3, tipo: 'aberta', closers_veem: true, txt: 'Quem você acha que pode ser um bom closer, e por quê?' }],
+      closers: [{ id: 'c1', nome: 'Closer da equipe' }, { id: 'c2', nome: 'Closer geral' }] }];
+    case 'responder_pesquisa': tab('pq_resp').push(b.p_resp); return null;
+    case 'pesquisa_resultados': return { papel: 'admin', n: 4, minimo: 3, geral: [{ k: 'q1', respostas: [{ t: 'Resposta de exemplo.' }, { t: 'Outra resposta.' }] }], closers: [{ id: 'c1', nome: 'Closer da equipe', n: 4, perguntas: [{ k: 'q7', media: 7.5, respostas: [{ n: 8, t: 'Ajuda bastante.' }, { n: 7, t: 'Poderia acompanhar mais.' }] }] }, { id: 'c2', nome: 'Closer geral', n: 2, bloqueado: true }] };
     case 'corrigir_pagto_promo': { const r = tab('promo_registros').find((x) => x.id === b.p_id); if (!r) return { __erro: 'Promoção não encontrada.' }; r.valor_pago = +b.p_total; r.pago_em = +b.p_total >= +r.valor ? new Date((b.p_data || new Date().toLocaleDateString('sv')) + 'T12:00:00').toISOString() : null; return null; }
     case 'pagar_promo': { const r = tab('promo_registros').find((x) => x.id === b.p_id); if (!r) return { __erro: 'Promoção não encontrada.' }; const f = +r.valor - (+r.valor_pago || 0), v = b.p_valor ?? f; if (v > f + 0.001) return { __erro: 'O valor é maior do que falta pagar.' }; r.valor_pago = (+r.valor_pago || 0) + v; if (r.valor_pago >= +r.valor) r.pago_em = (b.p_data || new Date().toISOString().slice(0, 10)) + 'T15:00:00Z'; return null; }
     case 'desfazer_pagto_promo': { const r = tab('promo_registros').find((x) => x.id === b.p_id); if (r) Object.assign(r, { valor_pago: 0, pago_em: null }); return null; }
