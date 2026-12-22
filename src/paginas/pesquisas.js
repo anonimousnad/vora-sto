@@ -46,12 +46,13 @@ function formulario(p) {
   const campo = (q, c) => {
     const key = q.k + (c ? '|' + c.id : ''), v = R[key] || {}, tp = q.tipo || 'aberta', nm = key.replace(/[^a-z0-9]/gi, '_');
     let h = '';
-    if (tp === 'aberta') h = `<textarea data-pqt="${key}" rows="3" maxlength="4000" required placeholder="Sua resposta">${esc(v.t || '')}</textarea>`;
+    const jus = (ph) => `<textarea data-pqt="${key}" rows="2" maxlength="4000" ${q.justifica ? 'required' : ''} placeholder="${ph}${q.justifica ? '' : ' (opcional)'}">${esc(v.t || '')}</textarea>`;
+    if (tp === 'aberta') h = `<textarea data-pqt="${key}" rows="3" maxlength="4000" ${q.opcional ? '' : 'required'} placeholder="${q.opcional ? 'Opcional' : 'Sua resposta'}">${esc(v.t || '')}</textarea>`;
     else if (tp === 'nota') h = `${bolas('n_' + nm, v.n, `data-pqn="${key}"`)}<div class="pqesc"><span>0 · ruim</span><span>10 · excelente</span></div>`;
-    else if (tp === 'opcao') h = `<div class="pqops">${q.opcoes.map((o) => `<label class="pqop"><input type="radio" name="o_${nm}" value="${esc(o)}" data-pqo="${key}" ${v.t === o ? 'checked' : ''} required><span>${esc(o)}</span></label>`).join('')}</div>`;
+    else if (tp === 'opcao') h = `<div class="pqops">${q.opcoes.map((o) => `<label class="pqop"><input type="radio" name="o_${nm}" value="${esc(o)}" data-pqo="${key}" ${v.o === o ? 'checked' : ''} required><span>${esc(o)}</span></label>`).join('')}</div>${jus('Justifique sua resposta')}`;
     else if (tp === 'notas') h = `<div class="pqits">${q.itens.map((it) => `<div class="pqit"><span class="pqitn">${esc(it)}</span>${bolas('i_' + nm + '_' + it.replace(/\W/g, ''), v.notas?.[it], `data-pqi="${key}" data-it="${esc(it)}"`)}</div>`).join('')}</div>
       <div class="pqesc" style="margin-left:152px"><span>0 · ruim</span><span>10 · excelente</span></div>
-      <textarea data-pqt="${key}" data-opc="1" rows="2" maxlength="4000" placeholder="Por quê? (opcional)">${esc(v.t || '')}</textarea>`;
+      ${jus('Justifique as notas')}`;
     return `<div class="pqc">${c ? `<div class="pqsob">Sobre <b>${esc(c.nome)}</b></div>` : ''}${h}</div>`;
   };
   const partes = [...new Set(p.perguntas.map((q) => q.parte))];
@@ -68,7 +69,7 @@ function lerForm(f) {
   const R = {};
   f.querySelectorAll('[data-pqt]').forEach((x) => { (R[x.dataset.pqt] ??= {}).t = x.value.trim(); });
   f.querySelectorAll('[data-pqn]:checked').forEach((x) => { (R[x.dataset.pqn] ??= {}).n = +x.value; });
-  f.querySelectorAll('[data-pqo]:checked').forEach((x) => { (R[x.dataset.pqo] ??= {}).t = x.value; });
+  f.querySelectorAll('[data-pqo]:checked').forEach((x) => { (R[x.dataset.pqo] ??= {}).o = x.value; });
   f.querySelectorAll('[data-pqi]:checked').forEach((x) => { ((R[x.dataset.pqi] ??= {}).notas ??= {})[x.dataset.it] = +x.value; });
   return R;
 }
@@ -100,7 +101,7 @@ async function resultados(p) {
     const quem = (r) => (r.quem ? `<span class="pqquem">${esc(r.quem)}</span>` : '');
     if (tp === 'aberta') corpo = rs.map((r) => `<div class="pqres">${quem(r)}${esc(r.t || '')}</div>`).join('');
     else if (tp === 'nota') { const m = med(rs.map((r) => r.n).filter((n) => n != null)); corpo = `<div class="pqmed"><b>${m == null ? '—' : n1(m)}</b><span class="sm mut">média de ${rs.length} resposta${rs.length === 1 ? '' : 's'} (0 a 10)</span></div>${rs.filter((r) => r.t || r.quem).map((r) => `<div class="pqres">${quem(r)}<b class="pqnota">${r.n}</b>${esc(r.t || '')}</div>`).join('')}`; }
-    else if (tp === 'opcao') { const cnt = q.opcoes.map((o) => [o, rs.filter((r) => r.t === o).length]); const mx = Math.max(1, ...cnt.map(([, n]) => n)); corpo = cnt.map(([o, n]) => barra(n, mx, o)).join('') + (rs.some((r) => r.quem) ? `<div class="sm mut" style="margin-top:6px">${q.opcoes.map((o) => { const ns = rs.filter((r) => r.t === o).map((r) => r.quem); return ns.length ? `<b>${esc(o)}:</b> ${ns.map(esc).join(', ')}` : ''; }).filter(Boolean).join(' · ')}</div>` : ''); }
+    else if (tp === 'opcao') { const esc1 = rs.filter((r) => r.i !== '_obs'); const cnt = q.opcoes.map((o) => [o, esc1.filter((r) => r.t === o).length]); const mx = Math.max(1, ...cnt.map(([, n]) => n)); corpo = cnt.map(([o, n]) => barra(n, mx, o)).join('') + (rs.some((r) => r.quem) ? `<div class="sm mut" style="margin-top:6px">${q.opcoes.map((o) => { const ns = esc1.filter((r) => r.t === o).map((r) => r.quem); return ns.length ? `<b>${esc(o)}:</b> ${ns.map(esc).join(', ')}` : ''; }).filter(Boolean).join(' · ')}</div>` : '') + rs.filter((r) => r.i === '_obs' && r.t).map((r) => `<div class="pqres">${quem(r)}${esc(r.t)}</div>`).join(''); }
     else if (tp === 'notas') {
       corpo = `<div class="pqnts">${q.itens.map((it) => { const m = med(rs.filter((r) => r.i === it).map((r) => r.n)); return `<div class="pqbar"><span class="pqbn">${esc(it)}</span><span class="pqbt"><i style="width:${m == null ? 0 : m * 10}%"></i></span><b>${m == null ? '—' : n1(m)}</b></div>`; }).join('')}</div>
         ${rs.some((r) => r.quem) ? (() => { const ps = [...new Set(rs.map((r) => r.quem))]; return `<div class="scroll" style="margin-top:8px"><table class="t"><thead><tr><th>Agente</th>${q.itens.map((it) => `<th class="n">${esc(it)}</th>`).join('')}</tr></thead><tbody>${ps.map((nm) => `<tr><td>${esc(nm)}</td>${q.itens.map((it) => `<td class="n">${rs.find((r) => r.quem === nm && r.i === it)?.n ?? '—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`; })() : ''}
@@ -132,9 +133,10 @@ export function acoesPesquisas(e, ctx, render) {
     for (const q of p.perguntas) {
       for (const c of q.closer ? p.closers || [] : [null]) {
         const key = q.k + (c ? '|' + c.id : ''), v = R[key] || {}, tp = q.tipo || 'aberta', sob = c ? ` sobre ${c.nome}` : '';
-        const falta = tp === 'aberta' ? !(v.t && v.t.length >= 2) : tp === 'nota' ? v.n == null : tp === 'opcao' ? !v.t : q.itens.some((it) => v.notas?.[it] == null);
-        if (falta) { $('#pqe').textContent = `Responda todas as perguntas (falta: ${q.txt}${sob}).`; t.querySelector(`[data-pqt="${key}"],[data-pqn="${key}"],[data-pqo="${key}"],[data-pqi="${key}"]`)?.scrollIntoView({ block: 'center' }); return; }
-        lista.push({ k: q.k, closer_id: c?.id || null, texto: v.t || '', nota: v.n ?? null, notas: v.notas || null });
+        const semJus = q.justifica && !(v.t && v.t.length >= 2);
+        const falta = tp === 'aberta' ? !q.opcional && !(v.t && v.t.length >= 2) : tp === 'nota' ? v.n == null : tp === 'opcao' ? !v.o || semJus : q.itens.some((it) => v.notas?.[it] == null) || semJus;
+        if (falta) { $('#pqe').textContent = semJus && (tp !== 'opcao' || v.o) && (tp !== 'notas' || !q.itens.some((it) => v.notas?.[it] == null)) ? `Justifique a resposta: ${q.txt}${sob}.` : `Responda todas as perguntas (falta: ${q.txt}${sob}).`; t.querySelector(`[data-pqt="${key}"],[data-pqn="${key}"],[data-pqo="${key}"],[data-pqi="${key}"]`)?.scrollIntoView({ block: 'center' }); return; }
+        lista.push({ k: q.k, closer_id: c?.id || null, texto: v.t || '', nota: v.n ?? null, notas: v.notas || null, ...(tp === 'opcao' ? { opcao: v.o } : {}) });
       }
     }
     if (!confirm('Enviar as respostas? Depois de enviadas não dá para mudar.')) return;
