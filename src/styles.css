@@ -1625,3 +1625,4 @@ details.km .kmm .km-perigo{color:var(--co,#e5533c)}
 .pqfmsg{color:var(--cot);font-weight:600;margin-bottom:6px}
 .pqok-msg{color:var(--ink)}
 .pqdev{border-left:4px solid var(--co);background:var(--co2)}
+.pqfaltam{margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--sf2);display:flex;flex-direction:column;gap:4px}

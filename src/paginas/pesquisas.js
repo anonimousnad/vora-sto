@@ -44,9 +44,10 @@ export async function paginaPesquisas(ctx) {
   const p = L.find((x) => x.id === UI.ver);
   if (p) return top(esc(p.titulo)) + await resultados(p);
   if (!L.length) return top('Pesquisas respondidas pelos agentes.') + '<div class="card"><div class="empty">Nenhuma pesquisa criada.</div></div>';
-  return top('Pesquisas respondidas pelos agentes.') + L.map((x) => `<div class="card mb"><div class="row" style="align-items:center;gap:12px;flex-wrap:wrap"><div style="flex:1;min-width:14em"><h2 style="margin:0">${esc(x.titulo)} ${x.aberta ? '<span class="tag ok">aberta</span>' : '<span class="tag">fechada</span>'}</h2>
+  const faltam = await Promise.all(L.map((x) => (x.aberta && x.respostas < x.publico ? faltamHtml(x) : '')));
+  return top('Pesquisas respondidas pelos agentes.') + L.map((x, ix) => `<div class="card mb"><div class="row" style="align-items:center;gap:12px;flex-wrap:wrap"><div style="flex:1;min-width:14em"><h2 style="margin:0">${esc(x.titulo)} ${x.aberta ? '<span class="tag ok">aberta</span>' : '<span class="tag">fechada</span>'}</h2>
     <div class="sm mut">${x.respostas} de ${x.publico} agentes responderam</div></div>
-    ${pf === 'admin' ? `<button class="btn" data-pqaberta="${x.id}|${x.aberta ? 0 : 1}">${x.aberta ? 'Encerrar' : 'Abrir para os agentes'}</button>` : ''}<button class="btn p" data-pqver="${x.id}">Ver resultados</button></div></div>`).join('');
+    ${pf === 'admin' ? `<button class="btn" data-pqaberta="${x.id}|${x.aberta ? 0 : 1}">${x.aberta ? 'Encerrar' : 'Abrir para os agentes'}</button>` : ''}<button class="btn p" data-pqver="${x.id}">Ver resultados</button></div>${faltam[ix]}</div>`).join('');
 }
 
 const bolas = (nome, val, attr) => `<div class="pqbolas" role="radiogroup">${Array.from({ length: 11 }, (_, i) => `<label class="pqb"><input type="radio" name="${nome}" value="${i}" ${attr} ${String(val) === String(i) ? 'checked' : ''} required><span>${i}</span></label>`).join('')}</div>`;
@@ -105,6 +106,15 @@ const faltaResp = (q, v) => {
   const tp = q.tipo || 'aberta', semJus = q.justifica && !(v.t && v.t.length >= 2);
   return tp === 'aberta' ? !q.opcional && !(v.t && v.t.length >= 2) : tp === 'nota' ? v.n == null : tp === 'opcao' ? !v.o || semJus : q.itens.some((it) => v.notas?.[it] == null) || semJus;
 };
+
+/* quem ainda não respondeu + lembrete */
+async function faltamHtml(x) {
+  const { data } = await sb.rpc('pesquisa_faltam', { p_id: x.id }).then((r) => r, () => ({ data: null }));
+  if (!data?.length) return '';
+  const porEq = new Map(); for (const f of data) { const k = f.equipe || 'Sem equipe'; if (!porEq.has(k)) porEq.set(k, []); porEq.get(k).push(f.nome); }
+  return `<div class="pqfaltam"><div class="row" style="align-items:center;gap:10px;flex-wrap:wrap"><b style="flex:1">Faltam ${data.length}</b><button class="btn s" data-pqlembrar="${x.id}">Enviar lembrete para ${data.length === 1 ? 'ele(a)' : `os ${data.length}`}</button></div>
+    ${[...porEq].map(([eq, ns]) => `<div class="sm"><span class="mut">${esc(eq)}:</span> ${ns.map(esc).join(', ')}</div>`).join('')}</div>`;
+}
 
 /* respostas devolvidas (linhas do banco) -> rascunho do formulário */
 function deDevolvida(rows, p) {
@@ -294,6 +304,15 @@ export function acoesPesquisas(e, ctx, render) {
   if (b.dataset.pqtab != null && b.closest('#pqf')) { abaPq(b.closest('#pqf'), b.dataset.pqtab); return; }
   if (b.dataset.pqabrir) { UI.abrir = b.dataset.pqabrir; return render(); }
   if (b.dataset.pqver) { UI.ver = b.dataset.pqver; UI.pqaba = null; return render(); }
+  if (b.dataset.pqlembrar) {
+    b.disabled = true;
+    sb.rpc('pesquisa_lembrar', { p_id: b.dataset.pqlembrar }).then(({ data, error }) => {
+      b.disabled = false;
+      if (error) return toast(error.message);
+      b.textContent = 'Lembrete enviado'; toast(`Lembrete enviado para ${data} agente${data === 1 ? '' : 's'}.`);
+    });
+    return;
+  }
   if (b.dataset.pqdev) {
     if (b.dataset.conf !== '1') { b.dataset.conf = '1'; b.textContent = `Confirmar: devolver para ${b.dataset.nome.split(' ')[0]}`; b.classList.add('p'); return; }
     b.disabled = true;
