@@ -123,6 +123,7 @@ async function resultados(p) {
   const voltar = '<div class="mb"><button class="btn s" data-pqvoltar>‹ Pesquisas</button></div>';
   if (error) return voltar + `<div class="card">Não foi possível carregar: ${esc(error.message)}</div>`;
   if (!R || R.sem_acesso) return voltar + '<div class="card"><div class="empty">Você não tem acesso aos resultados desta pesquisa.</div></div>';
+  if (R.bloqueado && R.regra_closer) return voltar + `<div class="card"><div class="empty">As respostas aparecem quando todos os agentes responderem ou a partir de 6 respostas.<br><span class="sm mut">Agora: ${R.n} de ${R.publico}.</span></div></div>`;
   if (R.bloqueado) return voltar + `<div class="card"><div class="empty">Os resultados aparecem quando houver pelo menos ${R.minimo} respostas${R.n != null ? ` (agora: ${R.n})` : ''}.</div></div>`;
   const souCloser = R.papel === 'closer';
   const Q = Object.fromEntries(p.perguntas.map((q, i) => [q.k, { ...q, num: i + 1 }]));
@@ -132,10 +133,14 @@ async function resultados(p) {
   const nomes = !souCloser && secs.some((s) => s.perg.some((x) => (x.respostas || []).some((r) => r.quem)));
   const modo = nomes && UI.pqmodo !== 'pergunta' ? 'agente' : 'pergunta';
   const topo = `<div class="card mb pqtopo"><div style="flex:1"><b>${R.n} agente${R.n === 1 ? '' : 's'} respondera${R.n === 1 ? '' : 'm'}</b>
-      <div class="sm mut">${souCloser ? 'As respostas são anônimas.' : nomes ? 'Com o nome de quem respondeu.' : ''}</div></div>
+      <div class="sm mut">${souCloser ? 'Todas as respostas são anônimas. Nas perguntas sobre o closer, aparecem só as respostas sobre você.' : nomes ? 'Com o nome de quem respondeu.' : ''}</div></div>
     ${nomes ? `<div class="seg"><button class="${modo === 'agente' ? 'on' : ''}" data-pqmodo="agente">Por agente</button><button class="${modo === 'pergunta' ? 'on' : ''}" data-pqmodo="pergunta">Por pergunta</button></div>` : ''}</div>`;
   if (!secs.length) return voltar + topo + '<div class="card"><div class="empty">Ainda não há respostas.</div></div>';
   if (modo === 'agente') return voltar + topo + porAgente(p, Q, secs);
+  if (souCloser) {   // closer: a pesquisa inteira na ordem do formulário, sem nomes; as perguntas sobre closer trazem só as respostas sobre ele
+    const todas = secs.flatMap((x) => (x.bloq ? [] : x.perg)).filter((x) => Q[x.k]).sort((a, b) => Q[a.k].num - Q[b.k].num);
+    return voltar + topo + `<div class="card">${todas.map((x) => porPergunta(Q[x.k], (x.respostas || []).map(({ quem, ...r }) => r), false)).join('')}</div>`;
+  }
   const aba = secs.find((x) => x.id === UI.pqaba) || secs[0];
   const abas = secs.length > 1 ? `<div class="pqtabs">${secs.map((x) => `<button class="pqtab ${x.id === aba.id ? 'on' : ''}" data-pqraba="${x.id}"><b>${esc(x.nome)}</b>${x.n != null ? `<span class="sm">${x.n}</span>` : ''}</button>`).join('')}</div>` : '';
   const corpo = aba.bloq ? `<p class="sm mut">Ainda com menos de ${R.minimo} respostas (agora: ${aba.n}).</p>`
