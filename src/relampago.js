@@ -22,9 +22,8 @@ export function iniciarRelampago(ctx) {
   if (solta()) botao();
   liberarSom();
   buscar();
-  // na hora em que alguém solta ou encerra, a tela de todos fica sabendo (sem esperar a próxima consulta)
-  try { sb.channel('relampago').on('postgres_changes', { event: '*', schema: 'public', table: 'promocoes', filter: 'tipo=eq.relampago' }, () => buscar()).subscribe(); } catch { /* ok */ }
-  tPoll = setInterval(buscar, 60000);   // o aviso na hora vem pelo realtime; isto é só reserva
+  // sem tempo real (pesava no servidor): confere a cada 30 s; quem solta vê na hora, os demais em até 30 s
+  tPoll = setInterval(buscar, 30000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) buscar(); });
 }
 
