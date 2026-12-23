@@ -9,7 +9,7 @@ import { $, esc, fdt, fdy, toast, modal, closeM, lembrar } from '../ui.js';
 const TIPOS = { boa: ['Boa', 'ok'], ruim: ['Ruim', 'co'], outra: ['Outra', 'ln'] };
 const UI = lembrar('ligacoes', { sec: 'bib', pasta: '', sel: null, q: '' }, ['sec', 'pasta']);       // pasta: '' todas · 'raiz' sem pasta · id
 let L = [], PASTAS = [], ITENS = [], COMP = [], PCOMP = [], PED = [];
-let SO_OUVE = false;
+let SO_OUVE = false, AGT = false;   // SO_OUVE: só recebe (agente e closer); AGT: agente (ligação some em 7 dias, pode pedir)
 let AGP = new Set();                                            // destinatários que são agentes (a ligação some para eles em 7 dias)
 const DIAS_AGENTE = 7;
 const expira = (iso) => new Date(new Date(iso).getTime() + DIAS_AGENTE * 864e5);
@@ -25,7 +25,7 @@ const dia = (iso) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit',
 const largo = () => window.matchMedia('(min-width: 1000px)').matches;
 
 export async function contarNaoOuvidas(ctx) {
-  if (!['admin', 'lider', 'agente', 'diretoria'].includes(ctx.perfil?.perfil) || ctx.rota === 'ligacoes') return 0;   // na própria página tudo fica visto
+  if (!['admin', 'lider', 'agente', 'diretoria', 'closer'].includes(ctx.perfil?.perfil) || ctx.rota === 'ligacoes') return 0;   // na própria página tudo fica visto
   const { data } = await sb.rpc('ligacoes_novas');
   return Number(data) || 0;
 }
@@ -81,7 +81,7 @@ export async function paginaLigacoes(ctx) {
   COMP = (cp.data || []).map((x) => ({ ...x, chave: 'c:' + x.id, nome: x.titulo || semExt(x.nome_arquivo), dest: [], pasta: null, comp: true }));
   PCOMP = [...new Map(COMP.map((x) => [x.pasta_id, { id: x.pasta_id, nome: x.pasta_nome }])).values()];
   PED = pd.data || [];
-  SO_OUVE = ctx.perfil.perfil === 'agente'; if (SO_OUVE) UI.sec = 'rec';
+  AGT = ctx.perfil.perfil === 'agente'; SO_OUVE = AGT || ctx.perfil.perfil === 'closer'; if (SO_OUVE) UI.sec = 'rec';
   if (L.some((x) => (x.para === eu && !x.lida_em) || (x.de === eu && x.respondida_em && !x.resposta_vista))) sb.rpc('marcar_ligacoes_vistas').then(() => {});
   if (UI.sec === 'comp' && !PCOMP.some((p) => p.id === UI.pasta)) { UI.sec = 'bib'; UI.pasta = ''; }
   if (UI.sec === 'ped' && pf === 'diretoria') UI.sec = 'bib';
@@ -116,9 +116,9 @@ export async function paginaLigacoes(ctx) {
     const busca = [x.nome, ...(x.itens || []).map((y) => y.nome), x.agente_nome, x.observacao, x.transcricao, x.de_nome, ...x.dest.map((d) => d.nome)].filter(Boolean).join(' ').toLowerCase();
     const novo = (UI.sec === 'rec' && !x.lida_em) || (UI.sec === 'env' && x.dest.some((d) => d.nova));
     return `<button class="lrow ${x.chave === UI.sel ? 'on' : ''} ${novo ? 'nv' : ''}" data-lsel="${x.chave}" data-busca="${esc(busca)}"><span class="lt"><b>${esc(x.nome)}</b><small>${esc(meta)}</small></span>
-      <span class="ld">${SO_OUVE ? `<span class="tag ${restam(x.criado_em) <= 2 ? 'co' : 'ln'}">some em ${restam(x.criado_em)} dia${restam(x.criado_em) !== 1 ? 's' : ''}</span>` : dia(x.criado_em)}</span><span class="li">${x.transcricao ? '<i title="Transcrita">T</i>' : ''}${UI.sec === 'bib' && x.dest.length ? '<i title="Enviada">↑</i>' : ''}</span></button>`;
+      <span class="ld">${AGT ? `<span class="tag ${restam(x.criado_em) <= 2 ? 'co' : 'ln'}">some em ${restam(x.criado_em)} dia${restam(x.criado_em) !== 1 ? 's' : ''}</span>` : dia(x.criado_em)}</span><span class="li">${x.transcricao ? '<i title="Transcrita">T</i>' : ''}${UI.sec === 'bib' && x.dest.length ? '<i title="Enviada">↑</i>' : ''}</span></button>`;
   };
-  const vazio = UI.sec === 'rec' ? (SO_OUVE ? 'Nenhuma ligação ainda. Quando o STO ou o seu head enviar, ela aparece aqui.' : 'Nenhuma ligação recebida.') : UI.sec === 'env' ? 'Nenhuma ligação enviada.' : UI.pasta ? 'Esta pasta está vazia. Use Adicionar ou arraste arquivos de áudio para cá.' : 'A biblioteca está vazia. Use Adicionar ou arraste arquivos de áudio para cá.';
+  const vazio = UI.sec === 'rec' ? (SO_OUVE ? 'Nenhuma ligação ainda. Quando o STO ou um head enviar, ela aparece aqui.' : 'Nenhuma ligação recebida.') : UI.sec === 'env' ? 'Nenhuma ligação enviada.' : UI.pasta ? 'Esta pasta está vazia. Use Adicionar ou arraste arquivos de áudio para cá.' : 'A biblioteca está vazia. Use Adicionar ou arraste arquivos de áudio para cá.';
   const col2 = `<section class="lcol2 ${UI.sec === 'bib' ? 'ldrop' : ''}"><div class="lhd"><h2>${esc(titulo)}</h2>${cSel ? '<span class="tag ln">compartilhada pelo STO · só ouvir</span>' : ''}${pSel && pf === 'admin' ? `<button class="lgh" data-compp="${pSel.id}" title="Heads e diretoria ouvem as ligações desta pasta">${pSel.compartilhada ? '◈ Compartilhada · parar' : 'Compartilhar com heads'}</button>` : ''}${pSel ? `<button class="lgh" data-renp="${pSel.id}">Renomear</button><button class="lgh" data-delp="${pSel.id}">Excluir pasta</button>` : ''}</div>
     <div class="ltb"><input id="lbusca" type="search" placeholder="Buscar título, agente ou texto" value="${esc(UI.q)}" autocomplete="off">${UI.sec === 'bib' ? '<button class="btn s" id="addbib">Adicionar</button>' : ''}</div>
     <div class="llist">${ITENS.map(linha).join('') || `<div class="lvz">${vazio}</div>`}<div class="lvz" id="lsemres" hidden>Nada encontrado.</div></div></section>`;
@@ -135,9 +135,9 @@ export async function paginaLigacoes(ctx) {
       <div class="lsec">Aguardando</div>${pend.length ? `<div class="list">${pend.map((x) => pedLinha(x, true)).join('')}</div>` : '<div class="lvz">Nenhum pedido aguardando.</div>'}
       <div class="lsec" style="margin-top:14px">Respondidos</div>${feitos.length ? `<div class="list">${feitos.map((x) => pedLinha(x, true)).join('')}</div>` : '<div class="lvz">Nenhum ainda.</div>'}</div></section></div>`;
   }
-  const meusPed = SO_OUVE ? `<div class="card mt"><div class="row"><h2 style="margin:0;flex:1">Meus pedidos de ligação</h2><button class="btn s" id="pedlig">Pedir ligação</button></div>${PED.length ? `<div class="list" style="margin-top:8px">${PED.slice(0, 10).map((x) => pedLinha(x, false)).join('')}</div>` : '<p class="sm mut" style="margin:8px 0 0">Quer ouvir uma ligação sua? Peça aqui: o STO ou o seu head envia para você.</p>'}</div>` : '';
+  const meusPed = AGT ? `<div class="card mt"><div class="row"><h2 style="margin:0;flex:1">Meus pedidos de ligação</h2><button class="btn s" id="pedlig">Pedir ligação</button></div>${PED.length ? `<div class="list" style="margin-top:8px">${PED.slice(0, 10).map((x) => pedLinha(x, false)).join('')}</div>` : '<p class="sm mut" style="margin:8px 0 0">Quer ouvir uma ligação sua? Peça aqui: o STO ou o seu head envia para você.</p>'}</div>` : '';
   const html = SO_OUVE
-    ? `<div class="top"><div><h1>Ligações</h1><div class="sub">Ligações que o STO e o seu head enviaram para você ouvir. Cada uma fica disponível por ${DIAS_AGENTE} dias.</div></div></div>
+    ? `<div class="top"><div><h1>Ligações</h1><div class="sub">${AGT ? `Ligações que o STO e o seu head enviaram para você ouvir. Cada uma fica disponível por ${DIAS_AGENTE} dias.` : 'Ligações que o STO, a diretoria e os heads enviaram para você.'}</div></div></div>
     <div class="lib so ${it && !largo() ? 'det' : ''}">${col2}${col3}</div>${meusPed}`
     : `<div class="top"><div><h1>Ligações</h1><div class="sub">Gravações avulsas para treinamento e exemplos. Áudio de feedback fica no card do feedback.</div></div><button class="btn p" id="nlig">Nova ligação</button></div>
     <div class="lib ${it && !largo() ? 'det' : ''}">${col1}${col2}${col3}</div>`;
@@ -168,7 +168,7 @@ function detalhe(x) {
     env ? `<button class="btn s lgh-d" data-apagar="${x.envio}">Apagar envio</button>` : '',
   ].join('');
   const ate = fdy(expira(x.criado_em).toISOString().slice(0, 10)), exp = restam(x.criado_em) === 0;
-  const quem = rec ? `De <b>${esc(x.de_nome)}</b>${SO_OUVE ? ` · <span class="tag ${restam(x.criado_em) <= 2 ? 'co' : 'ln'}">disponível até ${ate}</span>` : ''}`
+  const quem = rec ? `De <b>${esc(x.de_nome)}</b>${AGT ? ` · <span class="tag ${restam(x.criado_em) <= 2 ? 'co' : 'ln'}">disponível até ${ate}</span>` : ''}`
     : x.dest.length ? `Enviada para ${x.dest.map((d) => `<b>${esc(d.nome)}</b>${d.agente ? ` <span class="tag ${exp ? 'ln' : 'yl'}">${exp ? 'já sumiu para o agente' : 'agente vê até ' + ate}</span>` : ''}`).join(', ')}` : 'Só na biblioteca';
   const resp = env ? x.dest.filter((d) => d.resp).map((d) => `<div class="lres"><b>${esc(d.nome)}</b> respondeu${d.nova ? ' <span class="tag co">nova</span>' : ''} <span class="mut">· ${hora(d.em)}</span><div>${esc(d.resp)}</div></div>`).join('') : '';
   const responder = !rec ? '' : x.resposta
@@ -195,7 +195,7 @@ function detalheGrupo(G) {
   const VELS = [1, 1.25, 1.5, 2];
   const env = UI.sec === 'env', rec = UI.sec === 'rec';
   const ate = fdy(expira(G.criado_em).toISOString().slice(0, 10)), exp = restam(G.criado_em) === 0;
-  const quem = rec ? `De <b>${esc(G.de_nome)}</b>${SO_OUVE ? ` · <span class="tag ${restam(G.criado_em) <= 2 ? 'co' : 'ln'}">disponível até ${ate}</span>` : ''}`
+  const quem = rec ? `De <b>${esc(G.de_nome)}</b>${AGT ? ` · <span class="tag ${restam(G.criado_em) <= 2 ? 'co' : 'ln'}">disponível até ${ate}</span>` : ''}`
     : `Enviado para ${G.dest.map((d) => `<b>${esc(d.nome)}</b>${d.agente ? ` <span class="tag ${exp ? 'ln' : 'yl'}">${exp ? 'já sumiu para o agente' : 'agente vê até ' + ate}</span>` : ''}`).join(', ')}`;
   const ids = G.itens.map((y) => y.id).join(',');
   const respostas = env ? [...new Map(G.itens.flatMap((y) => y.dest.filter((d) => d.resp)).map((d) => [d.nome + d.resp, d])).values()]
