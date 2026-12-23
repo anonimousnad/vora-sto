@@ -96,6 +96,16 @@ const faltaResp = (q, v) => {
   return tp === 'aberta' ? !q.opcional && !(v.t && v.t.length >= 2) : tp === 'nota' ? v.n == null : tp === 'opcao' ? !v.o || semJus : q.itens.some((it) => v.notas?.[it] == null) || semJus;
 };
 
+/* mostra o que falta junto da pergunta (não só no rodapé, que fica fora da tela) */
+function avisarFalta(f, key, msg) {
+  f.querySelectorAll('.pqfalta').forEach((x) => { x.classList.remove('pqfalta'); x.querySelector('.pqfmsg')?.remove(); });
+  const b = f.querySelector('.btn.p'); if (b) { b.textContent = 'Enviar respostas'; delete b.dataset.conf; }
+  const el = f.querySelector(`[data-pqt="${key}"],[data-pqn="${key}"],[data-pqo="${key}"],[data-pqi="${key}"]`);
+  const box = el?.closest('.pqq');
+  if (box) { box.classList.add('pqfalta'); box.insertAdjacentHTML('afterbegin', `<div class="pqfmsg">${esc(msg)}</div>`); box.scrollIntoView({ block: 'center' }); }
+  $('#pqe').textContent = msg; toast(msg);
+}
+
 /* lê o formulário: { chave: { t, n, notas } } */
 function lerForm(f) {
   const R = {};
@@ -221,7 +231,9 @@ export function acoesPesquisas(e, ctx, render) {
   const t = e.target;
   if (e.type === 'input' || e.type === 'change') {
     const f = t.closest('#pqf'); if (!f) return;
-    gravarRasc(f.dataset.pq, lerForm(f)); const p = L.find((x) => x.id === f.dataset.pq); if (p) marcarAbas(f, p); return;
+    gravarRasc(f.dataset.pq, lerForm(f)); const p = L.find((x) => x.id === f.dataset.pq); if (p) marcarAbas(f, p);
+    const q0 = t.closest('.pqfalta'); if (q0) { q0.classList.remove('pqfalta'); q0.querySelector('.pqfmsg')?.remove(); }
+    return;
   }
   if (e.type === 'submit' && t.id === 'pqf') {
     e.preventDefault();
@@ -233,15 +245,21 @@ export function acoesPesquisas(e, ctx, render) {
         const semJus = q.justifica && !(v.t && v.t.length >= 2);
         const falta = faltaResp(q, v);
         if (falta && c) { const pane = t.querySelector(`.pqpane[data-closer="${c.id}"]`); if (pane) abaPq(t, pane.dataset.pqpane); }
-        if (falta) { $('#pqe').textContent = semJus && (tp !== 'opcao' || v.o) && (tp !== 'notas' || !q.itens.some((it) => v.notas?.[it] == null)) ? `Justifique a resposta: ${q.txt}${sob}.` : `Responda todas as perguntas (falta: ${q.txt}${sob}).`; t.querySelector(`[data-pqt="${key}"],[data-pqn="${key}"],[data-pqo="${key}"],[data-pqi="${key}"]`)?.scrollIntoView({ block: 'center' }); return; }
+        if (falta) {
+          const msg = semJus && (tp !== 'opcao' || v.o) && (tp !== 'notas' || !q.itens.some((it) => v.notas?.[it] == null)) ? `Falta a justificativa${sob}.` : `Falta responder esta pergunta${sob}.`;
+          avisarFalta(t, key, msg); return;
+        }
         lista.push({ k: q.k, closer_id: c?.id || null, texto: v.t || '', nota: v.n ?? null, notas: v.notas || null, ...(tp === 'opcao' ? { opcao: v.o } : {}) });
       }
     }
-    if (!confirm('Enviar as respostas? Depois de enviadas não dá para mudar.')) return;
-    const b = t.querySelector('.btn.p'); b.disabled = true;
+    // confirmação na própria tela (alguns navegadores bloqueiam a janela de confirmação e o envio não acontecia)
+    const b = t.querySelector('.btn.p');
+    t.querySelectorAll('.pqfalta').forEach((x) => { x.classList.remove('pqfalta'); x.querySelector('.pqfmsg')?.remove(); });
+    if (!b.dataset.conf) { b.dataset.conf = '1'; b.textContent = 'Confirmar envio'; $('#pqe').innerHTML = '<span class="pqok-msg">Tudo respondido. Confira e clique em <b>Confirmar envio</b>. Depois de enviadas, as respostas não podem ser mudadas.</span>'; b.scrollIntoView({ block: 'center' }); return; }
+    b.disabled = true; b.textContent = 'Enviando…';
     sb.rpc('responder_pesquisa', { p_id: id, p_resp: lista }).then(({ error }) => {
-      b.disabled = false;
-      if (error) { $('#pqe').textContent = error.message; return; }
+      b.disabled = false; b.textContent = 'Enviar respostas'; delete b.dataset.conf;
+      if (error) { $('#pqe').textContent = 'Não foi possível enviar: ' + error.message; toast('Não foi possível enviar: ' + error.message); return; }
       limparRasc(id); UI.abrir = null; toast('Respostas enviadas. Obrigado!'); location.hash = 'feed';
     });
     return;
