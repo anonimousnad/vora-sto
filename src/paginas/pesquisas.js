@@ -235,7 +235,7 @@ function porAgente(p, Q, secs, podeDevolver) {
     return `<div class="pqnotas-in">${(q.itens || []).map((it) => `<span>${esc(it)} <b class="pqnota">${rs.find((r) => r.i === it)?.n ?? '—'}</b></span>`).join('')}</div>${obs ? `<span class="pqtx">${esc(obs)}</span>` : ''}`;
   };
   const nomesOrd = [...pessoas.keys()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
-  return nomesOrd.map((nm, i) => {
+  return nomesOrd.map((nm) => {
     const m = pessoas.get(nm);
     const corpo = p.perguntas.map((q0) => {
       const q = Q[q0.k];
@@ -247,7 +247,7 @@ function porAgente(p, Q, secs, podeDevolver) {
       return rs ? `<div class="pqr"><div class="pqtit">${q.num}. ${esc(q.txt)}</div><div class="pqlin">${resp(q, rs)}</div></div>` : '';
     }).join('');
     const dev = podeDevolver && pids.get(nm) ? `<div class="foot" style="justify-content:flex-start;margin-top:10px"><button class="btn s" data-pqdev="${pids.get(nm)}" data-nome="${esc(nm)}">Devolver para ${esc(nm.split(' ')[0])} refazer</button></div>` : '';
-    return `<details class="card mb pqpes" ${i === 0 ? 'open' : ''}><summary><b>${esc(nm)}</b></summary>${corpo}${dev}</details>`;
+    return `<details class="card mb pqpes"><summary><b>${esc(nm)}</b></summary>${corpo}${dev}</details>`;
   }).join('') || '<div class="card"><div class="empty">Ainda não há respostas.</div></div>';
 }
 
