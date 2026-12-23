@@ -21,7 +21,17 @@ export async function paginaPesquisas(ctx) {
 
   if (pf === 'agente' || L[0]?.papel === 'agente') {
     const p = L.find((x) => x.id === UI.abrir && !x.respondi);
-    if (p) { setTimeout(() => { const f = $('#pqf'); if (f) marcarAbas(f, p); }, 0); return top('') + formulario(p); }
+    if (p) {
+      // questionário devolvido pelo STO: as respostas anteriores voltam preenchidas
+      let aviso = '';
+      const dev = await sb.rpc('pesquisa_minha_devolvida', { p_id: p.id }).then((r) => r.data, () => null);
+      if (Array.isArray(dev) && dev.length) {
+        aviso = '<div class="card mb pqdev"><b>Este questionário voltou para você corrigir.</b> Suas respostas anteriores já estão preenchidas: ajuste o que precisar e envie de novo.</div>';
+        if (!Object.keys(lerRasc(p.id)).length) gravarRasc(p.id, deDevolvida(dev, p));
+      }
+      setTimeout(() => { const f = $('#pqf'); if (f) marcarAbas(f, p); }, 0);
+      return top('') + aviso + formulario(p);
+    }
     const vista = L.find((x) => x.id === UI.ver && x.respondi);
     if (vista) return top('Pesquisa respondida.') + await minhas(vista);
     const resp = L.filter((x) => x.respondi), abertas = L.filter((x) => !x.respondi);
@@ -96,6 +106,19 @@ const faltaResp = (q, v) => {
   return tp === 'aberta' ? !q.opcional && !(v.t && v.t.length >= 2) : tp === 'nota' ? v.n == null : tp === 'opcao' ? !v.o || semJus : q.itens.some((it) => v.notas?.[it] == null) || semJus;
 };
 
+/* respostas devolvidas (linhas do banco) -> rascunho do formulário */
+function deDevolvida(rows, p) {
+  const tipo = Object.fromEntries(p.perguntas.map((q) => [q.k, q.tipo || 'aberta'])), R = {};
+  for (const r of rows) {
+    const key = r.k + (r.c ? '|' + r.c : ''), v = (R[key] ??= {}), tp = tipo[r.k];
+    if (r.i === '_obs') v.t = r.t || '';
+    else if (tp === 'notas') { if (r.i) (v.notas ??= {})[r.i] = r.n; }
+    else if (tp === 'opcao') v.o = r.t;
+    else { if (r.n != null) v.n = r.n; if (r.t) v.t = r.t; }
+  }
+  return R;
+}
+
 /* mostra o que falta junto da pergunta (não só no rodapé, que fica fora da tela) */
 function avisarFalta(f, key, msg) {
   f.querySelectorAll('.pqfalta').forEach((x) => { x.classList.remove('pqfalta'); x.querySelector('.pqfmsg')?.remove(); });
@@ -146,7 +169,7 @@ async function resultados(p) {
       <div class="sm mut">${souCloser ? 'Todas as respostas são anônimas. Nas perguntas sobre o closer, aparecem só as respostas sobre você.' : nomes ? 'Com o nome de quem respondeu.' : ''}</div></div>
     ${nomes ? `<div class="seg"><button class="${modo === 'agente' ? 'on' : ''}" data-pqmodo="agente">Por agente</button><button class="${modo === 'pergunta' ? 'on' : ''}" data-pqmodo="pergunta">Por pergunta</button></div>` : ''}</div>`;
   if (!secs.length) return voltar + topo + '<div class="card"><div class="empty">Ainda não há respostas.</div></div>';
-  if (modo === 'agente') return voltar + topo + porAgente(p, Q, secs);
+  if (modo === 'agente') return voltar + topo + porAgente(p, Q, secs, ['admin', 'diretoria'].includes(R.papel) && p.aberta);
   if (souCloser) {   // closer: a pesquisa inteira na ordem do formulário, sem nomes; as perguntas sobre closer trazem só as respostas sobre ele
     const todas = secs.flatMap((x) => (x.bloq ? [] : x.perg)).filter((x) => Q[x.k]).sort((a, b) => Q[a.k].num - Q[b.k].num);
     return voltar + topo + `<div class="card">${todas.map((x) => porPergunta(Q[x.k], (x.respostas || []).map(({ quem, ...r }) => r), false)).join('')}</div>`;
@@ -193,10 +216,11 @@ function porPergunta(q, rs, nomes) {
 }
 
 // a pesquisa inteira de cada agente, na ordem do formulário
-function porAgente(p, Q, secs) {
-  const pessoas = new Map();
+function porAgente(p, Q, secs, podeDevolver) {
+  const pessoas = new Map(), pids = new Map();
   for (const s of secs) for (const x of s.perg) for (const r of x.respostas || []) {
     if (!r.quem) continue;
+    if (r.pid) pids.set(r.quem, r.pid);
     if (!pessoas.has(r.quem)) pessoas.set(r.quem, new Map());
     const k = x.k + '|' + (s.closer || ''), m = pessoas.get(r.quem);
     if (!m.has(k)) m.set(k, []); m.get(k).push(r);
@@ -222,7 +246,8 @@ function porAgente(p, Q, secs) {
       const rs = m.get(q.k + '|');
       return rs ? `<div class="pqr"><div class="pqtit">${q.num}. ${esc(q.txt)}</div><div class="pqlin">${resp(q, rs)}</div></div>` : '';
     }).join('');
-    return `<details class="card mb pqpes" ${i === 0 ? 'open' : ''}><summary><b>${esc(nm)}</b></summary>${corpo}</details>`;
+    const dev = podeDevolver && pids.get(nm) ? `<div class="foot" style="justify-content:flex-start;margin-top:10px"><button class="btn s" data-pqdev="${pids.get(nm)}" data-nome="${esc(nm)}">Devolver para ${esc(nm.split(' ')[0])} refazer</button></div>` : '';
+    return `<details class="card mb pqpes" ${i === 0 ? 'open' : ''}><summary><b>${esc(nm)}</b></summary>${corpo}${dev}</details>`;
   }).join('') || '<div class="card"><div class="empty">Ainda não há respostas.</div></div>';
 }
 
@@ -269,6 +294,16 @@ export function acoesPesquisas(e, ctx, render) {
   if (b.dataset.pqtab != null && b.closest('#pqf')) { abaPq(b.closest('#pqf'), b.dataset.pqtab); return; }
   if (b.dataset.pqabrir) { UI.abrir = b.dataset.pqabrir; return render(); }
   if (b.dataset.pqver) { UI.ver = b.dataset.pqver; UI.pqaba = null; return render(); }
+  if (b.dataset.pqdev) {
+    if (b.dataset.conf !== '1') { b.dataset.conf = '1'; b.textContent = `Confirmar: devolver para ${b.dataset.nome.split(' ')[0]}`; b.classList.add('p'); return; }
+    b.disabled = true;
+    sb.rpc('pesquisa_devolver', { p_id: UI.ver, p_perfil: b.dataset.pqdev }).then(({ error }) => {
+      b.disabled = false;
+      if (error) return toast(error.message);
+      toast(`Questionário devolvido para ${b.dataset.nome}. As respostas dela(e) saíram dos resultados até reenviar.`); render();
+    });
+    return;
+  }
   if (b.dataset.pqraba) { UI.pqaba = b.dataset.pqraba; return render(); }
   if (b.dataset.pqmodo) { UI.pqmodo = b.dataset.pqmodo; return render(); }
   if (b.hasAttribute('data-pqvoltar')) { UI.abrir = null; UI.ver = null; return render(); }

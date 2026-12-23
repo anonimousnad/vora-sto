@@ -1624,3 +1624,4 @@ details.km .kmm .km-perigo{color:var(--co,#e5533c)}
 .pqq.pqfalta{outline:2px solid var(--cot);outline-offset:6px;border-radius:10px}
 .pqfmsg{color:var(--cot);font-weight:600;margin-bottom:6px}
 .pqok-msg{color:var(--ink)}
+.pqdev{border-left:4px solid var(--co);background:var(--co2)}
