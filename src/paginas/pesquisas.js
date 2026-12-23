@@ -1,9 +1,9 @@
 /* Pesquisas: o agente responde; closer, head, STO e diretoria veem os resultados (cada um no seu recorte).
-   Quem pode ver o quê é decidido no banco (pesquisa_resultados): o closer não vê nomes; o head vê os da equipe dele. */
+   Quem pode ver o quê é decidido no banco (pesquisa_resultados): o closer não vê nomes; heads, STO e diretoria veem tudo, com nomes. */
 import { sb } from '../sb.js';
 import { $, esc, n1, toast, lembrar, ic } from '../ui.js';
 
-const UI = lembrar('pesquisas', { abrir: null, ver: null }, []);
+const UI = lembrar('pesquisas', { abrir: null, ver: null, pqmodo: 'agente', pqaba: null }, []);
 let L = [];
 
 const RASC = (id) => `sto.pesq.${id}`;
@@ -32,7 +32,7 @@ export async function paginaPesquisas(ctx) {
   }
 
   const p = L.find((x) => x.id === UI.ver);
-  if (p) return top(pf === 'lider' ? 'Respostas da sua equipe.' : 'Respostas em ordem aleatória.') + await resultados(p);
+  if (p) return top(esc(p.titulo)) + await resultados(p);
   if (!L.length) return top('Pesquisas respondidas pelos agentes.') + '<div class="card"><div class="empty">Nenhuma pesquisa criada.</div></div>';
   return top('Pesquisas respondidas pelos agentes.') + L.map((x) => `<div class="card mb"><div class="row" style="align-items:center;gap:12px;flex-wrap:wrap"><div style="flex:1;min-width:14em"><h2 style="margin:0">${esc(x.titulo)} ${x.aberta ? '<span class="tag ok">aberta</span>' : '<span class="tag">fechada</span>'}</h2>
     <div class="sm mut">${x.respostas} de ${x.publico} agentes responderam</div></div>
@@ -123,32 +123,92 @@ async function resultados(p) {
   const voltar = '<div class="mb"><button class="btn s" data-pqvoltar>‹ Pesquisas</button></div>';
   if (error) return voltar + `<div class="card">Não foi possível carregar: ${esc(error.message)}</div>`;
   if (!R || R.sem_acesso) return voltar + '<div class="card"><div class="empty">Você não tem acesso aos resultados desta pesquisa.</div></div>';
-  if (R.bloqueado) return voltar + `<div class="card"><div class="empty">Os resultados aparecem quando houver pelo menos ${R.minimo} respostas${R.n != null ? ` (agora: ${R.n})` : ''}. Assim ninguém é identificado.</div></div>`;
+  if (R.bloqueado) return voltar + `<div class="card"><div class="empty">Os resultados aparecem quando houver pelo menos ${R.minimo} respostas${R.n != null ? ` (agora: ${R.n})` : ''}.</div></div>`;
+  const souCloser = R.papel === 'closer';
   const Q = Object.fromEntries(p.perguntas.map((q, i) => [q.k, { ...q, num: i + 1 }]));
-  const med = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
-  const barra = (v, max, txt) => `<div class="pqbar"><span class="pqbn">${esc(txt)}</span><span class="pqbt"><i style="width:${max ? v / max * 100 : 0}%"></i></span><b>${v}</b></div>`;
-  const lista = (perg) => (perg || []).map((x) => {
-    const q = Q[x.k]; if (!q) return ''; const rs = x.respostas || [], tp = q.tipo || 'aberta';
-    let corpo = '';
-    const quem = (r) => (r.quem ? `<span class="pqquem">${esc(r.quem)}</span>` : '');
-    if (tp === 'aberta') corpo = rs.map((r) => `<div class="pqres">${quem(r)}${esc(r.t || '')}</div>`).join('');
-    else if (tp === 'nota') { const m = med(rs.map((r) => r.n).filter((n) => n != null)); corpo = `<div class="pqmed"><b>${m == null ? '—' : n1(m)}</b><span class="sm mut">média de ${rs.length} resposta${rs.length === 1 ? '' : 's'} (0 a 10)</span></div>${rs.filter((r) => r.t || r.quem).map((r) => `<div class="pqres">${quem(r)}<b class="pqnota">${r.n}</b>${esc(r.t || '')}</div>`).join('')}`; }
-    else if (tp === 'opcao') { const esc1 = rs.filter((r) => r.i !== '_obs'); const cnt = q.opcoes.map((o) => [o, esc1.filter((r) => r.t === o).length]); const mx = Math.max(1, ...cnt.map(([, n]) => n)); corpo = cnt.map(([o, n]) => barra(n, mx, o)).join('') + (rs.some((r) => r.quem) ? `<div class="sm mut" style="margin-top:6px">${q.opcoes.map((o) => { const ns = esc1.filter((r) => r.t === o).map((r) => r.quem); return ns.length ? `<b>${esc(o)}:</b> ${ns.map(esc).join(', ')}` : ''; }).filter(Boolean).join(' · ')}</div>` : '') + rs.filter((r) => r.i === '_obs' && r.t).map((r) => `<div class="pqres">${quem(r)}${esc(r.t)}</div>`).join(''); }
-    else if (tp === 'notas') {
-      corpo = `<div class="pqnts">${q.itens.map((it) => { const m = med(rs.filter((r) => r.i === it).map((r) => r.n)); return `<div class="pqbar"><span class="pqbn">${esc(it)}</span><span class="pqbt"><i style="width:${m == null ? 0 : m * 10}%"></i></span><b>${m == null ? '—' : n1(m)}</b></div>`; }).join('')}</div>
-        ${rs.some((r) => r.quem) ? (() => { const ps = [...new Set(rs.map((r) => r.quem))]; return `<div class="scroll" style="margin-top:8px"><table class="t"><thead><tr><th>Agente</th>${q.itens.map((it) => `<th class="n">${esc(it)}</th>`).join('')}</tr></thead><tbody>${ps.map((nm) => `<tr><td>${esc(nm)}</td>${q.itens.map((it) => `<td class="n">${rs.find((r) => r.quem === nm && r.i === it)?.n ?? '—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`; })() : ''}
-        ${rs.filter((r) => r.i === '_obs' && r.t).map((r) => `<div class="pqres">${quem(r)}${esc(r.t)}</div>`).join('')}`;
-    }
-    return `<div class="pqr"><div class="pqtit">${q.num}. ${esc(q.txt)}</div>${corpo || '<p class="sm mut">Sem respostas.</p>'}</div>`;
-  }).join('');
-  const closers = (R.closers || []).map((c) => {
-    const kn = p.perguntas.find((q) => q.closer && q.tipo === 'nota'), xn = kn && (c.perguntas || []).find((x) => x.k === kn.k);
-    const mImp = xn ? med((xn.respostas || []).map((r) => r.n).filter((n) => n != null)) : null;
-    return `<div class="card mb"><div class="row" style="align-items:center"><h2 style="margin:0;flex:1">Sobre ${esc(c.nome)}${c.n != null ? ` <span class="sm mut" style="font-weight:400">· ${c.n} resposta${c.n === 1 ? '' : 's'}</span>` : ''}</h2>${mImp != null ? `<div class="kpi" style="padding:6px 14px"><div class="l">Impacto no resultado</div><div class="v">${n1(mImp)}</div></div>` : ''}</div>
-      ${c.bloqueado ? `<p class="sm mut">Ainda com menos de ${R.minimo} respostas sobre ${esc(c.nome.split(' ')[0])} (agora: ${c.n}).</p>` : lista(c.perguntas)}</div>`;
-  }).join('');
-  const geral = R.geral?.length ? `<div class="card mb"><h2>${R.papel === 'closer' ? 'Indicações' : 'Sobre o cargo de closer e sugestões'}</h2>${lista(R.geral)}</div>` : '';
-  return voltar + `<div class="sm mut mb">${R.n} resposta${R.n === 1 ? '' : 's'}${R.papel === 'lider' ? ' da sua equipe' : ''}.</div>${closers}${geral}`;
+  // seções: uma por closer + a geral (cargo e sugestões)
+  const secs = (R.closers || []).map((c) => ({ id: 'c' + c.id, nome: souCloser ? 'Sobre você' : c.nome, closer: c.nome, n: c.n, bloq: c.bloqueado, perg: c.perguntas || [] }));
+  if ((R.geral || []).some((x) => (x.respostas || []).length)) secs.push({ id: 'geral', nome: souCloser ? 'Indicações' : 'Cargo e sugestões', perg: R.geral });
+  const nomes = !souCloser && secs.some((s) => s.perg.some((x) => (x.respostas || []).some((r) => r.quem)));
+  const modo = nomes && UI.pqmodo !== 'pergunta' ? 'agente' : 'pergunta';
+  const topo = `<div class="card mb pqtopo"><div style="flex:1"><b>${R.n} agente${R.n === 1 ? '' : 's'} respondera${R.n === 1 ? '' : 'm'}</b>
+      <div class="sm mut">${souCloser ? 'As respostas são anônimas.' : nomes ? 'Com o nome de quem respondeu.' : ''}</div></div>
+    ${nomes ? `<div class="seg"><button class="${modo === 'agente' ? 'on' : ''}" data-pqmodo="agente">Por agente</button><button class="${modo === 'pergunta' ? 'on' : ''}" data-pqmodo="pergunta">Por pergunta</button></div>` : ''}</div>`;
+  if (!secs.length) return voltar + topo + '<div class="card"><div class="empty">Ainda não há respostas.</div></div>';
+  if (modo === 'agente') return voltar + topo + porAgente(p, Q, secs);
+  const aba = secs.find((x) => x.id === UI.pqaba) || secs[0];
+  const abas = secs.length > 1 ? `<div class="pqtabs">${secs.map((x) => `<button class="pqtab ${x.id === aba.id ? 'on' : ''}" data-pqraba="${x.id}"><b>${esc(x.nome)}</b>${x.n != null ? `<span class="sm">${x.n}</span>` : ''}</button>`).join('')}</div>` : '';
+  const corpo = aba.bloq ? `<p class="sm mut">Ainda com menos de ${R.minimo} respostas (agora: ${aba.n}).</p>`
+    : aba.perg.map((x) => Q[x.k] ? porPergunta(Q[x.k], x.respostas || [], nomes) : '').join('');
+  return voltar + topo + abas + `<div class="card pqpane-r">${corpo}</div>`;
+}
+
+const med = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+const chip = (nm) => (nm ? `<span class="pqchip">${esc(nm)}</span>` : '');
+const linha = (nm, meio, txt) => `<div class="pqlin">${chip(nm)}${meio || ''}${txt ? `<span class="pqtx">${esc(txt)}</span>` : ''}</div>`;
+const barra = (v, max, txt, rot) => `<div class="pqbar"><span class="pqbn">${esc(txt)}</span><span class="pqbt"><i style="width:${max ? Math.min(100, v / max * 100) : 0}%"></i></span><b>${rot ?? v}</b></div>`;
+const agrupa = (rs) => { const m = new Map(); for (const r of rs) { const k = r.quem || ''; if (!m.has(k)) m.set(k, []); m.get(k).push(r); } return m; };
+
+// uma pergunta com todas as respostas (com nome quando quem vê tem direito)
+function porPergunta(q, rs, nomes) {
+  const tp = q.tipo || 'aberta';
+  let resumo = '', itens = '';
+  if (tp === 'aberta') itens = rs.filter((r) => r.t).map((r) => linha(r.quem, '', r.t)).join('');
+  else if (tp === 'nota') {
+    const m = med(rs.map((r) => r.n).filter((n) => n != null));
+    resumo = `<div class="pqmed"><b>${m == null ? '—' : n1(m)}</b><span class="sm mut">média de 0 a 10</span></div>`;
+    itens = nomes || rs.some((r) => r.t) ? rs.map((r) => linha(r.quem, `<b class="pqnota">${r.n ?? '—'}</b>`, r.t)).join('') : '';
+  } else if (tp === 'opcao') {
+    const esc1 = rs.filter((r) => r.i !== '_obs'), obs = rs.filter((r) => r.i === '_obs' && r.t);
+    const cnt = (q.opcoes || []).map((o) => [o, esc1.filter((r) => r.t === o).length]), mx = Math.max(1, ...cnt.map(([, n]) => n));
+    resumo = cnt.map(([o, n]) => barra(n, mx, o)).join('');
+    itens = nomes ? [...agrupa(rs)].map(([nm, xs]) => linha(nm, `<span class="tag">${esc(xs.find((r) => r.i !== '_obs')?.t || '—')}</span>`, xs.find((r) => r.i === '_obs')?.t)).join('')
+      : obs.map((r) => linha('', '', r.t)).join('');
+  } else if (tp === 'notas') {
+    const its = q.itens || [];
+    resumo = its.map((it) => { const m = med(rs.filter((r) => r.i === it && r.n != null).map((r) => r.n)); return barra(m ?? 0, 10, it, m == null ? '—' : n1(m)); }).join('');
+    if (nomes) {
+      const ps = [...agrupa(rs)];
+      itens = `<div class="scroll"><table class="t pqtab-t"><thead><tr><th>Agente</th>${its.map((it) => `<th class="n">${esc(it)}</th>`).join('')}<th>Justificativa</th></tr></thead><tbody>
+        ${ps.map(([nm, xs]) => `<tr><td><b>${esc(nm)}</b></td>${its.map((it) => `<td class="n">${xs.find((r) => r.i === it)?.n ?? '—'}</td>`).join('')}<td class="pqjus">${esc(xs.find((r) => r.i === '_obs')?.t || '')}</td></tr>`).join('')}</tbody></table></div>`;
+    } else itens = rs.filter((r) => r.i === '_obs' && r.t).map((r) => linha('', '', r.t)).join('');
+  }
+  const nResp = tp === 'aberta' ? rs.filter((r) => r.t).length : null;
+  return `<div class="pqr"><div class="pqtit">${q.num}. ${esc(q.txt)}${nResp != null ? ` <span class="sm mut" style="font-weight:400">· ${nResp}</span>` : ''}</div>${resumo}${itens ? `<div class="pqlist">${itens}</div>` : ''}${!resumo && !itens ? '<p class="sm mut">Sem respostas.</p>' : ''}</div>`;
+}
+
+// a pesquisa inteira de cada agente, na ordem do formulário
+function porAgente(p, Q, secs) {
+  const pessoas = new Map();
+  for (const s of secs) for (const x of s.perg) for (const r of x.respostas || []) {
+    if (!r.quem) continue;
+    if (!pessoas.has(r.quem)) pessoas.set(r.quem, new Map());
+    const k = x.k + '|' + (s.closer || ''), m = pessoas.get(r.quem);
+    if (!m.has(k)) m.set(k, []); m.get(k).push(r);
+  }
+  const closers = secs.filter((s) => s.closer).map((s) => s.closer);
+  const resp = (q, rs) => {
+    if (!rs || !rs.length) return '<span class="sm mut">—</span>';
+    const tp = q.tipo || 'aberta', obs = rs.find((r) => r.i === '_obs')?.t;
+    if (tp === 'aberta') return `<span class="pqtx">${esc(rs[0].t || '—')}</span>`;
+    if (tp === 'nota') return `<b class="pqnota">${rs[0].n ?? '—'}</b>${rs[0].t ? `<span class="pqtx">${esc(rs[0].t)}</span>` : ''}`;
+    if (tp === 'opcao') return `<span class="tag">${esc(rs.find((r) => r.i !== '_obs')?.t || '—')}</span>${obs ? `<span class="pqtx">${esc(obs)}</span>` : ''}`;
+    return `<div class="pqnotas-in">${(q.itens || []).map((it) => `<span>${esc(it)} <b class="pqnota">${rs.find((r) => r.i === it)?.n ?? '—'}</b></span>`).join('')}</div>${obs ? `<span class="pqtx">${esc(obs)}</span>` : ''}`;
+  };
+  const nomesOrd = [...pessoas.keys()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  return nomesOrd.map((nm, i) => {
+    const m = pessoas.get(nm);
+    const corpo = p.perguntas.map((q0) => {
+      const q = Q[q0.k];
+      if (q.closer) {
+        const ls = closers.filter((c) => m.has(q.k + '|' + c)).map((c) => `<div class="pqlin"><span class="pqchip cl">${esc(c)}</span>${resp(q, m.get(q.k + '|' + c))}</div>`).join('');
+        return ls ? `<div class="pqr"><div class="pqtit">${q.num}. ${esc(q.txt)}</div>${ls}</div>` : '';
+      }
+      const rs = m.get(q.k + '|');
+      return rs ? `<div class="pqr"><div class="pqtit">${q.num}. ${esc(q.txt)}</div><div class="pqlin">${resp(q, rs)}</div></div>` : '';
+    }).join('');
+    return `<details class="card mb pqpes" ${i === 0 ? 'open' : ''}><summary><b>${esc(nm)}</b></summary>${corpo}</details>`;
+  }).join('') || '<div class="card"><div class="empty">Ainda não há respostas.</div></div>';
 }
 
 export function acoesPesquisas(e, ctx, render) {
@@ -185,7 +245,9 @@ export function acoesPesquisas(e, ctx, render) {
   const b = t.closest('button'); if (!b) return;
   if (b.dataset.pqtab != null && b.closest('#pqf')) { abaPq(b.closest('#pqf'), b.dataset.pqtab); return; }
   if (b.dataset.pqabrir) { UI.abrir = b.dataset.pqabrir; return render(); }
-  if (b.dataset.pqver) { UI.ver = b.dataset.pqver; return render(); }
+  if (b.dataset.pqver) { UI.ver = b.dataset.pqver; UI.pqaba = null; return render(); }
+  if (b.dataset.pqraba) { UI.pqaba = b.dataset.pqraba; return render(); }
+  if (b.dataset.pqmodo) { UI.pqmodo = b.dataset.pqmodo; return render(); }
   if (b.hasAttribute('data-pqvoltar')) { UI.abrir = null; UI.ver = null; return render(); }
   if (b.dataset.pqaberta) {
     const [id, v] = b.dataset.pqaberta.split('|');
