@@ -94,7 +94,16 @@ async function folhaSemanal(ctx, abas) {
   return `${top}${resumoMes}<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">
       ${kpi('A pagar', brl(SEM.filter(liberada).reduce((s, r) => s + falta(r), 0)), 'validadas e em carência, ainda não pagas', 'hl')}${kpi('Já pago', brl(SEM.reduce((s, r) => s + (+r.valor_pago || 0), 0)))}${kpi('Em validação', brl(soma(SEM, (r) => !liberada(r))), 'entram quando forem validadas')}
       ${happy != null ? kpi('Happy hour do pote', brl(happy), `${esc(venc.nome)} · fora das pessoas`) : ''}</div>${lista}
-    <p class="sm mut">Entram aqui as promoções marcadas como "folha semanal" (agente imparável, perfil alto/altíssimo, pote de ouro, rei da semana e campanhas diárias de closers). A semana é a do fato (a conta, o dia ou a semana da promoção).</p>`;
+    <p class="sm mut">Entram aqui as promoções marcadas como "folha semanal" (agente imparável, perfil alto/altíssimo, pote de ouro, rei da semana e campanhas diárias de closers). A semana é a do fato (a conta, o dia ou a semana da promoção).</p>${await historicoDesfeitos()}`;
+}
+
+/* quem desfez ou corrigiu pagamentos (fica registrado) */
+async function historicoDesfeitos() {
+  const { data } = await sb.from('promo_pagto_log').select('*').order('em', { ascending: false }).limit(50).then((r) => r, () => ({ data: null }));
+  if (!data?.length) return '';
+  return `<details class="card mb"><summary style="cursor:pointer"><b>Pagamentos desfeitos e corrigidos</b> <span class="sm mut">(${data.length}${data.length === 50 ? '+' : ''})</span></summary>
+    <div class="scroll" style="margin-top:10px"><table class="t"><thead><tr><th>Quando</th><th>Quem</th><th>O quê</th><th>Promoção</th><th class="n">Antes</th><th class="n">Depois</th></tr></thead><tbody>
+    ${data.map((x) => `<tr><td>${fdt(new Date(x.em).toLocaleString('sv'))}</td><td>${esc(x.por_nome || '—')}</td><td>${x.acao === 'desfeito' ? '<span class="tag co">desfez</span>' : '<span class="tag yl">corrigiu</span>'}</td><td>${esc(x.descricao || '')}</td><td class="n">${brl(x.valor_antes)}</td><td class="n">${brl(x.valor_depois)}</td></tr>`).join('')}</tbody></table></div></details>`;
 }
 
 /* Folha: Empresa (resultado do mês) · Salários (cálculo, ajustes e pagamento) · Semanal. A Confirmação salarial é outra tela (modo 'confirmacao'). */
