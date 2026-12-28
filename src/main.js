@@ -563,7 +563,7 @@ setInterval(async () => {
   const deve = await faixaDeveAparecer(ctx).catch(() => !!ctx.faixaOn);
   if (deve !== !!ctx.faixaOn) atualizarTela();
 }, 60e3);
-setInterval(() => { if (ctx.perfil && !AUTO.rodando && !document.hidden) vigiarChamados(ctx, render).catch(() => {}); }, 60e3);
+setInterval(() => { if (ctx.perfil && !AUTO.rodando) vigiarChamados(ctx, render).catch(() => {}); }, 15e3);   // só T.I. e financeiro consultam (a função sai cedo para os outros)
 setTimeout(() => { if (ctx.perfil) vigiarChamados(ctx, render).catch(() => {}); }, 4e3);
 setTimeout(novidades, 8e3);   // primeira conferência logo depois de entrar (ex.: volta de férias amanhã)
 setInterval(() => { if (Date.now() - AUTO.tela >= 180e3) atualizarTela(); }, 30e3);

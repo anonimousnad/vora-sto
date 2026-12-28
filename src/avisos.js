@@ -280,7 +280,7 @@ export async function avisoPote(ctx) {
 }
 
 /* ---- Chamados (T.I. e financeiro): som e aviso quando chega chamado, e alarme repetido enquanto houver
-   chamado urgente sem resolver. Confere a cada 30 s, mesmo com a aba em segundo plano. ---- */
+   chamado urgente que ninguém assumiu. Confere a cada 15 s, mesmo com a aba em segundo plano. ---- */
 const CH = { ids: null, ultimoAlarme: 0 };
 function somChamado(forte) {
   try {
@@ -312,7 +312,7 @@ export async function vigiarChamados(ctx, render) {
   CH.ids = new Set(data.map((c) => c.id));
   for (const c of novos.slice(0, 3)) aviso(nivel(c) === 'operacao' ? '🚨 Operação parada' : nivel(c) === 'agente' ? 'Agente parado' : 'Chamado novo', `#${c.id} · ${c.titulo}${c.aberto_nome ? ' · ' + c.aberto_nome : ''}`, 'chamados', nivel(c) === 'normal' ? '' : 'urg');
   // som: chamado novo; e, enquanto houver urgente sem resolver, alarme a cada 2 minutos
-  const urg = data.filter((c) => nivel(c) !== 'normal');
+  const urg = data.filter((c) => nivel(c) !== 'normal' && c.status === 'aberto');   // em andamento já tem alguém cuidando: não repete o alarme
   if (novos.length) { somChamado(novos.some((c) => nivel(c) !== 'normal')); CH.ultimoAlarme = Date.now(); }
   else if (urg.length && Date.now() - CH.ultimoAlarme > 120e3) { somChamado(true); CH.ultimoAlarme = Date.now(); }
   if (mudou && ctx.rota === 'chamados' && !document.querySelector('#ov.on')) render();
