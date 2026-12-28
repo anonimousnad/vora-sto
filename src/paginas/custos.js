@@ -13,12 +13,12 @@ const nomeMes = (m) => `${MES[+m.slice(5) - 1]} de ${m.slice(0, 4)}`;
 async function carregarCustos(mes, calc) {
   const fim = new Date(+mes.slice(0, 4), +mes.slice(5, 7), 0).toLocaleDateString('sv');
   const [sem, cat, pg] = await Promise.all([
-    sb.from('promo_registros').select('benef, valor, promocoes(pagamento)').eq('mes_pagamento', `${mes}-01`).eq('status', 'validada'),
+    sb.from('promo_registros').select('benef, valor, no_salario, promocoes(pagamento)').eq('mes_pagamento', `${mes}-01`).eq('status', 'validada'),
     sb.from('fin_categorias').select('*'),
     sb.from('fin_lancamentos').select('categoria_id, valor').eq('status', 'pago').eq('tipo', 'saida').gte('data_pagamento', `${mes}-01`).lte('data_pagamento', fim),
   ]);
   const er = [cat, pg].find((r) => r.error)?.error; if (er) throw er;
-  return { calc, cat: cat.data || [], pago: pg.data || [], sem: (sem.data || []).filter((r) => r.promocoes?.pagamento === 'semanal') };
+  return { calc, cat: cat.data || [], pago: pg.data || [], sem: (sem.data || []).filter((r) => r.promocoes?.pagamento === 'semanal' && !r.no_salario) };
 }
 
 export async function blocoCustos(mes, calc) {

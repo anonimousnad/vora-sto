@@ -176,7 +176,7 @@ async function detalhePessoa(pessoa) {
   ]);
   const ext = (x.extras || []).reduce((s, e) => s + e.valor, 0), comBase = (x.comissao || 0) - ext;
   const aj = fi.data?.ajustes || [], ajT = aj.reduce((s, a) => s + (a.tipo === 'desconto' ? -a.valor : a.valor), 0);
-  const semanais = (sem.data || []).filter((r) => r.promocoes?.pagamento === 'semanal' && !['recusada', 'cancelada'].includes(r.status));
+  const semanais = (sem.data || []).filter((r) => r.promocoes?.pagamento === 'semanal' && !r.no_salario && !['recusada', 'cancelada'].includes(r.status));
   const calc = `<div class="hcal">
     ${l('Salário fixo', x.fixo != null ? brl(x.fixo) : 'a definir')}
     ${x.fat || comBase ? l(`Comissão <small class="mut">${esc(String(x.explica || '').replace(/^fixo [^+]*\+ ?/, '') || '')}</small>`, brl(comBase)) : ''}

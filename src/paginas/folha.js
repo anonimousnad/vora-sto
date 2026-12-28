@@ -61,9 +61,9 @@ async function folhaSemanal(ctx, abas) {
   // resumo do mês vigente: saída de cada semana (seg a dom) que cai no mês
   const mesV = hoje.slice(0, 7), iniV = `${mesV}-01`, fimV = new Date(+mesV.slice(0, 4), +mesV.slice(5, 7), 0).toLocaleDateString('sv');
   const mesesV = [-1, 0, 1].map((k) => { const d = new Date(+mesV.slice(0, 4), +mesV.slice(5, 7) - 1 + k, 1); return d.toLocaleDateString('sv'); });
-  const { data: RV } = await sb.from('promo_registros').select('valor, status, pago_em, referencia, promocoes(pagamento)').in('mes_pagamento', mesesV);
+  const { data: RV } = await sb.from('promo_registros').select('valor, status, pago_em, referencia, no_salario, promocoes(pagamento)').in('mes_pagamento', mesesV);
   const semV = []; for (let s = segDe(iniV); s <= fimV; s = somaD(s, 7)) semV.push(s);
-  const doV = (RV || []).filter((r) => r.promocoes?.pagamento === 'semanal' && !['recusada', 'cancelada'].includes(r.status));
+  const doV = (RV || []).filter((r) => r.promocoes?.pagamento === 'semanal' && !r.no_salario && !['recusada', 'cancelada'].includes(r.status));
   const sm = (L) => L.reduce((s, r) => s + +r.valor, 0);
   const linhaV = semV.map((s) => { const L = doV.filter((r) => segDe(dataRef(r)) === s);
     return { s, val: sm(L.filter((r) => r.status === 'validada')), pago: sm(L.filter((r) => r.pago_em)), apagar: sm(L.filter((r) => r.status === 'validada' && !r.pago_em)), emval: sm(L.filter((r) => r.status !== 'validada')) }; });
@@ -77,7 +77,7 @@ async function folhaSemanal(ctx, abas) {
   const grupos = {}; for (const r of SEM) { const q = quem(r), k = r.benef; (grupos[k] ??= { q, itens: [] }).itens.push(r); }
   const G = Object.values(grupos).sort((a, b) => a.q.nome.localeCompare(b.q.nome));
   const soma = (L, f) => L.filter(f).reduce((s, r) => s + +r.valor, 0);
-  const val = (r) => r.status === 'validada', pago = (r) => !!r.pago_em, liberada = (r) => ['validada', 'carencia'].includes(r.status);
+  const val = (r) => r.status === 'validada', pago = (r) => !!r.pago_em, liberada = (r) => ['validada', 'carencia'].includes(r.status) && !r.no_salario;
   const kpi = (l, v, n, cls = '') => `<div class="kpi ${cls}"><div class="l">${l}</div><div class="v">${v}</div>${n ? `<div class="n">${n}</div>` : ''}</div>`;
   const P = po.data, venc = P?.vencedor, happy = venc && P.happy_hour != null ? +P.happy_hour : null;
   const top = `<div class="top"><div><h1>Folha</h1><div class="sub">Promoções semanais: pagas na semana, fora da folha de salário.</div></div>
@@ -86,13 +86,13 @@ async function folhaSemanal(ctx, abas) {
     return `<div class="card mb"><div class="row" style="gap:8px;flex-wrap:wrap"><h2 style="margin:0">${esc(q.nome)}</h2><span class="sm mut">${q.papel === 'closer' ? 'Closer' : q.papel === 'head' ? 'Head' : 'Agente'}</span><span class="sp"></span>
       <span class="sm">a pagar <b>${brl(aPagar.reduce((s, r) => s + falta(r), 0))}</b>${pagoV ? ` · pago ${brl(pagoV)}` : ''}${PM[itens[0]?.agente_id] ? ` · <b class="neg">pago a mais ${brl(PM[itens[0].agente_id])}</b> <span class="mut">(sai da próxima promoção; se não houver, do salário)</span>` : ''}</span></div>
       ${itens.sort((a, b) => atingida(a).localeCompare(atingida(b))).map((r) => { const f = falta(r), parcial = +r.valor_pago > 0 && f > 0;
-        return `<div class="prow"><div class="prt"><b>${esc(tituloPromo(r.promocoes?.nome, r.agente_id))}</b><span class="sm">atingida em ${dm(atingida(r))}${r.status === 'carencia' && r.libera_em ? ` · carência até ${dm(r.libera_em)}` : ''}</span><span class="sm mut">${esc(r.detalhe || '')}</span>
+        return `<div class="prow"><div class="prt"><b>${esc(tituloPromo(r.promocoes?.nome, r.agente_id))}</b><span class="sm">atingida em ${dm(atingida(r))}${r.status === 'carencia' && r.libera_em ? ` · carência até ${dm(r.libera_em)}` : ''}</span><span class="sm mut">${esc(r.detalhe || '')}</span>${r.obs_financeiro ? `<span class="sm fsobs">${r.no_salario ? '' : 'Financeiro: '}${esc(r.obs_financeiro)}</span>` : ''}
           ${parcial ? `<span class="sm"><b>pago ${brl(r.valor_pago)}</b> · falta <b>${brl(f)}</b></span>` : ''}${+r.valor_pago > +r.valor ? `<span class="sm"><b>pago ${brl(r.valor_pago)}</b> · <b class="neg">${brl(r.valor_pago - r.valor)} a mais</b></span>` : ''}</div>
-        <div class="prv"><b>${brl(r.valor)}</b>${pago(r) ? `<span class="tag ok">pago ${dm(new Date(r.pago_em).toLocaleDateString('sv'))}</span>` : parcial ? '<span class="tag yl">pago em parte</span>' : `<span class="tag ${STATP[r.status]?.[1] || 'ln'}">${STATP[r.status]?.[0] || r.status}</span>`}
-          ${pagar && liberada(r) && f > 0 ? `<button class="btn s p" data-fspaga1="${r.id}">Pagar</button>` : ''}${pagar && +r.valor_pago > 0 ? `<button class="btn s" data-fscorr1="${r.id}" title="Corrigir o valor que foi pago">Corrigir</button><button class="btn s" data-fsdesf1="${r.id}" title="Desfazer o pagamento">Desfazer</button>` : ''}</div></div>`; }).join('')}</div>`; }).join('')
+        <div class="prv"><b>${brl(r.valor)}</b>${r.no_salario ? '<span class="tag ln">vai no salário</span>' : pago(r) ? `<span class="tag ok">pago ${dm(new Date(r.pago_em).toLocaleDateString('sv'))}</span>` : parcial ? '<span class="tag yl">pago em parte</span>' : `<span class="tag ${STATP[r.status]?.[1] || 'ln'}">${STATP[r.status]?.[0] || r.status}</span>`}
+          ${pagar && liberada(r) && f > 0 ? `<button class="btn s p" data-fspaga1="${r.id}">Pagar</button>` : ''}${pagar && !r.no_salario && !(+r.valor_pago > 0) && r.status !== 'recusada' ? `<button class="btn s" data-fssal="${r.id}" title="Pagar junto com o salário do mês">No salário</button>` : ''}${pagar && r.no_salario ? `<button class="btn s" data-fssalv="${r.id}" title="Voltar a pagar na folha semanal">Voltar para a semanal</button>` : ''}${pagar && !pago(r) && !r.no_salario ? `<button class="btn s" data-fsjus="${r.id}" title="Escrever por que ainda não foi paga">${r.obs_financeiro ? 'Editar motivo' : 'Justificar'}</button>` : ''}${pagar && +r.valor_pago > 0 ? `<button class="btn s" data-fscorr1="${r.id}" title="Corrigir o valor que foi pago">Corrigir</button><button class="btn s" data-fsdesf1="${r.id}" title="Desfazer o pagamento">Desfazer</button>` : ''}</div></div>`; }).join('')}</div>`; }).join('')
     : '<div class="card mb"><div class="empty">Nenhuma promoção semanal nesta semana.</div></div>';
   return `${top}${resumoMes}<div class="kpis mb" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr))">
-      ${kpi('A pagar', brl(SEM.filter(liberada).reduce((s, r) => s + falta(r), 0)), 'validadas e em carência, ainda não pagas', 'hl')}${kpi('Já pago', brl(SEM.reduce((s, r) => s + (+r.valor_pago || 0), 0)))}${kpi('Em validação', brl(soma(SEM, (r) => !liberada(r))), 'entram quando forem validadas')}
+      ${kpi('A pagar', brl(SEM.filter(liberada).reduce((s, r) => s + falta(r), 0)), 'validadas e em carência, ainda não pagas', 'hl')}${kpi('Já pago', brl(SEM.reduce((s, r) => s + (+r.valor_pago || 0), 0)))}${kpi('Em validação', brl(soma(SEM, (r) => !liberada(r) && !r.no_salario)), 'entram quando forem validadas')}
       ${happy != null ? kpi('Happy hour do pote', brl(happy), `${esc(venc.nome)} · fora das pessoas`) : ''}</div>${lista}
     <p class="sm mut">Entram aqui as promoções marcadas como "folha semanal" (agente imparável, perfil alto/altíssimo, pote de ouro, rei da semana e campanhas diárias de closers). A semana é a do fato (a conta, o dia ou a semana da promoção).</p>${await historicoDesfeitos()}`;
 }
@@ -101,9 +101,9 @@ async function folhaSemanal(ctx, abas) {
 async function historicoDesfeitos() {
   const { data } = await sb.from('promo_pagto_log').select('*').order('em', { ascending: false }).limit(50).then((r) => r, () => ({ data: null }));
   if (!data?.length) return '';
-  return `<details class="card mb"><summary style="cursor:pointer"><b>Pagamentos desfeitos e corrigidos</b> <span class="sm mut">(${data.length}${data.length === 50 ? '+' : ''})</span></summary>
+  return `<details class="card mb"><summary style="cursor:pointer"><b>Histórico: pagamentos desfeitos, corrigidos, enviados para o salário e justificados</b> <span class="sm mut">(${data.length}${data.length === 50 ? '+' : ''})</span></summary>
     <div class="scroll" style="margin-top:10px"><table class="t"><thead><tr><th>Quando</th><th>Quem</th><th>O quê</th><th>Promoção</th><th class="n">Antes</th><th class="n">Depois</th></tr></thead><tbody>
-    ${data.map((x) => `<tr><td>${fdt(new Date(x.em).toLocaleString('sv'))}</td><td>${esc(x.por_nome || '—')}</td><td>${x.acao === 'desfeito' ? '<span class="tag co">desfez</span>' : '<span class="tag yl">corrigiu</span>'}</td><td>${esc(x.descricao || '')}</td><td class="n">${brl(x.valor_antes)}</td><td class="n">${brl(x.valor_depois)}</td></tr>`).join('')}</tbody></table></div></details>`;
+    ${data.map((x) => `<tr><td>${fdt(new Date(x.em).toLocaleString('sv'))}</td><td>${esc(x.por_nome || '—')}</td><td>${({ desfeito: '<span class="tag co">desfez</span>', corrigido: '<span class="tag yl">corrigiu</span>', para_salario: '<span class="tag ln">mandou para o salário</span>', volta_semanal: '<span class="tag ln">voltou para a semanal</span>', justificado: '<span class="tag ln">justificou</span>' })[x.acao] || esc(x.acao)}</td><td>${esc(x.descricao || '')}${x.motivo ? `<div class="sm mut">${esc(x.motivo)}</div>` : ''}</td><td class="n">${brl(x.valor_antes)}</td><td class="n">${brl(x.valor_depois)}</td></tr>`).join('')}</tbody></table></div></details>`;
 }
 
 /* Folha: Empresa (resultado do mês) · Salários (cálculo, ajustes e pagamento) · Semanal. A Confirmação salarial é outra tela (modo 'confirmacao'). */
@@ -308,6 +308,26 @@ export async function acoesFolha(e, ctx, render) {
       if (error) { if (b) b.disabled = false; return ($('#fsc1e').textContent = error.message); }
       closeM(); toast(v > +r.valor ? `Corrigido: ${brl(v - r.valor)} a mais, descontado da próxima promoção (ou do salário).` : 'Valor pago corrigido.'); render();
     });
+    return;
+  }
+  if (e.type === 'click' && e.target.closest('[data-fssal],[data-fssalv],[data-fsjus]')) {
+    const b = e.target.closest('[data-fssal],[data-fssalv],[data-fsjus]'), id = b.dataset.fssal || b.dataset.fssalv || b.dataset.fsjus, r = SEM.find((x) => x.id === id); if (!r) return;
+    const nomeP = `<b>${esc(tituloPromo(r.promocoes?.nome, r.agente_id))}</b> · atingida em ${dm(atingida(r))} · ${brl(r.valor)}`;
+    if (b.dataset.fssalv) {
+      sb.rpc('promo_mover_salario', { p_id: id, p_salario: false, p_motivo: null }).then(({ error }) => { if (error) return toast(error.message); toast('Voltou para a folha semanal.'); render(); });
+      return;
+    }
+    const sal = !!b.dataset.fssal;
+    modal(`<h2>${sal ? 'Pagar no salário' : 'Por que não foi paga?'}</h2><p class="sm" style="margin-top:0">${nomeP}</p>
+      <form class="form" id="fsjf"><label class="f">${sal ? 'Motivo (aparece na folha)' : 'Justificativa'}<textarea id="fsjt" rows="3" ${sal ? '' : 'required'} placeholder="${sal ? 'Ex.: o agente pediu para receber no salário' : 'Ex.: aguardando o agente enviar a chave Pix'}">${sal ? '' : esc(r.obs_financeiro || '')}</textarea></label>
+      ${sal ? '<p class="sm mut">Sai da folha semanal e entra no salário do mês. Dá para voltar depois.</p>' : ''}<p class="err" id="fsje"></p>
+      <div class="foot"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">${sal ? 'Mandar para o salário' : 'Salvar'}</button></div></form>`);
+    $('#fsjf').onsubmit = async (ev) => {
+      ev.preventDefault(); const t = $('#fsjt').value.trim();
+      const { error } = sal ? await sb.rpc('promo_mover_salario', { p_id: id, p_salario: true, p_motivo: t || null }) : await sb.rpc('promo_justificar', { p_id: id, p_texto: t });
+      if (error) return ($('#fsje').textContent = error.message);
+      closeM(); toast(sal ? 'Vai no salário do mês.' : 'Justificativa salva.'); render();
+    };
     return;
   }
   if (e.type === 'click' && e.target.closest('[data-fspaga1]')) {

@@ -1638,3 +1638,4 @@ details.km .kmm .km-perigo{color:var(--co,#e5533c)}
 .fe-li.fe-tot{border-bottom:0;font-size:15px}
 .fe-pend{padding:10px 0;border-bottom:1px solid var(--ln)}
 .fe-pend:last-child{border-bottom:0}
+.fsobs{color:var(--cot);font-weight:500}

@@ -36,9 +36,9 @@ async function carregar(mes) {
   ]);
   const er = [cat, fx, pg, pv].find((r) => r.error)?.error; if (er) throw er;
   // promoções semanais validadas ainda não pagas
-  const { data: ps } = await sb.from('promo_registros').select('valor, promocoes(pagamento)').eq('status', 'validada').is('pago_em', null);
+  const { data: ps } = await sb.from('promo_registros').select('valor, no_salario, promocoes(pagamento)').eq('status', 'validada').is('pago_em', null);
   return { sol: so.data || [], cat: cat.data || [], fx: fx.data || [], pago: pg.data || [], prev: pv.data || [], fechado: fm.data || null,
-    salAberto: (fi.data || []).reduce((s, i) => s + +i.total, 0), semAberto: (ps || []).filter((r) => r.promocoes?.pagamento === 'semanal').reduce((s, r) => s + +r.valor, 0) };
+    salAberto: (fi.data || []).reduce((s, i) => s + +i.total, 0), semAberto: (ps || []).filter((r) => r.promocoes?.pagamento === 'semanal' && !r.no_salario).reduce((s, r) => s + +r.valor, 0) };
 }
 
 export async function paginaCaixa(ctx) {

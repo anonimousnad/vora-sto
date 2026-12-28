@@ -122,7 +122,7 @@ export async function calcularMes(mes, opcoes = {}) {
   const contaDe = (f) => (pf.data || []).find((p) => p.ativo && f(p))?.id || null;
   // closer: as promoções dele ficam gravadas pelo id de agente (ag:), as campanhas de closers também
   // só as promoções pagas no salário; as semanais (imparável, alto, pote, rei, diárias de closers) vão na folha semanal
-  const promosDe = (benef) => (pr.data || []).filter((r) => r.promocoes?.pagamento !== 'semanal' && (r.benef === benef || (benef.startsWith('clo:') && r.benef === 'ag:' + benef.slice(4))) && r.status !== 'recusada' && r.status !== 'cancelada')
+  const promosDe = (benef) => (pr.data || []).filter((r) => (r.promocoes?.pagamento !== 'semanal' || r.no_salario) && (r.benef === benef || (benef.startsWith('clo:') && r.benef === 'ag:' + benef.slice(4))) && r.status !== 'recusada' && r.status !== 'cancelada')
     .map((r) => ({ id: r.id, nome: tituloPromo(r.promocoes?.nome, r.agente_id), tipo: r.promocoes?.tipo, valor: +r.valor, status: r.status, detalhe: r.detalhe }));
   const alvoDe = { 'lid:': 'heads', 'clo:': 'closers', 'ag:': 'agentes' };
   const comPromos = (x, benef) => {

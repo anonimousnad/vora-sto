@@ -23,7 +23,7 @@ export async function paginaFolhaEquipe(ctx) {
   const [calc, ags, regs] = await Promise.all([
     calcularMes(UI.mes).catch((e) => ({ erro: e.message })),
     sb.from('agentes').select('id, nome, ativo').eq('equipe_id', eq).eq('papel', 'agente').order('nome'),
-    sb.from('promo_registros').select('id, agente_id, status, valor, valor_pago, pago_em, referencia, promocoes(nome, pagamento)').eq('mes_pagamento', `${UI.mes}-01`),
+    sb.from('promo_registros').select('id, agente_id, status, valor, valor_pago, pago_em, referencia, no_salario, obs_financeiro, promocoes(nome, pagamento)').eq('mes_pagamento', `${UI.mes}-01`),
   ]);
   const AG = (ags.data || []);
   const ids = new Set(AG.map((a) => a.id));
@@ -32,7 +32,7 @@ export async function paginaFolhaEquipe(ctx) {
 
   const linhas = AG.map((a) => {
     const X = pes.get(a.id), rs = R.filter((r) => r.agente_id === a.id);
-    const sem = rs.filter((r) => r.promocoes?.pagamento === 'semanal');
+    const sem = rs.filter((r) => r.promocoes?.pagamento === 'semanal' && !r.no_salario);
     const pagas = sem.filter((r) => r.status === 'validada' && r.pago_em);
     const receber = sem.filter((r) => r.status === 'validada' && !r.pago_em);
     const pend = rs.filter((r) => r.status !== 'validada');
