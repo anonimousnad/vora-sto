@@ -62,6 +62,7 @@ const LAZY = {
   chamados: () => import('./paginas/chamados.js'),
   feed: () => import('./paginas/feed.js'),
   pesquisas: () => import('./paginas/pesquisas.js'),
+  folhaequipe: () => import('./paginas/folhaequipe.js'),
   feedbacks: () => import('./paginas/feedbacks.js'),
   folha: () => import('./paginas/folha.js'),
   head: () => import('./paginas/head.js'),
@@ -107,6 +108,8 @@ const acoesChamados = lz('chamados', 'acoesChamados');
 const paginaFeed = lzp('feed', 'paginaFeed');
 const paginaPesquisas = lzp('pesquisas', 'paginaPesquisas');
 const acoesPesquisas = lz('pesquisas', 'acoesPesquisas');
+const paginaFolhaEquipe = lzp('folhaequipe', 'paginaFolhaEquipe');
+const acoesFolhaEquipe = lz('folhaequipe', 'acoesFolhaEquipe');
 const acoesFeed = lz('feed', 'acoesFeed');
 const paginaFeedbacks = lzp('feedbacks', 'paginaFeedbacks');
 const acoesFeedbacks = lz('feedbacks', 'acoesFeedbacks');
@@ -158,12 +161,12 @@ const ROTAS = [
   ['eu', 'Meu perfil', 'lid'], ['minhaequipe', 'Equipe', 'lid'], ['minhaprod', 'Minha produtividade', 'prod'], ['resultados', 'Dashboard', 'star'], ['financeiro', 'Financeiro', 'rel'], ['head', 'Meu perfil', 'lid'], ['caixa', 'Caixa', 'rel'], ['folha', 'Folha', 'check'], ['confirmacao', 'Confirmação salarial', 'check'], ['promocoes', 'Promoções', 'star'], ['pote', 'Pote de ouro', 'star'], ['painel', 'Resumo', 'painel'], ['produtividade', 'Produtividade', 'prod'],
   ['importacoes', 'Importações', 'imp'], ['feedbacks', 'Feedbacks', 'fb'], ['habilidades', 'Habilidades', 'hab'],
   ['ligacoes', 'Ligações', 'audio'], ['tarefas', 'Tarefas', 'check'], ['meusfeedbacks', 'Feedbacks', 'fb'], ['minhasocorrencias', 'Ocorrências', 'qual'], ['qualidade', 'Qualidade e auditorias', 'qual'], ['recrutamento', 'Recrutamento e treinamento', 'lid'], ['treinamento', 'Treinamento', 'hab'], ['class', 'Vora Class', 'hab'], ['documentos', 'Documentos', 'rel'], ['funcionarios', 'Funcionários', 'lid'], ['agente', 'Agentes', 'lid'], ['inventario', 'Inventário', 'box'], ['ponto', 'Meu ponto', 'clock'], ['pontogestao', 'Ponto', 'clock'],
-  ['relatorios', 'Relatórios', 'rel'], ['configuracoes', 'Configurações', 'cfg'], ['chamados', 'Chamados', 'cfg'], ['tiacessos', 'Acessos e contas', 'lid'], ['seguranca', 'Segurança', 'cfg'], ['acessosdir', 'Acessos', 'lid'], ['feed', 'Feed', 'fb'], ['pesquisas', 'Pesquisas', 'check'], ['ranking', 'Ranking de contas', 'star'], ['pediracesso', 'Pedir acesso', 'lid'], ['ocorti', 'Ocorrências', 'qual'], ['sac', 'SAC', 'fb'], ['boletos', 'Boletos e negados', 'check'],
+  ['relatorios', 'Relatórios', 'rel'], ['configuracoes', 'Configurações', 'cfg'], ['chamados', 'Chamados', 'cfg'], ['tiacessos', 'Acessos e contas', 'lid'], ['seguranca', 'Segurança', 'cfg'], ['acessosdir', 'Acessos', 'lid'], ['feed', 'Feed', 'fb'], ['pesquisas', 'Pesquisas', 'check'], ['folhaequipe', 'Folha da equipe', 'rel'], ['ranking', 'Ranking de contas', 'star'], ['pediracesso', 'Pedir acesso', 'lid'], ['ocorti', 'Ocorrências', 'qual'], ['sac', 'SAC', 'fb'], ['boletos', 'Boletos e negados', 'check'],
 ];
 const GRUPOS = [
   ['Ponto', ['ponto', 'pontogestao']],
   ['Resultado', ['feed', 'eu', 'minhaequipe', 'minhaprod', 'boletos', 'sac', 'resultados', 'ranking', 'pote', 'head', 'painel', 'produtividade']],
-  ['Financeiro', ['financeiro', 'caixa', 'folha', 'confirmacao']],
+  ['Financeiro', ['folhaequipe', 'financeiro', 'caixa', 'folha', 'confirmacao']],
   ['Pessoas', ['feedbacks', 'eu', 'agente', 'tarefas', 'meusfeedbacks', 'minhasocorrencias', 'ligacoes', 'habilidades', 'qualidade', 'recrutamento', 'treinamento', 'class', 'funcionarios']],
   ['Gestão', ['promocoes', 'documentos', 'inventario', 'importacoes', 'relatorios', 'configuracoes', 'tiacessos', 'chamados', 'seguranca', 'pediracesso']],
 ];
@@ -179,7 +182,7 @@ const GRUPOS_GESTAO = [
   ['Operação', ['produtividade', 'boletos', 'sac', 'pontogestao', 'ligacoes', 'relatorios', 'importacoes']],
   ['Desenvolvimento', ['feedbacks', 'qualidade', 'habilidades', 'class']],
   ['Pessoas', ['eu', 'agente', 'funcionarios', 'recrutamento']],
-  ['Financeiro', ['financeiro', 'caixa', 'folha', 'confirmacao', 'promocoes']],
+  ['Financeiro', ['folhaequipe', 'financeiro', 'caixa', 'folha', 'confirmacao', 'promocoes']],
   ['Organização', ['tarefas', 'inventario', 'chamados', 'configuracoes', 'tiacessos', 'seguranca', 'acessosdir', 'pediracesso']],
 ];
 // telas que viraram abas de outra: some do menu quando a principal está liberada e ganha a faixa de abas no topo
@@ -297,6 +300,7 @@ async function pagina(r) {
   if (r === 'seguranca') return paginaSeguranca(ctx);
   if (r === 'feed') return paginaFeed(ctx);
   if (r === 'pesquisas') return paginaPesquisas(ctx);
+  if (r === 'folhaequipe') return paginaFolhaEquipe(ctx);
   if (r === 'ranking') return paginaRanking(ctx);
   if (r === 'pediracesso') return paginaPedirAcesso(ctx);
   if (r === 'acessosdir') return paginaAcessosDir(ctx);
@@ -470,7 +474,7 @@ document.addEventListener('input', (e) => {
 });
 
 document.addEventListener('click', async (e) => {
-  const t = e.target.closest('button,a,[data-close],[data-pag],[data-mv],[data-ficha],[data-fnp],[data-rsc],[data-fu],[data-mfb],[data-moc],[data-iv],[data-pgver],[data-fsver],[data-vdet],summary');
+  const t = e.target.closest('button,a,[data-close],[data-pag],[data-mv],[data-ficha],[data-fnp],[data-rsc],[data-fu],[data-mfb],[data-moc],[data-iv],[data-pgver],[data-fsver],[data-vdet],[data-feag],summary');
   if (!t) return;
   if (t.matches('[data-close]') || cliqueNoFundo(e)) { closeM(); return; }
   if (t.id === 'minhaadm') {
@@ -520,9 +524,9 @@ document.addEventListener('click', async (e) => {
   acoesEvolucao(e, render);
   acoesFolha(e, ctx, render);
   acoesCaixa(e, ctx, render); acoesSeguranca(e, ctx, render); acoesOcorrenciasTi(e, ctx, render);
-  acoesPagamento(e, ctx, render); acoesAcessosDir(e, ctx, render); acoesFeed(e, ctx, render); acoesPesquisas(e, ctx, render); acoesRanking(e, ctx, render);
+  acoesPagamento(e, ctx, render); acoesAcessosDir(e, ctx, render); acoesFeed(e, ctx, render); acoesPesquisas(e, ctx, render); acoesRanking(e, ctx, render); acoesFolhaEquipe(e, ctx, render);
 });
-document.addEventListener('change', (e) => { acoesPesquisas(e, ctx, render); acoesRanking(e, ctx, render); acoesSeguranca(e, ctx, render); acoesTreinamento(e, ctx, render); acoesClass(e, ctx, render); acoesDocumentos(e, ctx, render); acoesCaixa(e, ctx, render); acoesLigacoes(e, ctx, render); acoesHead(e, ctx, render); acoesEu(e, ctx, render); acoesTarefas(e, ctx, render); acoesFinanceiro(e, ctx, render); acoesPromocoes(e, ctx, render); acoesPote(e, ctx, render); acoesRecrutamento(e, ctx, render); acoesFuncionarios(e, ctx, render); acoesFolha(e, ctx, render); acoesProdutividade(e, ctx, render); acoesResultados(e, ctx, render); acoesResumo(e, ctx, render); acoesHabilidades(e, ctx, render); acoesAgente(e, ctx, render); acoesRelatorios(e, ctx, render); acoesInventario(e, ctx, render); acoesMeuPonto(e, ctx, render); acoesPonto(e, ctx, render); });
+document.addEventListener('change', (e) => { acoesFolhaEquipe(e, ctx, render); acoesPesquisas(e, ctx, render); acoesRanking(e, ctx, render); acoesSeguranca(e, ctx, render); acoesTreinamento(e, ctx, render); acoesClass(e, ctx, render); acoesDocumentos(e, ctx, render); acoesCaixa(e, ctx, render); acoesLigacoes(e, ctx, render); acoesHead(e, ctx, render); acoesEu(e, ctx, render); acoesTarefas(e, ctx, render); acoesFinanceiro(e, ctx, render); acoesPromocoes(e, ctx, render); acoesPote(e, ctx, render); acoesRecrutamento(e, ctx, render); acoesFuncionarios(e, ctx, render); acoesFolha(e, ctx, render); acoesProdutividade(e, ctx, render); acoesResultados(e, ctx, render); acoesResumo(e, ctx, render); acoesHabilidades(e, ctx, render); acoesAgente(e, ctx, render); acoesRelatorios(e, ctx, render); acoesInventario(e, ctx, render); acoesMeuPonto(e, ctx, render); acoesPonto(e, ctx, render); });
 // fecha a janela só com clique de verdade no fundo: arrastar para selecionar texto e soltar fora não fecha
 let ovDown = null;
 document.addEventListener('mousedown', (e) => { ovDown = e.target; }, true);

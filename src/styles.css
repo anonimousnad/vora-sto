@@ -1626,3 +1626,15 @@ details.km .kmm .km-perigo{color:var(--co,#e5533c)}
 .pqok-msg{color:var(--ink)}
 .pqdev{border-left:4px solid var(--co);background:var(--co2)}
 .pqfaltam{margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--sf2);display:flex;flex-direction:column;gap:4px}
+/* folha da equipe */
+.fe-t .fe-r{cursor:pointer}
+.fe-t .fe-r:hover td,.fe-t .fe-r.on td{background:var(--sf2)}
+.fe-t tfoot td{border-top:2px solid var(--ln);font-weight:600}
+.fe-det td{background:var(--sf2);padding:14px 16px!important}
+.fe-det-in{display:grid;grid-template-columns:repeat(auto-fit,minmax(18em,1fr));gap:20px}
+.fe-det-in h3{font-size:14px;margin:0 0 8px}
+.fe-li{display:flex;align-items:baseline;gap:10px;padding:6px 0;border-bottom:1px solid var(--ln)}
+.fe-li>span:first-child{flex:1}
+.fe-li.fe-tot{border-bottom:0;font-size:15px}
+.fe-pend{padding:10px 0;border-bottom:1px solid var(--ln)}
+.fe-pend:last-child{border-bottom:0}
